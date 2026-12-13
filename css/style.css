@@ -141,3 +141,10 @@ main.wide { max-width: 1680px; }
 .sitelink:hover { color: #fff; border-color: #8AB8FF; }
 .topbar .topinfo { margin-left: auto; }
 @media (max-width: 600px) { .sitelink { display: none; } }
+
+/* indikator ringkas di layar main */
+.play .kpis { gap: 8px; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); }
+.play .kpi { display: grid; grid-template-columns: auto 1fr; align-items: baseline; column-gap: 6px; padding: 5px 10px; }
+.play .kpi .k { grid-column: 1 / -1; font-size: 11px; line-height: 1.3; }
+.play .kpi .v { font-size: 17px; line-height: 1.25; }
+.play .kpi .s { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
