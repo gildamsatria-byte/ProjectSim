@@ -83,16 +83,17 @@ export const DEFAULT_PLAN = {
   contingencyPct: 5,
 };
 
+const B = 'https://octonaut.id/belajar/';
 export const MATERI = {
-  jadwal: 'Penjadwalan dan jalur kritis',
-  evm: 'Earned Value Management (SPI, CPI)',
-  risiko: 'Manajemen risiko proyek',
-  material: 'Manajemen material dan logistik',
-  k3: 'Keselamatan dan kesehatan kerja (K3)',
-  mutu: 'Pengendalian mutu',
-  kontrak: 'Manajemen kontrak dan change order',
-  sdm: 'Manajemen sumber daya manusia proyek',
-  bim: 'Koordinasi BIM dan clash detection',
-  kas: 'Cash flow proyek',
+  jadwal: { name: 'Jadwal proyek dan jalur kritis', url: B + 'jadwal-proyek-dan-jalur-kritis/' },
+  evm: { name: 'Kurva S, progres, dan earned value', url: B + 'kurva-s-dan-progres-proyek/' },
+  risiko: { name: 'Risiko dan peluang proyek', url: B + 'risiko-dan-peluang-proyek/' },
+  material: { name: 'Sumber daya proyek: tenaga, alat, material', url: B + 'sumber-daya-proyek/' },
+  k3: { name: 'Keselamatan konstruksi (SMKK)', url: B + 'keselamatan-konstruksi-smkk/' },
+  mutu: { name: 'Mutu proyek konstruksi', url: B + 'mutu-proyek-konstruksi/' },
+  kontrak: { name: 'Manajemen kontrak dan change order', url: B + 'manajemen-kontrak-konstruksi/' },
+  sdm: { name: 'Sumber daya manusia proyek', url: B + 'sumber-daya-proyek/' },
+  bim: { name: 'Clash detection dan BCF', url: B + 'clash-detection-dan-bcf/' },
+  kas: { name: 'Keuangan proyek dan arus kas', url: B + 'keuangan-proyek-dan-arus-kas/' },
 };
-export const MATERI_URL = 'https://octonaut.id/';
+export const MATERI_HUB = 'https://octonaut.id/project-manajemen/';

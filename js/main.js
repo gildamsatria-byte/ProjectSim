@@ -1,5 +1,5 @@
 // Antarmuka Project Sim. Semua tombol memakai data-action (tanpa onclick inline, sesuai CSP).
-import { SCENARIO, ROLES, MODES, MATERIALS, RISKS, MAX_RISKS, DEFAULT_PLAN, MATERI, MATERI_URL } from './data.js';
+import { SCENARIO, ROLES, MODES, MATERIALS, RISKS, MAX_RISKS, DEFAULT_PLAN, MATERI } from './data.js';
 import { eventById } from './events.js';
 import {
   planSummary, newGame, advanceWeek, decide, optionStatus, indicators, score, fmt, effectivePlan, pvAt,
@@ -160,7 +160,7 @@ function viewPlay() {
     </section>`;
   } else {
     right = `<section class="stack">
-      ${S.fb ? `<div class="feedback"><b>${esc(S.fb.choice)}</b><br>${esc(S.fb.feedback)}<div class="small muted" style="margin-top:6px">Dampak: ${esc(S.fb.impact)}</div>${S.fb.locked.length ? `<div class="small" style="margin-top:6px">Opsi yang terkunci: ${S.fb.locked.map(esc).join('; ')}. Rencanakan risikonya di permainan berikutnya.</div>` : ''}<div class="small" style="margin-top:6px">Materi: <a href="${MATERI_URL}" target="_blank" rel="noopener">${esc(MATERI[S.fb.materi])}</a></div></div>` : `<div class="quiet">Tidak ada kejadian khusus minggu ${next}. Pantau indikator lalu jalankan minggu.</div>`}
+      ${S.fb ? `<div class="feedback"><b>${esc(S.fb.choice)}</b><br>${esc(S.fb.feedback)}<div class="small muted" style="margin-top:6px">Dampak: ${esc(S.fb.impact)}</div>${S.fb.locked.length ? `<div class="small" style="margin-top:6px">Opsi yang terkunci: ${S.fb.locked.map(esc).join('; ')}. Rencanakan risikonya di permainan berikutnya.</div>` : ''}<div class="small" style="margin-top:6px">Materi: <a href="${MATERI[S.fb.materi].url}" target="_blank" rel="noopener">${esc(MATERI[S.fb.materi].name)}</a></div></div>` : `<div class="quiet">Tidak ada kejadian khusus minggu ${next}. Pantau indikator lalu jalankan minggu.</div>`}
       <label class="toggle"><input type="checkbox" data-action="ot" ${g.overtime ? 'checked' : ''}><span><b>Lembur minggu ini</b><br><span class="small muted">Progres +25 persen, biaya pekerjaan +15 persen, kelelahan bertambah.</span></span></label>
       <button class="btn big" data-action="run">Jalankan minggu ${next}</button>
     </section>`;
@@ -230,7 +230,7 @@ function viewDebrief() {
         ${sc.key ? `<section class="card"><h3>Momen kunci</h3><p><b>Minggu ${sc.key.week}: ${esc(sc.key.title)}</b></p><p>Anda memilih: ${esc(sc.key.choice)}.</p><p class="muted small">${esc(sc.key.feedback)}</p>${sc.key.best ? `<div class="feedback">Alternatif yang lebih baik saat itu: <b>${esc(sc.key.best)}</b></div>` : ''}${sc.key.locked.length ? `<p class="small">Opsi yang terkunci karena rencana: ${sc.key.locked.map(esc).join('; ')}</p>` : ''}</section>` : ''}
         <section class="card">
           <h3>Materi yang disarankan</h3>
-          <ul>${weakest.map((k) => `<li><a href="${MATERI_URL}" target="_blank" rel="noopener">${esc(MATERI[COMPONENT_MATERI[k]])}</a> <span class="muted small">(${COMPONENT_LABEL[k]} ${Math.round(sc.parts[k])})</span></li>`).join('')}</ul>
+          <ul>${weakest.map((k) => `<li><a href="${MATERI[COMPONENT_MATERI[k]].url}" target="_blank" rel="noopener">${esc(MATERI[COMPONENT_MATERI[k]].name)}</a> <span class="muted small">(${COMPONENT_LABEL[k]} ${Math.round(sc.parts[k])})</span></li>`).join('')}</ul>
         </section>
       </aside>
     </div>
