@@ -97,3 +97,37 @@ export const MATERI = {
   kas: { name: 'Keuangan proyek dan arus kas', url: B + 'keuangan-proyek-dan-arus-kas/' },
 };
 export const MATERI_HUB = 'https://octonaut.id/project-manajemen/';
+
+/* ---------------- lean construction: Last Planner System ---------------- */
+
+/** Jenis hambatan (constraint) yang harus dibereskan sebelum pekerjaan siap dikerjakan. */
+export const CONSTRAINT_TYPES = {
+  izin: 'Izin dan dokumen',
+  alat: 'Peralatan',
+  gambar: 'Gambar dan informasi desain',
+  material: 'Material',
+  tenaga: 'Tenaga kerja',
+  inspeksi: 'Inspeksi dan persetujuan',
+  area: 'Area kerja',
+};
+
+/** Hambatan tiap paket pekerjaan, muncul di look-ahead 3 minggu sebelum pekerjaan dimulai. */
+export const CONSTRAINTS = {
+  A1: [{ type: 'izin', name: 'Izin kerja galian dan rencana K3 disetujui' }, { type: 'alat', name: 'Mobilisasi excavator dan alat pancang' }],
+  A2: [{ type: 'gambar', name: 'Shop drawing pembesian lantai 1 dan 2 disetujui' }, { type: 'material', name: 'Besi dan bekisting siap di lokasi' }],
+  A3: [{ type: 'alat', name: 'Jadwal tower crane dan concrete pump dikunci' }, { type: 'tenaga', name: 'Regu tukang besi tambahan dipastikan' }],
+  A4: [{ type: 'gambar', name: 'RFI detail sambungan atap terjawab' }, { type: 'material', name: 'Rangka dan penutup atap dikirim' }],
+  A5: [{ type: 'material', name: 'Bata ringan dan mortar dipesan' }, { type: 'inspeksi', name: 'Inspeksi struktur sebelum pasang dinding ditandatangani' }],
+  A6: [{ type: 'gambar', name: 'Gambar MEP terkoordinasi, bebas clash' }, { type: 'tenaga', name: 'Subkontraktor MEP dimobilisasi' }],
+  A7: [{ type: 'material', name: 'Sampel keramik dan cat disetujui owner' }, { type: 'area', name: 'Area finishing bebas dari pekerjaan MEP' }],
+  A8: [{ type: 'inspeksi', name: 'Jadwal uji fungsi dan commissioning disepakati' }, { type: 'izin', name: 'Dokumen SLF dan as-built siap' }],
+};
+
+export const LEAN = {
+  lookahead: 3, // minggu ke depan yang ditampilkan
+  capacity: 2, // hambatan yang bisa dibereskan per minggu (make-ready)
+  blockedF: 0.7, // produktivitas saat masih ada hambatan terbuka
+  unplannedF: 0.75, // produktivitas pekerjaan yang tidak masuk rencana mingguan
+  reactiveCost: 15, // Rp jt untuk membereskan hambatan secara mendadak
+  doneRatio: 0.85, // komitmen dianggap tuntas bila progres >= 85 persen target minggu itu
+};

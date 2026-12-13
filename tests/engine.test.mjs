@@ -1,13 +1,13 @@
 // Uji mesin simulasi. Jalankan: npm test
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { newGame, advanceWeek, decide, optionStatus, score, planSummary, buildSchedule } from '../js/engine.js';
+import { newGame, advanceWeek, decide, optionStatus, score, planSummary, buildSchedule, lookahead, makeReady, workable, openConstraints, ppc } from '../js/engine.js';
 import { DEFAULT_PLAN, SCENARIO } from '../js/data.js';
 import { eventById } from '../js/events.js';
 
 const plan = (over = {}) => ({ ...JSON.parse(JSON.stringify(DEFAULT_PLAN)), ...over });
 
-function play(role, p, pick) {
+function play(role, p, pick, leanPlayer = false) {
   const s = newGame(role, p);
   let guard = 0;
   while (!s.finished && guard++ < 100) {
@@ -15,6 +15,10 @@ function play(role, p, pick) {
       const ev = eventById(s.currentEvent);
       const avail = ev.options.map((o, i) => [o, i]).filter(([o]) => optionStatus(s, o).ok);
       decide(s, pick(avail, s)[1]);
+    }
+    if (leanPlayer) {
+      for (const l of lookahead(s).sort((a, b) => a.start - b.start)) for (const c of l.constraints) if (!c.cleared && s.mrUsed < 2) makeReady(s, c.id);
+      s.commit = workable(s).filter((a) => !openConstraints(s, a.id).length).map((a) => a.id);
     }
     advanceWeek(s);
   }
@@ -71,4 +75,23 @@ test('semua peran bisa menyelesaikan permainan dengan pilihan acak', () => {
       assert.ok(sc.total >= 0 && sc.total <= 100);
     }
   }
+});
+
+test('Last Planner: membereskan hambatan lebih awal menaikkan PPC dan mempercepat proyek', () => {
+  const p = plan({ risks: ['r_besi', 'r_cuaca', 'r_bim', 'r_tanah'], buffers: { besi: 'sedang', semen: 'sedang', finishing: 'sedang' } });
+  const passive = play('pm', p, (a) => a[0]);
+  const leanP = play('pm', p, (a) => a[0], true);
+  const sp = score(passive), sl = score(leanP);
+  console.log('pasif', sp.total, sp.finish, Math.round(ppc(passive) * 100), '| lean', sl.total, sl.finish, Math.round(ppc(leanP) * 100));
+  assert.ok(ppc(leanP) > ppc(passive) + 0.15);
+  assert.ok(sl.finish < sp.finish);
+  assert.ok(sl.total > sp.total);
+  assert.ok(leanP.constraints.every((c) => c.cleared));
+});
+
+test('make-ready dibatasi kapasitas dan jendela look-ahead', () => {
+  const s = newGame('pelaksana', plan());
+  assert.throws(() => makeReady(s, 'A7-0'));
+  makeReady(s, 'A1-0'); makeReady(s, 'A1-1');
+  assert.throws(() => makeReady(s, 'A2-0'));
 });

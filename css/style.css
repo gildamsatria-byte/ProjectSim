@@ -165,3 +165,27 @@ main.wide { max-width: 1680px; }
 .vis3 > .act-col { min-width: 0; }
 .act-col .btn.big { width: 100%; }
 @media (max-width: 1150px) { .vis3 > .act-col { grid-column: auto; } }
+
+/* Last Planner */
+.lp { padding: 14px 16px; }
+.lp h3 { margin: 0 0 8px; }
+.lp-sec { margin: 10px 0 6px; font-size: 13.5px; }
+.lp-act { border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; margin-bottom: 6px; }
+.lp-h { display: flex; justify-content: space-between; gap: 8px; font-size: 13.5px; }
+.lp-c { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; font-size: 12.5px; padding: 3px 0; border-top: 1px dashed var(--line); margin-top: 3px; }
+.lp-c.done .lp-n { color: var(--muted); text-decoration: line-through; }
+.lp-t { font-size: 11px; background: #EEF2F8; color: #3A4556; border-radius: 4px; padding: 1px 6px; white-space: nowrap; }
+.lp-b { font: inherit; font-size: 12px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--blue); color: var(--blue); background: #fff; cursor: pointer; white-space: nowrap; }
+.lp-b:hover { background: var(--blue-soft); }
+.lp-b[aria-disabled="true"] { border-color: var(--line); color: var(--muted); cursor: not-allowed; background: #F4F5F7; }
+.lp-s { font-size: 11.5px; white-space: nowrap; color: var(--green); font-weight: 600; }
+.lp-s.late { color: var(--amber); }
+.lp-w { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; font-size: 13.5px; padding: 4px 0; }
+.lp-last { background: #FFF6E5; border: 1px solid #F0D49A; border-radius: 8px; padding: 6px 10px; font-size: 13px; margin-bottom: 6px; }
+.lp-last.ok { background: #E7F4EC; border-color: #B9DEC7; }
+.lp-ready { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13.5px; padding: 5px 8px; }
+.lp-help { margin-top: 6px; }
+.lp-help summary { cursor: pointer; color: var(--blue); }
+.runrow { display: flex; gap: 10px; align-items: stretch; }
+.runrow .btn.big { flex: 1; }
+.ot-mini { flex: none; margin: 0; padding: 8px 12px; }

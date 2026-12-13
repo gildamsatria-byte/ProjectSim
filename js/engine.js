@@ -1,5 +1,5 @@
 // Mesin simulasi Project Sim. Fungsi murni tanpa DOM supaya bisa diuji dengan node --test.
-import { SCENARIO, ROLES, ACTIVITIES, MODES, MATERIALS, RISKS, DEFAULT_PLAN } from './data.js';
+import { SCENARIO, ROLES, ACTIVITIES, MODES, MATERIALS, RISKS, DEFAULT_PLAN, CONSTRAINTS, CONSTRAINT_TYPES, LEAN } from './data.js';
 import { EVENTS, eventById } from './events.js';
 
 export const MAX_WEEKS = 40;
@@ -79,6 +79,8 @@ export function newGame(role, rawPlan) {
     mods: [], flags: {}, chain: [], done: [], log: [],
     history: [{ week: 0, pv: 0, ev: 0, ac: 0 }],
     currentEvent: null,
+    constraints: Object.entries(CONSTRAINTS).flatMap(([act, list]) => list.map((c, i) => ({ id: `${act}-${i}`, act, ...c, cleared: false, how: null, week: null }))),
+    mrUsed: 0, commit: null, ppcHist: [],
   };
   state.currentEvent = pickEvent(state);
   return state;
@@ -111,6 +113,11 @@ export function advanceWeek(state) {
   const ot = !!state.overtime;
   const moraleF = 1 + (state.morale - 70) / 200;
   const doneBefore = new Set(state.acts.filter((a) => a.progress >= DONE).map((a) => a.id));
+  const lean = Array.isArray(state.constraints);
+  const workNow = lean ? workable(state).map((a) => a.id) : [];
+  const commit = new Set(lean ? (state.commit || workNow).filter((id) => workNow.includes(id)) : []);
+  const before = Object.fromEntries(state.acts.map((a) => [a.id, a.progress]));
+  const blocked = new Set();
   const used = {}; // bagian minggu yang terpakai tiap aktivitas, agar penerus bisa mulai di sisa minggu yang sama
   for (const a of state.acts) {
     if (a.progress >= DONE) continue;
@@ -121,12 +128,40 @@ export function advanceWeek(state) {
       if (offset >= 0.999) continue;
     }
     a.started = true;
-    const rate = (modFactor(state, a.id) * moraleF * (ot ? 1.25 : 1)) / a.dur;
+    let leanF = 1;
+    if (lean) {
+      if (openConstraints(state, a.id).length) { leanF *= LEAN.blockedF; blocked.add(a.id); }
+      if (workNow.includes(a.id) && !commit.has(a.id)) leanF *= LEAN.unplannedF;
+    }
+    const rate = (modFactor(state, a.id) * moraleF * leanF * (ot ? 1.25 : 1)) / a.dur;
     const delta = Math.min(1 - a.progress, Math.max(0, rate * (1 - offset)));
     used[a.id] = rate > 0 ? offset + delta / rate : 1;
     a.progress += delta;
     state.ac += delta * a.cost * (ot ? 1.15 : 1);
     if (a.progress >= DONE) { a.progress = 1; a.doneWeek = w; }
+  }
+  if (lean) {
+    // PPC: komitmen mingguan yang benar-benar tuntas
+    const rec = { week: w, committed: commit.size, done: 0, fails: [] };
+    for (const id of commit) {
+      const a = state.acts.find((x) => x.id === id);
+      const target = Math.min(1 - before[id], (ot ? 1.25 : 1) / a.dur);
+      const got = a.progress - before[id];
+      if (got >= target * LEAN.doneRatio - 1e-9) { rec.done += 1; continue; }
+      const oc = openConstraints(state, id)[0];
+      const mod = state.mods.find((m) => m.factor < 1 && (m.acts === 'all' || m.acts.includes(id)));
+      const reason = oc ? CONSTRAINT_TYPES[oc.type] : mod ? 'Gangguan lapangan' : 'Produktivitas tim';
+      const detail = oc ? oc.name : mod ? (eventById(mod.src) || {}).title || 'kejadian lapangan' : 'moral atau kelelahan tim';
+      rec.fails.push({ act: id, reason, detail });
+    }
+    if (rec.committed) state.ppcHist.push(rec);
+    // hambatan yang tidak dibereskan lebih awal akhirnya dikejar mendadak, satu per minggu
+    for (const id of blocked) {
+      const c = openConstraints(state, id)[0];
+      if (c) { c.cleared = true; c.how = 'mendadak'; c.week = w; state.ac += LEAN.reactiveCost; state.eventCost += LEAN.reactiveCost; }
+    }
+    state.mrUsed = 0;
+    state.commit = null;
   }
   if (ot) { state.fatigue += 1; state.otWeeks += 1; } else state.fatigue = Math.max(0, state.fatigue - 1);
   state.peakFatigue = Math.max(state.peakFatigue, state.fatigue);
@@ -141,6 +176,50 @@ export function advanceWeek(state) {
   }
   state.currentEvent = pickEvent(state);
   return state;
+}
+
+/* ---------------- lean: Last Planner System ---------------- */
+
+export const openConstraints = (state, actId) => (state.constraints || []).filter((c) => c.act === actId && !c.cleared);
+
+/** Paket yang bisa dikerjakan minggu depan: belum selesai dan semua pendahulunya tuntas. */
+export function workable(state) {
+  const done = new Set(state.acts.filter((a) => a.progress >= DONE).map((a) => a.id));
+  return state.acts.filter((a) => a.progress < DONE && a.deps.every((d) => done.has(d)));
+}
+
+/** Perkiraan minggu mulai tiap paket berdasarkan sisa pekerjaan saat ini (dipakai look-ahead). */
+export function projectedStarts(state) {
+  const fin = {}, st = {};
+  for (const a of state.acts) {
+    const s0 = a.progress > 0 ? state.week : Math.max(state.week, ...a.deps.map((d) => fin[d]));
+    st[a.id] = a.progress >= DONE ? a.start : s0;
+    fin[a.id] = a.progress >= DONE ? state.week : s0 + (1 - a.progress) * a.dur;
+  }
+  return st;
+}
+
+/** Look-ahead: paket yang diperkirakan mulai dalam N minggu ke depan beserta hambatannya. */
+export function lookahead(state) {
+  const st = projectedStarts(state);
+  return state.acts
+    .filter((a) => a.progress < DONE && st[a.id] < state.week + LEAN.lookahead)
+    .map((a) => ({ act: a, start: Math.floor(st[a.id]) + 1, constraints: (state.constraints || []).filter((c) => c.act === a.id) }));
+}
+
+export function makeReady(state, cid) {
+  const c = (state.constraints || []).find((x) => x.id === cid);
+  if (!c || c.cleared) throw new Error('Hambatan tidak ditemukan.');
+  if (state.mrUsed >= LEAN.capacity) throw new Error('Kapasitas make-ready minggu ini habis.');
+  if (!lookahead(state).some((l) => l.act.id === c.act)) throw new Error('Hambatan belum masuk look-ahead.');
+  c.cleared = true; c.how = 'terencana'; c.week = state.week; state.mrUsed += 1;
+  return state;
+}
+
+export function ppc(state) {
+  const h = state.ppcHist || [];
+  const c = h.reduce((s, r) => s + r.committed, 0);
+  return c ? h.reduce((s, r) => s + r.done, 0) / c : null;
 }
 
 export function pickEvent(state) {
@@ -256,14 +335,20 @@ export function score(state) {
     logistik: clamp(100 - state.stockout * 15 - MATERIALS.filter((m) => state.plan.buffers[m.id] === 'tinggi').length * 5),
     stakeholder: clamp((state.owner + state.morale) / 2),
   };
-  const w = ROLES[state.role].weights;
+  let w = ROLES[state.role].weights;
+  const p = ppc(state);
+  if (p !== null) {
+    parts.lean = clamp(p * 100);
+    w = Object.fromEntries(Object.entries(w).map(([k, v]) => [k, Math.round(v * 0.9 * 10) / 10]));
+    w.lean = 10;
+  }
   const total = Math.round(Object.keys(w).reduce((s, k) => s + parts[k] * w[k], 0) / 100);
   const grade = total >= 85 ? 'A' : total >= 70 ? 'B' : total >= 55 ? 'C' : 'D';
   const gradeText = { A: 'Proyek teladan', B: 'Proyek sehat', C: 'Selesai dengan catatan', D: 'Proyek bermasalah' }[grade];
   const key = state.log.length ? state.log.reduce((a, b) => (b.harm > a.harm ? b : a)) : null;
   const unfinished = state.acts.some((a) => a.progress < DONE);
-  return { finish, delay, penalty, totalCost, margin, marginPct, cpi: ind.cpi, parts, weights: w, total, grade, gradeText, key, unfinished };
+  return { ppc: p, finish, delay, penalty, totalCost, margin, marginPct, cpi: ind.cpi, parts, weights: w, total, grade, gradeText, key, unfinished };
 }
 
-export const COMPONENT_MATERI = { waktu: 'jadwal', biaya: 'evm', mutu: 'mutu', k3: 'k3', logistik: 'material', stakeholder: 'kontrak' };
-export const COMPONENT_LABEL = { waktu: 'Waktu', biaya: 'Biaya', mutu: 'Mutu', k3: 'K3', logistik: 'Logistik', stakeholder: 'Stakeholder' };
+export const COMPONENT_MATERI = { waktu: 'jadwal', biaya: 'evm', mutu: 'mutu', k3: 'k3', logistik: 'material', stakeholder: 'kontrak', lean: 'jadwal' };
+export const COMPONENT_LABEL = { waktu: 'Waktu', biaya: 'Biaya', mutu: 'Mutu', k3: 'K3', logistik: 'Logistik', stakeholder: 'Stakeholder', lean: 'Keandalan rencana (PPC)' };

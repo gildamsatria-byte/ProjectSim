@@ -1,9 +1,9 @@
 // Antarmuka Project Sim. Semua tombol memakai data-action (tanpa onclick inline, sesuai CSP).
-import { SCENARIO, ROLES, MODES, MATERIALS, RISKS, MAX_RISKS, DEFAULT_PLAN, MATERI } from './data.js';
+import { SCENARIO, ROLES, MODES, MATERIALS, RISKS, MAX_RISKS, DEFAULT_PLAN, MATERI, LEAN, CONSTRAINT_TYPES } from './data.js';
 import { eventById } from './events.js';
 import {
   planSummary, newGame, advanceWeek, decide, optionStatus, indicators, score, fmt, effectivePlan, pvAt,
-  COMPONENT_MATERI, COMPONENT_LABEL,
+  COMPONENT_MATERI, COMPONENT_LABEL, lookahead, makeReady, workable, openConstraints, ppc,
 } from './engine.js';
 import { play, soundOn, setSound } from './sfx.js';
 
@@ -195,8 +195,11 @@ function viewPlay() {
   } else {
     right = `<section class="stack">
       ${S.fb ? `<div class="feedback"><b>${esc(S.fb.choice)}</b><br>${esc(S.fb.feedback)}<div class="small muted" style="margin-top:6px">Dampak: ${esc(S.fb.impact)}</div>${S.fb.locked.length ? `<div class="small" style="margin-top:6px">Opsi yang terkunci: ${S.fb.locked.map(esc).join('; ')}. Rencanakan risikonya di permainan berikutnya.</div>` : ''}<div class="small" style="margin-top:6px">Materi: <a href="${MATERI[S.fb.materi].url}" target="_blank" rel="noopener">${esc(MATERI[S.fb.materi].name)}</a></div></div>` : `<div class="quiet">Tidak ada kejadian khusus minggu ${next}. Pantau indikator lalu jalankan minggu.</div>`}
-      <label class="toggle"><input type="checkbox" data-action="ot" ${g.overtime ? 'checked' : ''}><span><b>Lembur minggu ini</b><br><span class="small muted">Progres +25 persen, biaya pekerjaan +15 persen, kelelahan bertambah.</span></span></label>
-      <button class="btn big" data-action="run">Jalankan minggu ${next}</button>
+      ${leanPanel(g)}
+      <div class="runrow">
+        <label class="toggle ot-mini" title="Progres +25 persen, biaya pekerjaan +15 persen, kelelahan bertambah"><input type="checkbox" data-action="ot" ${g.overtime ? 'checked' : ''}><span><b>Lembur</b><br><span class="small muted">progres +25%, biaya +15%</span></span></label>
+        <button class="btn big" data-action="run">Jalankan minggu ${next}</button>
+      </div>
     </section>`;
   }
   const fat = g.fatigue;
@@ -210,6 +213,7 @@ function viewPlay() {
         ${kpi('K3', g.incidents ? `${g.incidents} insiden` : 'Aman', g.incidents ? 'bad' : 'good', `kelelahan ${fat}`)}
         ${kpi('Owner', Math.round(g.owner), tone(g.owner, 70, 55))}
         ${kpi('Moral tim', Math.round(g.morale), tone(g.morale, 65, 50))}
+        ${g.constraints ? (() => { const p = ppc(g); const last = g.ppcHist[g.ppcHist.length - 1]; return kpi('PPC', p === null ? '–' : pct(p), p === null ? '' : tone(p, 0.8, 0.65), last ? `M${last.week}: ${last.done}/${last.committed}` : 'belum ada'); })() : ''}
       </div>
       <div class="vis3">
         <section class="card vis-3d"><h3>Model 3D proyek</h3><div id="v3d-slot"></div></section>
@@ -221,6 +225,46 @@ function viewPlay() {
       <section class="card"><h3>Catatan keputusan</h3>${g.log.length ? `<ul class="log">${[...g.log].reverse().map((l) => `<li><span class="wk">M${l.week}</span>${esc(l.title)}<div class="muted small">${esc(l.choice)}</div></li>`).join('')}</ul>` : '<p class="muted small">Belum ada keputusan.</p>'}</section>
     </aside>
   </div>`;
+}
+
+/* ---------------- lean: Last Planner ---------------- */
+
+function leanPanel(g) {
+  if (!g.constraints) return '';
+  const la = lookahead(g);
+  const left = LEAN.capacity - g.mrUsed;
+  const work = workable(g);
+  const commit = new Set(g.commit || work.map((a) => a.id));
+  const last = g.ppcHist[g.ppcHist.length - 1];
+  const lastBox = last && last.week === g.week ? `<div class="lp-last ${last.done === last.committed ? 'ok' : ''}"><b>Hasil komitmen minggu ${last.week}: ${last.done} dari ${last.committed} tuntas</b>${last.fails.map((f) => `<div class="small">✗ ${esc(nameOf(g, f.act))}: ${esc(f.reason)} (${esc(f.detail)})</div>`).join('')}</div>` : '';
+  const rows = la.map((l) => l.constraints.every((c) => c.cleared) ? `<div class="lp-act lp-ready"><span><b>${esc(l.act.name)}</b> <span class="muted small">${l.act.progress > 0 ? 'berjalan' : `mulai ±M${l.start}`}</span></span><span class="lp-s ${l.constraints.some((c) => c.how === 'mendadak') ? 'late' : ''}">✓ siap</span></div>` : `<div class="lp-act"><div class="lp-h"><b>${esc(l.act.name)}</b><span class="muted small">${l.act.progress > 0 ? 'sedang berjalan' : `mulai ±M${l.start}`}</span></div>
+      ${l.constraints.map((c) => `<div class="lp-c ${c.cleared ? 'done' : ''}"><span class="lp-t">${esc(CONSTRAINT_TYPES[c.type])}</span><span class="lp-n">${esc(c.name)}</span>${c.cleared ? `<span class="lp-s ${c.how === 'mendadak' ? 'late' : ''}">${c.how === 'mendadak' ? 'dikejar mendadak' : '✓ beres'}</span>` : `<button class="lp-b" data-action="mr" data-id="${c.id}" ${left > 0 ? '' : 'aria-disabled="true"'}>Bereskan</button>`}</div>`).join('')}
+    </div>`).join('');
+  return `<section class="lp card">
+    <h3>Last Planner <span class="muted small">lean construction</span></h3>
+    ${lastBox}
+    <div class="lp-sec"><b>1. Look-ahead ${LEAN.lookahead} minggu</b> <span class="small muted">· bereskan hambatan sebelum pekerjaan dimulai · kapasitas minggu ini ${left} dari ${LEAN.capacity}</span></div>
+    ${rows || '<p class="small muted">Tidak ada pekerjaan baru dalam 3 minggu ke depan.</p>'}
+    <div class="lp-sec"><b>2. Rencana kerja minggu ${g.week + 1}</b> <span class="small muted">· janjikan hanya pekerjaan yang siap</span></div>
+    ${work.map((a) => { const oc = openConstraints(g, a.id); return `<label class="lp-w"><input type="checkbox" data-action="commit" data-id="${a.id}" ${commit.has(a.id) ? 'checked' : ''}><span>${esc(a.name)}</span><span class="lp-s ${oc.length ? 'late' : 'ok'}">${oc.length ? `${oc.length} hambatan terbuka` : 'siap'}</span></label>`; }).join('')}
+    <details class="lp-help"><summary class="small">Cara kerja Last Planner</summary><p class="small muted" style="margin:4px 0 0">Hambatan terbuka menurunkan produktivitas ${Math.round((1 - LEAN.blockedF) * 100)}% dan dikejar mendadak (Rp${LEAN.reactiveCost} jt). Pekerjaan yang tidak masuk rencana mingguan berjalan ${Math.round(LEAN.unplannedF * 100)}%. PPC = komitmen tuntas ÷ komitmen, target minimal 80%.</p></details>
+  </section>`;
+}
+const nameOf = (g, id) => (g.acts.find((a) => a.id === id) || {}).name || id;
+
+function ppcChart(g) {
+  const h = g.ppcHist || [];
+  if (!h.length) return '<p class="muted small">Belum ada komitmen mingguan.</p>';
+  const W = 680, H = 150, L = 34, B = 22, T = 10, bw = (W - L - 8) / h.length;
+  const y = (v) => T + (1 - v) * (H - T - B);
+  const reasons = {};
+  h.forEach((r) => r.fails.forEach((f) => { reasons[f.reason] = (reasons[f.reason] || 0) + 1; }));
+  const top = Object.entries(reasons).sort((a, b) => b[1] - a[1]);
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="PPC per minggu">
+    ${[0, 0.5, 0.8, 1].map((v) => `<line x1="${L}" x2="${W - 8}" y1="${y(v)}" y2="${y(v)}" stroke="${v === 0.8 ? '#1F8A4C' : '#E6E9EE'}" ${v === 0.8 ? 'stroke-dasharray="4 4"' : ''}/><text x="${L - 4}" y="${y(v) + 4}" font-size="10.5" text-anchor="end" fill="#6B7384">${v * 100}%</text>`).join('')}
+    ${h.map((r, i) => { const v = r.done / r.committed; return `<rect x="${L + i * bw + 2}" y="${y(v)}" width="${Math.max(2, bw - 4)}" height="${y(0) - y(v)}" rx="2" fill="${v >= 0.8 ? '#1F8A4C' : v >= 0.5 ? '#B7791F' : '#B23A2E'}"><title>Minggu ${r.week}: ${r.done}/${r.committed}</title></rect><text x="${L + i * bw + bw / 2}" y="${H - 6}" font-size="10" text-anchor="middle" fill="#6B7384">${r.week}</text>`; }).join('')}
+  </svg>
+  <div class="small">${top.length ? `Penyebab komitmen gagal: ${top.map(([k, n]) => `${esc(k)} (${n})`).join(', ')}.` : 'Semua komitmen mingguan tuntas.'} Hambatan dibereskan terencana ${g.constraints.filter((c) => c.how === 'terencana').length}, mendadak ${g.constraints.filter((c) => c.how === 'mendadak').length}.</div>`;
 }
 
 /* ---------------- debriefing ---------------- */
@@ -243,6 +287,7 @@ function viewDebrief() {
           <h3>Komponen skor</h3>
           ${Object.keys(sc.parts).map((k) => `<div class="comp"><span>${COMPONENT_LABEL[k]} <span class="w">bobot ${sc.weights[k]}%</span></span><div class="bar"><i style="width:${sc.parts[k]}%;background:${sc.parts[k] >= 80 ? 'var(--green)' : sc.parts[k] >= 60 ? 'var(--blue)' : 'var(--red)'}"></i></div><b>${Math.round(sc.parts[k])}</b></div>`).join('')}
         </section>
+        ${S.game.constraints ? `<section class="card chart"><h3>Keandalan rencana mingguan (PPC ${ppc(g) === null ? '–' : pct(ppc(g))})</h3>${ppcChart(g)}</section>` : ''}
         <section class="card"><h3>Model 3D akhir</h3><div id="v3d-slot"></div></section>
         <section class="card chart"><h3>Kurva S akhir (Rp jt)</h3>${sCurve(g)}</section>
         <section class="card"><h3>Linimasa keputusan</h3>
@@ -381,6 +426,8 @@ app.addEventListener('click', (e) => {
       if (S.game.currentEvent) setTimeout(() => play('event'), delay + 150);
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  } else if (a === 'mr') {
+    try { makeReady(S.game, t.dataset.id); play('complete'); } catch (err) { play('locked'); }
   } else if (a === 'again') {
     play('click');
     S.screen = 'plan';
@@ -402,7 +449,13 @@ app.addEventListener('change', (e) => {
     if (t.checked && set.size < MAX_RISKS) { set.add(t.dataset.id); play('toggleOn'); } else { set.delete(t.dataset.id); play('toggleOff'); }
     S.plan.risks = [...set];
   } else if (a === 'cont') S.plan.contingencyPct = Number(t.value);
-  else if (a === 'ot') { S.game.overtime = t.checked; play(t.checked ? 'toggleOn' : 'toggleOff'); save(); return; }
+  else if (a === 'commit') {
+    const g = S.game;
+    const set = new Set(g.commit || workable(g).map((x) => x.id));
+    if (t.checked) set.add(t.dataset.id); else set.delete(t.dataset.id);
+    g.commit = [...set];
+    play(t.checked ? 'toggleOn' : 'toggleOff');
+  } else if (a === 'ot') { S.game.overtime = t.checked; play(t.checked ? 'toggleOn' : 'toggleOff'); save(); return; }
   else return;
   render();
 });
