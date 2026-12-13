@@ -27,7 +27,7 @@ main { width: 100%; max-width: 1180px; margin: 0 auto; padding: 20px; flex: 1; }
 .stack { display: flex; flex-direction: column; gap: 16px; }
 .grid2 { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 16px; align-items: start; }
 .grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
-@media (max-width: 900px) { .grid2, .grid3 { grid-template-columns: 1fr; } .play > aside { order: -1; } }
+@media (max-width: 900px) { .grid2, .grid3 { grid-template-columns: 1fr; } }
 .muted { color: var(--muted); }
 .small { font-size: 13px; }
 .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
@@ -123,3 +123,13 @@ select { padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; ba
 .v3d-hint{font-size:12px;color:var(--muted,#6b7480)}
 .v3d-cap{font-size:12.5px;color:var(--muted,#6b7480);margin-top:6px}
 @media (max-width:600px){.v3d canvas{height:260px}}
+
+/* layar main: 3 visual sejajar, panel aksi di bawah */
+main.wide { max-width: 1680px; }
+.vis3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: stretch; }
+.vis3 > .card { min-width: 0; }
+.actrow { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); }
+.actrow .log { max-height: 340px; overflow: auto; }
+@media (max-width: 1150px) { .vis3 { grid-template-columns: 1fr 1fr; } .vis3 > .vis-3d { grid-column: 1 / -1; } }
+@media (max-width: 700px) { .vis3 { grid-template-columns: 1fr; } }
+@media (max-width: 900px) { .actrow { grid-template-columns: 1fr; } }

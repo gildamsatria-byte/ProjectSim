@@ -167,7 +167,7 @@ function build(container) {
 function resize() {
   if (!V) return;
   const w = V.wrap.clientWidth || 600;
-  const h = Math.round(Math.max(240, Math.min(420, w * 0.58)));
+  const h = Math.round(Math.max(230, Math.min(420, w * 0.5)));
   V.renderer.setSize(w, h, false);
   V.canvas.style.width = '100%'; V.canvas.style.height = h + 'px';
   V.camera.aspect = w / h; V.camera.updateProjectionMatrix();

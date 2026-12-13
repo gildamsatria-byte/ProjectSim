@@ -35,6 +35,7 @@ function render() {
   if (S.screen === 'plan') app.innerHTML = viewPlan();
   else if (S.screen === 'play' && S.game) app.innerHTML = S.game.finished ? viewDebrief() : viewPlay();
   else app.innerHTML = viewHome();
+  app.classList.toggle('wide', S.screen === 'play' && !!S.game && !S.game.finished);
   const slot = document.getElementById('v3d-slot');
   if (slot && S.game) import('./view3d.js').then((m) => m.attach(slot, S.game)).catch((e) => { slot.innerHTML = '<p class="muted small">Model 3D tidak dapat ditampilkan di perangkat ini.</p>'; console.warn(e); });
 }
@@ -139,7 +140,7 @@ function viewPlan() {
         <div class="row" style="margin-top:12px"><button class="btn big" data-action="start" ${sum.valid ? '' : 'disabled'}>Mulai proyek</button></div>
         ${sum.valid ? '' : '<p class="small" style="color:var(--red)">Kurangi biaya agar rencana tidak melebihi kontrak.</p>'}
       </section>
-    </aside>
+    </div>
   </div>`;
 }
 
@@ -172,8 +173,7 @@ function viewPlay() {
     </section>`;
   }
   const fat = g.fatigue;
-  return `<div class="grid2 play">
-    <div class="stack">
+  return `<div class="stack play">
       <div class="kpis">
         ${kpi('Progres', pct(ind.progress), '', `rencana ${pct(ind.pv / g.bac)}`)}
         ${kpi('SPI', num2(ind.spi), tone(ind.spi, 0.98, 0.9), ind.spi >= 1 ? 'sesuai jadwal' : 'terlambat')}
@@ -184,12 +184,13 @@ function viewPlay() {
         ${kpi('Owner', Math.round(g.owner), tone(g.owner, 70, 55))}
         ${kpi('Moral tim', Math.round(g.morale), tone(g.morale, 65, 50))}
       </div>
-      <section class="card"><h3>Model 3D proyek</h3><div id="v3d-slot"></div></section>
-      <section class="card chart"><h3>Kurva S (Rp jt)</h3>${sCurve(g)}</section>
-      <section class="card chart"><h3>Jadwal dan progres</h3>${gantt(g.acts, g.week, g.deadline)}</section>
-    </div>
-    <aside class="stack">
-      ${right}
+      <div class="vis3">
+        <section class="card vis-3d"><h3>Model 3D proyek</h3><div id="v3d-slot"></div></section>
+        <section class="card chart"><h3>Kurva S (Rp jt)</h3>${sCurve(g, true)}</section>
+        <section class="card chart"><h3>Jadwal dan progres</h3>${gantt(g.acts, g.week, g.deadline, true)}</section>
+      </div>
+    <div class="grid2 actrow">
+      <div class="stack">${right}</div>
       <section class="card"><h3>Catatan keputusan</h3>${g.log.length ? `<ul class="log">${[...g.log].reverse().map((l) => `<li><span class="wk">M${l.week}</span>${esc(l.title)}<div class="muted small">${esc(l.choice)}</div></li>`).join('')}</ul>` : '<p class="muted small">Belum ada keputusan.</p>'}</section>
     </aside>
   </div>`;
@@ -247,8 +248,8 @@ function viewDebrief() {
 
 /* ---------------- grafik SVG ---------------- */
 
-function sCurve(g) {
-  const W = 680, H = 260, L = 54, R = 16, T = 14, B = 34;
+function sCurve(g, compact = false) {
+  const W = compact ? 440 : 680, H = compact ? 300 : 260, L = 54, R = 16, T = 14, B = 34;
   const maxW = Math.max(g.deadline, g.planFinish, g.week) + 1;
   const maxY = Math.max(g.bac, ...g.history.map((h) => h.ac)) * 1.05;
   const x = (w) => L + (w / maxW) * (W - L - R);
@@ -274,8 +275,8 @@ function sCurve(g) {
   <div class="legend"><span><i style="background:#8A93A3"></i>PV rencana</span><span><i style="background:#1F5FD1"></i>EV nilai hasil</span><span><i style="background:#D9771F"></i>AC biaya aktual</span></div>`;
 }
 
-function gantt(acts, week, deadline) {
-  const W = 680, L = 170, R = 12, rowH = 26, T = 22;
+function gantt(acts, week, deadline, compact = false) {
+  const W = compact ? 460 : 680, L = compact ? 172 : 170, R = 12, rowH = compact ? 32 : 26, T = 22;
   const maxW = Math.max(deadline, ...acts.map((a) => a.end), week || 0) + 1;
   const H = T + acts.length * rowH + 8;
   const x = (w) => L + (w / maxW) * (W - L - R);
