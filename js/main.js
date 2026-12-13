@@ -118,7 +118,34 @@ function viewPlan() {
       <div class="row"><input type="range" min="0" max="10" step="1" value="${plan.contingencyPct}" data-action="cont" ${dis('kontingensi')} aria-label="Persentase kontingensi"><b>${plan.contingencyPct}%</b> <span class="muted">= Rp${fmt(sum.contingency)} jt</span></div>`;
   }
   const used = sum.total / SCENARIO.contract;
-  return `<div class="grid2">
+  const mods = Object.keys(TABS).filter(can);
+  const seen = S.visited || [];
+  const banner = `<section class="plan-remind" role="note">
+      <div class="pr-ic" aria-hidden="true">!</div>
+      <div><b>Buat planning dulu sebelum mulai</b>: waktu (jadwal), material, dan sumber daya (regu kerja, risiko, kontingensi).
+      <div class="small">Buka setiap modul di bawah, sesuaikan, lalu cek nilai kesiapan di kanan sebelum menekan Mulai proyek.</div>
+      <div class="pr-steps">${mods.map((k) => `<button class="pr-step ${seen.includes(k) ? 'ok' : ''}" data-action="tab" data-tab="${k}">${seen.includes(k) ? '✓' : '○'} ${TABS[k]}</button>`).join('')}</div></div>
+    </section>`;
+  let modal = '';
+  if (S.confirm) {
+    const unseen = mods.filter((k) => !seen.includes(k));
+    const issues = [...unseen.map((k) => `Modul ${TABS[k]} belum Anda buka.`), ...sum.checks.filter((c) => !c.ok).map((c) => c.text)];
+    modal = `<div class="modal-bg"><div class="modal card" role="dialog" aria-modal="true" aria-labelledby="cf-title">
+      <h2 id="cf-title">Apakah Anda yakin dengan planning Anda?</h2>
+      <p class="muted small">Setelah proyek dimulai, rencana tidak bisa diubah lagi. Keputusan selanjutnya diambil saat kejadian muncul di lapangan.</p>
+      <div class="costline"><span>Waktu</span><span>selesai minggu ${sum.finish} dari batas ${SCENARIO.deadline}</span></div>
+      <div class="costline"><span>Biaya</span><span>Rp${fmt(sum.total)} jt dari kontrak Rp${fmt(SCENARIO.contract)} jt</span></div>
+      <div class="costline"><span>Material</span><span>stok pengaman Rp${fmt(sum.buffer)} jt</span></div>
+      <div class="costline"><span>Risiko dan kontingensi</span><span>${plan.risks.length} risiko · ${plan.contingencyPct}%</span></div>
+      <div class="costline total"><span>Nilai kesiapan</span><span>${sum.readiness}</span></div>
+      ${issues.length ? `<div class="cf-warn"><b>Perlu dicek:</b><ul>${issues.map((i) => `<li>${esc(i)}</li>`).join('')}</ul></div>` : '<div class="cf-ok">Semua pemeriksaan rencana terpenuhi.</div>'}
+      <div class="row" style="margin-top:14px;justify-content:flex-end;gap:10px">
+        <button class="btn ghost" data-action="start-cancel">Periksa lagi</button>
+        <button class="btn" data-action="start-go" autofocus>Ya, mulai proyek</button>
+      </div>
+    </div></div>`;
+  }
+  return `${banner}<div class="grid2">
     <section class="card">
       <h2>Fase perencanaan</h2>
       <div class="tabs">${Object.entries(TABS).map(([k, t]) => `<button class="tab ${S.tab === k ? 'on' : ''}" data-action="tab" data-tab="${k}">${t}${can(k) ? '' : ' (NPC)'}</button>`).join('')}</div>
@@ -141,7 +168,7 @@ function viewPlan() {
         ${sum.valid ? '' : '<p class="small" style="color:var(--red)">Kurangi biaya agar rencana tidak melebihi kontrak.</p>'}
       </section>
     </div>
-  </div>`;
+  </div>${modal}`;
 }
 
 /* ---------------- permainan ---------------- */
@@ -307,6 +334,8 @@ app.addEventListener('click', (e) => {
     S.role = t.dataset.role;
     S.plan = clone(DEFAULT_PLAN);
     S.tab = ROLES[S.role].plans[0];
+    S.visited = [S.tab];
+    S.confirm = false;
     S.screen = 'plan';
     S.game = null;
   } else if (a === 'resume') {
@@ -316,7 +345,17 @@ app.addEventListener('click', (e) => {
   } else if (a === 'tab') {
     play('click');
     S.tab = t.dataset.tab;
+    S.visited = [...new Set([...(S.visited || []), S.tab])];
   } else if (a === 'start') {
+    const sum = planSummary(effectivePlan(S.role, S.plan));
+    const unseen = Object.keys(TABS).filter((k) => ROLES[S.role].plans.includes(k) || k === 'risiko').filter((k) => !(S.visited || []).includes(k));
+    play(unseen.length || sum.checks.some((c) => !c.ok) ? 'warn' : 'select');
+    S.confirm = true;
+  } else if (a === 'start-cancel') {
+    play('click');
+    S.confirm = false;
+  } else if (a === 'start-go') {
+    S.confirm = false;
     S.game = newGame(S.role, S.plan);
     S.fb = null;
     S.screen = 'play';
@@ -407,3 +446,7 @@ function recordBest() {
 }
 
 render();
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && S.confirm) { S.confirm = false; render(); }
+});
