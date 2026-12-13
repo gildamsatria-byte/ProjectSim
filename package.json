@@ -1,0 +1,8 @@
+{
+  "name": "projectsim",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/backend.test.mjs tests/engine.test.mjs"
+  }
+}

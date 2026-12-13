@@ -1,0 +1,69 @@
+# Octonaut Project Sim
+
+Game simulasi manajemen proyek konstruksi untuk Octonaut Academy (octonaut.id). Pemain memilih peran,
+menyusun rencana proyek, lalu menghadapi masalah lapangan minggu demi minggu. Keputusan dinilai dengan
+indikator EVM (SPI, CPI), mutu, K3, logistik, dan kepuasan stakeholder.
+
+Prototipe ini memuat satu skenario: **Gedung Kantor 4 Lantai** (kontrak Rp12 miliar, 24 minggu) dengan tiga peran:
+Project Manager, Pelaksana, dan Manajer Gudang.
+
+## Cara bermain
+
+1. **Pilih peran.** Peran menentukan modul perencanaan yang bisa Anda ubah dan bobot skor. Modul lain diatur NPC.
+2. **Perencanaan.** Atur mode regu tiap paket pekerjaan (jadwal dan jalur kritis), stok pengaman material,
+   risk register (maksimal 4), dan kontingensi. Rencana tidak boleh melebihi nilai kontrak.
+3. **Loop mingguan.** Setiap minggu bisa muncul kejadian. Pilih tindakan; sebagian opsi hanya terbuka bila risikonya
+   sudah direncanakan atau sesuai wewenang peran. Atur lembur, lalu jalankan minggu.
+4. **Debriefing.** Nilai A sampai D, komponen skor, kurva S akhir, momen kunci, dan materi yang disarankan.
+
+## Struktur
+
+| Berkas | Isi |
+|---|---|
+| `js/data.js` | Skenario, peran dan bobot skor, aktivitas, material, risk register |
+| `js/events.js` | 14 kejadian bercabang: pemicu, opsi, syarat, dampak, umpan balik |
+| `js/engine.js` | Mesin simulasi murni (jadwal, progres mingguan, EVM, skor), bisa diuji tanpa browser |
+| `js/main.js` | Antarmuka (tanpa framework, tanpa skrip inline) |
+| `functions/` | Gerbang login di Cloudflare Pages Functions, pola yang sama dengan LiteBIM |
+
+Menambah kejadian cukup dengan menambah objek di `js/events.js`. Progres pemain disimpan di localStorage browser.
+
+## Keamanan dan hosting (Cloudflare Pages)
+
+Sama seperti LiteBIM: aplikasi harus di-host di **Cloudflare Pages** karena folder `functions/` tidak berjalan di GitHub Pages.
+
+- Login Google diverifikasi di server, lalu server menerbitkan cookie sesi bertanda tangan (`__Host-projectsim`, HttpOnly, Secure, 7 hari).
+- Berkas game (`index.html`, `js/*`, `css/*`) tidak terkirim sebelum login. Yang publik hanya `privacy.html`.
+- Gagal tertutup bila `SESSION_SECRET` belum diisi, CSP bernonce, HSTS, perlindungan CSRF, pembatas laju login.
+
+### Langkah deploy
+
+1. Cloudflare dashboard → Workers & Pages → Create → Pages → Connect to Git → pilih repo `ProjectSim`.
+2. Framework preset: **None**. Build command: kosong. Build output directory: `/`.
+3. Settings → Variables and Secrets (Production dan Preview):
+
+| Nama | Jenis | Wajib | Keterangan |
+|---|---|---|---|
+| `SESSION_SECRET` | Secret | **Ya** | Teks acak minimal 32 karakter. |
+| `ALLOWED_EMAILS` | Variable | Tidak | Daftar email dipisah koma. |
+| `ALLOWED_DOMAINS` | Variable | Tidak | Mis. `octonaut.id`. Bila keduanya kosong, semua akun Google terverifikasi boleh masuk. |
+| `GOOGLE_CLIENT_ID` | Variable | Tidak | Bawaan: client ID Google yang sama dengan LiteBIM. |
+| `LOGIN_LOG_ENDPOINT` | Variable | Tidak | URL Apps Script pencatat pengunjung (bawaan sama dengan LiteBIM, dengan `app: ProjectSim`); `off` untuk mematikan. |
+| `CSP_REPORT_ONLY` | Variable | Tidak | `1` = CSP hanya melapor (masa uji). |
+
+4. Custom domain, misalnya `projectsim.octonaut.id`.
+5. **Google Cloud Console** → APIs & Services → Credentials → OAuth client yang dipakai LiteBIM → tambahkan domain baru
+   (dan `*.pages.dev` bila perlu) ke **Authorized JavaScript origins**. Tanpa ini tombol login Google menolak domain baru.
+6. Setelah mengubah variabel: Deployments → Retry deployment.
+
+## Uji
+
+```
+npm test
+```
+
+Menguji backend login (45 uji) dan mesin simulasi (jadwal, batas kontrak, opsi terkunci, kecelakaan akibat lembur,
+dan permainan acak untuk semua peran).
+
+Untuk mencoba tampilan tanpa login di komputer sendiri: `python3 -m http.server 8000` lalu buka `http://localhost:8000`
+(gerbang login hanya aktif di Cloudflare).

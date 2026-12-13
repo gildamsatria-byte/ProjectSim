@@ -1,0 +1,269 @@
+// Mesin simulasi Project Sim. Fungsi murni tanpa DOM supaya bisa diuji dengan node --test.
+import { SCENARIO, ROLES, ACTIVITIES, MODES, MATERIALS, RISKS, DEFAULT_PLAN } from './data.js';
+import { EVENTS, eventById } from './events.js';
+
+export const MAX_WEEKS = 40;
+const clamp = (v, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, v));
+const DONE = 0.9999;
+
+/* ---------------- perencanaan ---------------- */
+
+/** Jadwal rencana dari mode tiap aktivitas: durasi, biaya, mulai, selesai (minggu, metode jalur maju). */
+export function buildSchedule(plan) {
+  const out = [];
+  for (const a of ACTIVITIES) {
+    const m = MODES[plan.modes[a.id]] || MODES.normal;
+    const dur = Math.max(1, Math.round(a.dur * m.durF));
+    const cost = Math.round(a.cost * m.costF);
+    const start = Math.max(0, ...a.deps.map((d) => out.find((x) => x.id === d).end));
+    out.push({ id: a.id, name: a.name, deps: a.deps, dur, cost, start, end: start + dur });
+  }
+  // jalur kritis: aktivitas tanpa float (hitung mundur)
+  const finish = Math.max(...out.map((x) => x.end));
+  const lateEnd = {};
+  for (const x of [...out].reverse()) {
+    const succ = out.filter((y) => y.deps.includes(x.id));
+    lateEnd[x.id] = succ.length ? Math.min(...succ.map((y) => lateEnd[y.id] - y.dur)) : finish;
+    x.float = lateEnd[x.id] - x.end;
+    x.critical = x.float === 0;
+  }
+  return out;
+}
+
+export function planSummary(plan) {
+  const sched = buildSchedule(plan);
+  const direct = sched.reduce((s, x) => s + x.cost, 0);
+  const buffer = MATERIALS.reduce((s, m) => s + m.levels[plan.buffers[m.id]].cost, 0);
+  const contingency = Math.round((direct * plan.contingencyPct) / 100);
+  const total = direct + buffer + contingency;
+  const finish = Math.max(...sched.map((x) => x.end));
+  const float = SCENARIO.deadline - finish;
+  const checks = [
+    { ok: float >= 1, text: float >= 1 ? `Jadwal selesai minggu ${finish}, cadangan waktu ${float} minggu` : float === 0 ? `Jadwal selesai tepat minggu ${finish}, tanpa cadangan waktu` : `Jadwal selesai minggu ${finish}, melewati batas ${SCENARIO.deadline} minggu` },
+    { ok: total <= SCENARIO.contract, text: total <= SCENARIO.contract ? `Rencana biaya Rp${fmt(total)} jt, di bawah kontrak` : `Rencana biaya Rp${fmt(total)} jt, melebihi kontrak Rp${fmt(SCENARIO.contract)} jt` },
+    { ok: plan.contingencyPct >= 3 && plan.contingencyPct <= 8, text: `Kontingensi ${plan.contingencyPct} persen (wajar 3 sampai 8 persen)` },
+    { ok: plan.risks.length >= 3, text: `${plan.risks.length} risiko di risk register` },
+  ];
+  const readiness = Math.round((checks.filter((c) => c.ok).length / checks.length) * 100);
+  return { sched, direct, buffer, contingency, total, finish, float, checks, readiness, valid: total <= SCENARIO.contract };
+}
+
+export function fmt(n) {
+  return Math.round(n).toLocaleString('id-ID');
+}
+
+/** Rencana dengan modul yang tidak dimiliki peran diganti nilai bawaan (diatur NPC). */
+export function effectivePlan(role, plan) {
+  const r = ROLES[role];
+  const p = JSON.parse(JSON.stringify(DEFAULT_PLAN));
+  if (r.plans.includes('jadwal')) p.modes = { ...p.modes, ...plan.modes };
+  if (r.plans.includes('material')) p.buffers = { ...p.buffers, ...plan.buffers };
+  if (r.plans.includes('kontingensi')) p.contingencyPct = plan.contingencyPct;
+  p.risks = (plan.risks || []).slice(0, 4);
+  return p;
+}
+
+/* ---------------- permainan ---------------- */
+
+export function newGame(role, rawPlan) {
+  const plan = effectivePlan(role, rawPlan);
+  const sum = planSummary(plan);
+  const state = {
+    v: 1, role, plan,
+    week: 0, finished: false, finishWeek: null,
+    contract: SCENARIO.contract, deadline: SCENARIO.deadline,
+    bac: sum.direct, bufferCost: sum.buffer, contingency: sum.contingency, planFinish: sum.finish, readiness: sum.readiness,
+    acts: sum.sched.map((x) => ({ ...x, progress: 0, started: false, doneWeek: null })),
+    ac: 0, eventCost: 0, quality: 85, owner: 70, morale: 70, incidents: 0, stockout: 0, fatigue: 0, peakFatigue: 0,
+    overtime: false, otWeeks: 0,
+    mods: [], flags: {}, chain: [], done: [], log: [],
+    history: [{ week: 0, pv: 0, ev: 0, ac: 0 }],
+    currentEvent: null,
+  };
+  state.currentEvent = pickEvent(state);
+  return state;
+}
+
+export function pvAt(state, w) {
+  return state.acts.reduce((s, a) => s + a.cost * clamp((w - a.start) / a.dur, 0, 1), 0);
+}
+export const evNow = (state) => state.acts.reduce((s, a) => s + a.cost * a.progress, 0);
+
+export function indicators(state) {
+  const pv = pvAt(state, state.week);
+  const ev = evNow(state);
+  const ac = state.ac;
+  const spi = pv > 0 ? ev / pv : 1;
+  const cpi = ac > 0 ? ev / ac : 1;
+  const eac = cpi > 0 ? state.bac / cpi : state.bac;
+  return { pv, ev, ac, spi, cpi, eac, progress: ev / state.bac };
+}
+
+function modFactor(state, actId) {
+  return state.mods.reduce((f, m) => (m.acts === 'all' || m.acts.includes(actId) ? f * m.factor : f), 1);
+}
+
+/** Menjalankan satu minggu. Kejadian minggu ini harus sudah diputuskan. */
+export function advanceWeek(state) {
+  if (state.finished) return state;
+  if (state.currentEvent) throw new Error('Putuskan kejadian minggu ini dulu.');
+  const w = state.week + 1;
+  const ot = !!state.overtime;
+  const moraleF = 1 + (state.morale - 70) / 200;
+  const doneBefore = new Set(state.acts.filter((a) => a.progress >= DONE).map((a) => a.id));
+  const used = {}; // bagian minggu yang terpakai tiap aktivitas, agar penerus bisa mulai di sisa minggu yang sama
+  for (const a of state.acts) {
+    if (a.progress >= DONE) continue;
+    let offset = 0;
+    if (!a.deps.every((d) => doneBefore.has(d))) {
+      if (!a.deps.every((d) => doneBefore.has(d) || used[d] !== undefined && state.acts.find((x) => x.id === d).progress >= DONE)) continue;
+      offset = Math.max(...a.deps.map((d) => used[d] || 0));
+      if (offset >= 0.999) continue;
+    }
+    a.started = true;
+    const rate = (modFactor(state, a.id) * moraleF * (ot ? 1.25 : 1)) / a.dur;
+    const delta = Math.min(1 - a.progress, Math.max(0, rate * (1 - offset)));
+    used[a.id] = rate > 0 ? offset + delta / rate : 1;
+    a.progress += delta;
+    state.ac += delta * a.cost * (ot ? 1.15 : 1);
+    if (a.progress >= DONE) { a.progress = 1; a.doneWeek = w; }
+  }
+  if (ot) { state.fatigue += 1; state.otWeeks += 1; } else state.fatigue = Math.max(0, state.fatigue - 1);
+  state.peakFatigue = Math.max(state.peakFatigue, state.fatigue);
+  state.mods = state.mods.map((m) => ({ ...m, weeks: m.weeks - 1 })).filter((m) => m.weeks > 0);
+  state.week = w;
+  state.history.push({ week: w, pv: pvAt(state, w), ev: evNow(state), ac: state.ac });
+  if (state.acts.every((a) => a.progress >= DONE) || w >= MAX_WEEKS) {
+    state.finished = true;
+    state.finishWeek = w;
+    state.overtime = false;
+    return state;
+  }
+  state.currentEvent = pickEvent(state);
+  return state;
+}
+
+export function pickEvent(state) {
+  const next = state.week + 1;
+  const ci = state.chain.findIndex((c) => c.due <= next && !state.done.includes(c.id));
+  if (ci >= 0) {
+    const id = state.chain[ci].id;
+    state.chain.splice(ci, 1);
+    return id;
+  }
+  for (const e of EVENTS) {
+    if (e.chainOnly || state.done.includes(e.id)) continue;
+    if (e.week && (next < e.week[0] || next > e.week[1])) continue;
+    if (e.when && !e.when(state)) continue;
+    return e.id;
+  }
+  return null;
+}
+
+/* ---------------- keputusan ---------------- */
+
+export function optionStatus(state, opt) {
+  const r = opt.requires;
+  if (!r) return { ok: true };
+  if (r.risk && !state.plan.risks.includes(r.risk)) {
+    const risk = RISKS.find((x) => x.id === r.risk);
+    return { ok: false, reason: `Terkunci: butuh risiko "${risk.name}" di risk register` };
+  }
+  if (r.role && state.role !== r.role) return { ok: false, reason: `Terkunci: wewenang ${ROLES[r.role].name}` };
+  if (r.notRole && state.role === r.notRole) return { ok: false, reason: 'Tidak berlaku untuk peran Anda' };
+  if (r.test && !r.test(state)) return { ok: false, reason: `Terkunci: ${r.reason}` };
+  return { ok: true };
+}
+
+/** Ukuran "seberapa merugikan" sebuah dampak, dipakai untuk mencari momen kunci saat debriefing. */
+export function harm(eff) {
+  const slow = (eff.mods || []).reduce((s, m) => s + (1 - m.factor) * m.weeks * (m.acts === 'all' ? 1.5 : 1), 0);
+  return (eff.cost || 0) / 10 - Math.min(0, eff.quality || 0) - Math.min(0, eff.owner || 0) * 0.8
+    - Math.min(0, eff.morale || 0) * 0.5 + (eff.incidents || 0) * 25 + (eff.stockout || 0) * 6
+    + slow * 18 + (eff.chain ? 15 : 0) + Math.max(0, eff.fatigue || 0) * 6 - (eff.contract || 0) / 12;
+}
+
+export function decide(state, optIndex) {
+  const ev = eventById(state.currentEvent);
+  if (!ev) throw new Error('Tidak ada kejadian.');
+  const opt = ev.options[optIndex];
+  if (!opt || !optionStatus(state, opt).ok) throw new Error('Opsi tidak tersedia.');
+  const eff = opt.effect(state) || {};
+  // alternatif terbaik yang tersedia saat itu, untuk debriefing
+  let best = null;
+  ev.options.forEach((o, i) => {
+    if (i === optIndex || !optionStatus(state, o).ok) return;
+    const h = harm(o.effect(state) || {});
+    if (!best || h < best.h) best = { label: o.label, h };
+  });
+  const lockedHelp = ev.options.filter((o) => !optionStatus(state, o).ok && o.requires && (o.requires.risk || o.requires.test)).map((o) => o.label);
+
+  state.ac += eff.cost || 0;
+  state.eventCost += eff.cost || 0;
+  state.quality = clamp(state.quality + (eff.quality || 0));
+  state.owner = clamp(state.owner + (eff.owner || 0));
+  state.morale = clamp(state.morale + (eff.morale || 0));
+  state.incidents += eff.incidents || 0;
+  state.stockout += eff.stockout || 0;
+  state.fatigue = Math.max(0, state.fatigue + (eff.fatigue || 0));
+  state.contract += eff.contract || 0;
+  state.deadline += eff.deadline || 0;
+  for (const m of eff.mods || []) state.mods.push({ ...m, src: ev.id });
+  Object.assign(state.flags, eff.flags || {});
+  if (eff.chain) state.chain.push({ id: eff.chain.id, due: state.week + 1 + eff.chain.in });
+  state.done.push(ev.id);
+  const h = harm(eff);
+  state.log.push({
+    week: state.week + 1, eventId: ev.id, title: ev.title, from: ev.from, choice: opt.label,
+    feedback: opt.feedback, materi: opt.materi, harm: h, best: best && best.h < h - 2 ? best.label : null,
+    locked: lockedHelp, impact: impactText(eff),
+  });
+  state.currentEvent = null;
+  return state;
+}
+
+export function impactText(eff) {
+  const p = [];
+  if (eff.cost) p.push(`biaya +Rp${fmt(eff.cost)} jt`);
+  if (eff.contract) p.push(`nilai kontrak +Rp${fmt(eff.contract)} jt`);
+  if (eff.deadline) p.push(`batas waktu +${eff.deadline} minggu`);
+  if (eff.quality) p.push(`mutu ${eff.quality > 0 ? '+' : ''}${eff.quality}`);
+  if (eff.owner) p.push(`kepuasan owner ${eff.owner > 0 ? '+' : ''}${eff.owner}`);
+  if (eff.morale) p.push(`moral tim ${eff.morale > 0 ? '+' : ''}${eff.morale}`);
+  if (eff.incidents) p.push(`${eff.incidents} insiden K3`);
+  if (eff.stockout) p.push(`kehabisan material ${eff.stockout} minggu`);
+  if (eff.fatigue > 0) p.push(`kelelahan +${eff.fatigue}`);
+  for (const m of eff.mods || []) p.push(`produktivitas ${m.acts === 'all' ? 'semua pekerjaan' : m.acts.join(', ')} ${Math.round(m.factor * 100)}% selama ${m.weeks} minggu`);
+  if (eff.chain) p.push('memicu kejadian lanjutan');
+  return p.length ? p.join(', ') : 'tanpa dampak tambahan';
+}
+
+/* ---------------- skor ---------------- */
+
+export function score(state) {
+  const finish = state.finishWeek || state.week;
+  const delay = Math.max(0, finish - state.deadline);
+  const penalty = Math.min(delay * SCENARIO.penaltyPerWeek, state.contract * 0.05);
+  const totalCost = state.ac + state.bufferCost + penalty;
+  const margin = state.contract - totalCost;
+  const marginPct = (margin / state.contract) * 100;
+  const ind = indicators(state);
+  const parts = {
+    waktu: delay > 0 ? clamp(85 - delay * 20) : clamp(85 + (state.deadline - finish) * 5),
+    biaya: clamp(50 + marginPct * 8),
+    mutu: clamp(state.quality),
+    k3: clamp(100 - state.incidents * 40 - Math.max(0, state.peakFatigue - 2) * 5),
+    logistik: clamp(100 - state.stockout * 15 - MATERIALS.filter((m) => state.plan.buffers[m.id] === 'tinggi').length * 5),
+    stakeholder: clamp((state.owner + state.morale) / 2),
+  };
+  const w = ROLES[state.role].weights;
+  const total = Math.round(Object.keys(w).reduce((s, k) => s + parts[k] * w[k], 0) / 100);
+  const grade = total >= 85 ? 'A' : total >= 70 ? 'B' : total >= 55 ? 'C' : 'D';
+  const gradeText = { A: 'Proyek teladan', B: 'Proyek sehat', C: 'Selesai dengan catatan', D: 'Proyek bermasalah' }[grade];
+  const key = state.log.length ? state.log.reduce((a, b) => (b.harm > a.harm ? b : a)) : null;
+  const unfinished = state.acts.some((a) => a.progress < DONE);
+  return { finish, delay, penalty, totalCost, margin, marginPct, cpi: ind.cpi, parts, weights: w, total, grade, gradeText, key, unfinished };
+}
+
+export const COMPONENT_MATERI = { waktu: 'jadwal', biaya: 'evm', mutu: 'mutu', k3: 'k3', logistik: 'material', stakeholder: 'kontrak' };
+export const COMPONENT_LABEL = { waktu: 'Waktu', biaya: 'Biaya', mutu: 'Mutu', k3: 'K3', logistik: 'Logistik', stakeholder: 'Stakeholder' };
