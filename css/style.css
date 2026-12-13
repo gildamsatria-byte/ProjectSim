@@ -162,3 +162,6 @@ main.wide { max-width: 1680px; }
 .cf-warn { margin-top: 12px; background: #FFF6E5; border: 1px solid #F0D49A; border-radius: 8px; padding: 8px 12px; font-size: 13.5px; }
 .cf-warn ul { margin: 4px 0 0; padding-left: 18px; }
 .cf-ok { margin-top: 12px; background: #E7F4EC; color: var(--green); border-radius: 8px; padding: 8px 12px; font-size: 13.5px; font-weight: 600; }
+.vis3 > .act-col { min-width: 0; }
+.act-col .btn.big { width: 100%; }
+@media (max-width: 1150px) { .vis3 > .act-col { grid-column: auto; } }

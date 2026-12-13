@@ -214,10 +214,10 @@ function viewPlay() {
       <div class="vis3">
         <section class="card vis-3d"><h3>Model 3D proyek</h3><div id="v3d-slot"></div></section>
         <section class="card chart"><h3>Kurva S (Rp jt)</h3>${sCurve(g, true)}</section>
-        <section class="card chart"><h3>Jadwal dan progres</h3>${gantt(g.acts, g.week, g.deadline, true)}</section>
+        <div class="stack act-col">${right}</div>
       </div>
     <div class="grid2 actrow">
-      <div class="stack">${right}</div>
+      <section class="card chart"><h3>Jadwal dan progres</h3>${gantt(g.acts, g.week, g.deadline)}</section>
       <section class="card"><h3>Catatan keputusan</h3>${g.log.length ? `<ul class="log">${[...g.log].reverse().map((l) => `<li><span class="wk">M${l.week}</span>${esc(l.title)}<div class="muted small">${esc(l.choice)}</div></li>`).join('')}</ul>` : '<p class="muted small">Belum ada keputusan.</p>'}</section>
     </aside>
   </div>`;
