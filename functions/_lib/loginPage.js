@@ -12,19 +12,20 @@ export function loginPage({ nonce, clientId, notice }) {
 <meta name="robots" content="noindex">
 <title>Octonaut Project Sim</title>
 <style>
+@font-face{font-family:'Plus Jakarta Sans';font-weight:200 800;font-display:swap;src:url(/assets/fonts/plus-jakarta-sans-latin-wght-normal.woff2) format('woff2')}
 *{box-sizing:border-box}
-html{background:#070D24}
-body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:16px;font-family:system-ui,-apple-system,'Segoe UI',sans-serif;color:#E8EEFF;
-  background:radial-gradient(900px 500px at 10% -10%,rgba(61,139,255,.25),transparent 60%),radial-gradient(800px 500px at 100% 0%,rgba(245,192,74,.12),transparent 60%),linear-gradient(180deg,#0B1536,#070D24)}
-.box{width:100%;max-width:440px;background:linear-gradient(180deg,rgba(43,76,160,.6),rgba(18,30,72,.95));border:1px solid rgba(140,185,255,.45);border-radius:16px;overflow:hidden;
-  box-shadow:0 0 30px rgba(61,139,255,.35),inset 0 1px 0 rgba(255,255,255,.08);padding:0 28px 28px;display:flex;flex-direction:column;gap:16px}
-.art{display:block;width:calc(100% + 56px);margin:0 -28px;aspect-ratio:1200/440;object-fit:cover;border-bottom:1px solid rgba(140,185,255,.4)}
-.brand{font-weight:700;letter-spacing:.14em;font-size:12px;color:#9CC4FF}
-h1{margin:-6px 0 0;font-family:Georgia,'Times New Roman',serif;font-weight:700;font-size:42px;line-height:1;color:#F5C04A;text-shadow:0 3px 0 rgba(0,0,0,.45),0 0 18px rgba(245,192,74,.35)}
-p{margin:0;font-size:15px;line-height:1.55;color:#C9D6F5}
-small{font-size:12.5px;line-height:1.5;color:#9AA9CF}
-a{color:#7DB4FF}
-.err{color:#FF8A8A;font-size:14px;min-height:1.3em}
+html{background:#151A31}
+body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:16px;font-family:'Plus Jakarta Sans',system-ui,-apple-system,'Segoe UI',sans-serif;color:#E6EAF5;
+  background:radial-gradient(700px 520px at 8% 0%,rgba(130,150,255,.22),transparent 65%),radial-gradient(640px 520px at 92% 10%,rgba(120,210,220,.14),transparent 65%),radial-gradient(760px 600px at 50% 105%,rgba(190,150,240,.14),transparent 65%),linear-gradient(180deg,#1A2040,#141932)}
+.box{width:100%;max-width:440px;background:linear-gradient(160deg,rgba(255,255,255,.10),rgba(255,255,255,.04));backdrop-filter:blur(18px) saturate(140%);-webkit-backdrop-filter:blur(18px) saturate(140%);
+  border:1px solid rgba(255,255,255,.14);border-radius:22px;overflow:hidden;box-shadow:0 10px 30px rgba(8,10,30,.28),inset 0 1px 0 rgba(255,255,255,.10);padding:0 28px 28px;display:flex;flex-direction:column;gap:16px}
+.art{display:block;width:calc(100% + 56px);margin:0 -28px;aspect-ratio:1200/440;object-fit:cover;filter:saturate(.85)}
+.brand{font-weight:700;letter-spacing:.14em;font-size:12px;color:#F3D59B}
+h1{margin:-6px 0 0;font-weight:800;font-size:40px;line-height:1.05;letter-spacing:-.03em;color:#fff}
+p{margin:0;font-size:15px;line-height:1.6;color:#C9D2EA}
+small{font-size:12.5px;line-height:1.5;color:#A3AECB}
+a{color:#A9C4F5}
+.err{color:#F09A9A;font-size:14px;min-height:1.3em}
 </style>
 </head>
 <body>

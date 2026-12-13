@@ -34,7 +34,7 @@ export function scoreCanvas(info) {
   // garis kisi seperti gambar kerja
   x.strokeStyle = 'rgba(138,184,255,0.08)'; x.lineWidth = 1;
   for (let i = 0; i <= 1080; i += 54) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i, 1080); x.stroke(); x.beginPath(); x.moveTo(0, i); x.lineTo(1080, i); x.stroke(); }
-  const F = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+  const F = '"Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
   x.textBaseline = 'alphabetic';
   x.fillStyle = '#8AB8FF'; x.font = `700 30px ${F}`; x.fillText('OCTONAUT ACADEMY', 80, 120);
   x.fillStyle = '#FFFFFF'; x.font = `800 64px ${F}`; x.fillText('Project Sim', 80, 196);
