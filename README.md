@@ -1,6 +1,6 @@
 # Octonaut Project Sim
 
-Game simulasi manajemen proyek konstruksi untuk Octonaut Academy (octonaut.id). Pemain memilih peran,
+Game simulasi manajemen proyek konstruksi untuk Octonaut Academy (octonaut.id), tayang di https://projectsim.octonaut.id. Pemain memilih peran,
 menyusun rencana proyek, lalu menghadapi masalah lapangan minggu demi minggu. Keputusan dinilai dengan
 indikator EVM (SPI, CPI), mutu, K3, logistik, dan kepuasan stakeholder.
 
