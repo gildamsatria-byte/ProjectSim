@@ -29,7 +29,7 @@ export const ROLES = {
     weights: { waktu: 25, biaya: 25, mutu: 15, k3: 15, logistik: 5, stakeholder: 15 },
   },
   pelaksana: {
-    id: 'pelaksana', name: 'Pelaksana (Site Manager)',
+    id: 'pelaksana', name: 'Kepala Lapangan (Site Manager)',
     desc: 'Menjalankan pekerjaan harian sesuai jadwal: urutan kerja, regu, lembur, dan produktivitas lapangan.',
     plans: ['jadwal', 'risiko', 'bim'],
     weights: { waktu: 30, biaya: 15, mutu: 20, k3: 20, logistik: 5, stakeholder: 10 },

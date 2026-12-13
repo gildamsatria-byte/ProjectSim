@@ -5,7 +5,7 @@ menyusun rencana proyek, lalu menghadapi masalah lapangan minggu demi minggu. Ke
 indikator EVM (SPI, CPI), mutu, K3, logistik, dan kepuasan stakeholder.
 
 Prototipe ini memuat satu skenario: **Gedung Kantor 4 Lantai** (kontrak Rp12 miliar, 24 minggu) dengan tiga peran:
-Project Manager, Pelaksana, dan Manajer Gudang.
+Project Manager, Kepala Lapangan (Site Manager), dan Manajer Gudang.
 
 ## Cara bermain
 

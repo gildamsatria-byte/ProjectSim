@@ -106,7 +106,7 @@ function viewHome() {
     </div>
     <div class="grid3">
       <button class="role" disabled><span class="rname">Engineering Manager</span><span class="muted small">Metode kerja, shop drawing, RFI, value engineering.</span><span class="pill gray">Segera hadir</span></button>
-      <button class="role" disabled><span class="rname">Kepala Lapangan</span><span class="muted small">Pengawasan mandor, mutu, dan K3 harian.</span><span class="pill gray">Segera hadir</span></button>
+      <button class="role" disabled><span class="rname">Supervisor</span><span class="muted small">Pengawasan mandor, mutu, dan K3 harian.</span><span class="pill gray">Segera hadir</span></button>
       <button class="role" disabled><span class="rname">Quantity Surveyor</span><span class="muted small">Volume, biaya, termin, dan klaim.</span><span class="pill gray">Segera hadir</span></button>
     </div>
   </div>`;

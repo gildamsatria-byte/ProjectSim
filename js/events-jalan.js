@@ -26,7 +26,7 @@ export const JALAN_EVENTS = [
     ],
   },
   {
-    id: 'j_utilitas', title: 'Kabel fiber optik tak terpetakan di jalur drainase', from: 'Kepala Lapangan', to: ['pelaksana', 'pm'],
+    id: 'j_utilitas', title: 'Kabel fiber optik tak terpetakan di jalur drainase', from: 'Supervisor', to: ['pelaksana', 'pm'],
     week: [4, 8], when: (s) => active(s, 'R6'),
     text: () => 'Galian saluran drainase menemukan bundel kabel fiber optik yang tidak ada di gambar utilitas. Excavator berhenti di jarak 30 cm.',
     options: [
@@ -55,7 +55,7 @@ export const JALAN_EVENTS = [
     ],
   },
   {
-    id: 'j_pile_runtuh', title: 'Dinding lubang bored pile P2 runtuh', from: 'Pelaksana', to: ['pelaksana', 'pm'],
+    id: 'j_pile_runtuh', title: 'Dinding lubang bored pile P2 runtuh', from: 'Kepala Lapangan', to: ['pelaksana', 'pm'],
     week: [5, 8], when: (s) => active(s, 'R2'),
     text: () => 'Lapisan pasir lepas di kedalaman 9 m membuat dinding lubang bored pile P2 runtuh sebelum tulangan dipasang.',
     options: [
@@ -95,7 +95,7 @@ export const JALAN_EVENTS = [
     ],
   },
   {
-    id: 'j_hujan', title: 'Hujan deras, galian tanah dasar tergenang', from: 'BMKG dan Kepala Lapangan', to: ['pelaksana', 'pm', 'gudang'],
+    id: 'j_hujan', title: 'Hujan deras, galian tanah dasar tergenang', from: 'BMKG dan Supervisor', to: ['pelaksana', 'pm', 'gudang'],
     week: [9, 12], when: (s) => s.acts.some((a) => a.started && a.progress < 1),
     text: () => 'Hujan deras tiga hari membuat galian tanah dasar dan pile cap tergenang. Tanah dasar yang sudah dipadatkan menjadi lembek.',
     options: [

@@ -10,7 +10,7 @@ import { JALAN_EVENTS } from './events-jalan.js';
 
 const GEDUNG_EVENTS = [
   {
-    id: 'tanah_lunak', title: 'Tanah lunak di titik bor B-7', from: 'Kepala Lapangan', to: ['pm', 'pelaksana'],
+    id: 'tanah_lunak', title: 'Tanah lunak di titik bor B-7', from: 'Supervisor', to: ['pm', 'pelaksana'],
     week: [1, 3], when: (s) => active(s, 'A1'),
     text: () => 'Saat pengeboran tiang, titik B-7 menunjukkan tanah lunak lebih dalam dari data penyelidikan tanah. Pondasi di area itu berisiko turun bila tidak ditangani.',
     options: [
@@ -67,7 +67,7 @@ const GEDUNG_EVENTS = [
     ],
   },
   {
-    id: 'tukang_kurang', title: 'Tukang mudik, regu kekurangan 30 persen', from: 'Pelaksana', to: ['pelaksana', 'pm'],
+    id: 'tukang_kurang', title: 'Tukang mudik, regu kekurangan 30 persen', from: 'Kepala Lapangan', to: ['pelaksana', 'pm'],
     week: [9, 11], when: (s) => s.acts.some((a) => a.started && a.progress < 1),
     text: () => 'Menjelang libur panjang, sekitar 30 persen tukang pulang kampung lebih awal. Pekerjaan struktur lantai atas kekurangan orang selama 2 minggu.',
     options: [
@@ -82,7 +82,7 @@ const GEDUNG_EVENTS = [
     ],
   },
   {
-    id: 'hujan', title: 'Hujan deras 5 hari berturut-turut', from: 'BMKG dan Kepala Lapangan', to: ['pelaksana', 'pm', 'gudang'],
+    id: 'hujan', title: 'Hujan deras 5 hari berturut-turut', from: 'BMKG dan Supervisor', to: ['pelaksana', 'pm', 'gudang'],
     week: [11, 13], when: (s) => s.acts.some((a) => a.started && a.progress < 1),
     text: () => 'Prakiraan cuaca menunjukkan hujan deras selama 5 hari. Jadwal pengecoran pelat sudah terkunci dengan pemasok beton siap pakai.',
     options: [
