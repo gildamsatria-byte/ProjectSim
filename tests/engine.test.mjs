@@ -132,3 +132,24 @@ test('skenario jalan dan jembatan layang bisa dimainkan semua peran', () => {
     }
   } finally { useScenario('gedung'); }
 });
+
+test('skenario bendungan bisa dimainkan semua peran', () => {
+  useScenario('bendungan');
+  try {
+    const p = () => JSON.parse(JSON.stringify(D.DEFAULT_PLAN));
+    assert.equal(Math.max(...buildSchedule(p()).map((x) => x.end)), 28);
+    assert.ok(planSummary(p()).valid);
+    const good = play('pm', { ...p(), risks: ['r_banjir', 'r_geologi', 'r_borrow', 'r_cuaca'], bim: 'koordinasi' }, (a) => a[0], true);
+    const bad = play('pm', { ...p(), buffers: { timbunan: 'rendah', semen: 'rendah', pintu: 'rendah' }, contingencyPct: 0 }, (a) => a[a.length - 1]);
+    const sg = score(good), sb = score(bad);
+    console.log('bendungan baik', sg.total, sg.grade, sg.finish, good.log.map((l) => l.eventId).join(','));
+    console.log('bendungan buruk', sb.total, sb.grade, sb.finish, bad.log.map((l) => l.eventId).join(','));
+    assert.equal(good.scn, 'bendungan');
+    assert.ok(good.log.every((l) => l.eventId.startsWith('b_')));
+    assert.ok(sg.total > sb.total + 15);
+    for (const role of ['pm', 'pelaksana', 'gudang']) for (let k = 0; k < 15; k++) {
+      const s = play(role, { ...p(), risks: ['r_pintu', 'r_k3'] }, (a) => a[Math.floor(Math.random() * a.length)], k % 2 === 0);
+      assert.ok(s.finished);
+    }
+  } finally { useScenario('gedung'); }
+});

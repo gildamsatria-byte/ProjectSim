@@ -1,4 +1,5 @@
 import { JALAN } from './scn-jalan.js';
+import { BENDUNGAN } from './scn-bendungan.js';
 
 // Data skenario "Gedung Kantor 4 Lantai". Semua angka biaya dalam juta rupiah (Rp jt), waktu dalam minggu.
 // Angka ini usulan awal untuk prototipe dan akan diseimbangkan setelah uji main.
@@ -158,6 +159,7 @@ export const LEAN = {
 export const SCENARIOS = {
   gedung: { scenario: G_SCENARIO, activities: G_ACTIVITIES, materials: G_MATERIALS, risks: G_RISKS, defaultPlan: G_DEFAULT_PLAN, constraints: G_CONSTRAINTS, clashes: G_CLASHES },
   jalan: JALAN,
+  bendungan: BENDUNGAN,
 };
 
 // Binding hidup: modul lain selalu membaca skenario yang sedang aktif.

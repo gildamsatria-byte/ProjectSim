@@ -7,6 +7,7 @@ const active = (s, id) => { const a = s.acts.find((x) => x.id === id); return a 
 const cover = (s, mat) => ({ rendah: 0, sedang: 1, tinggi: 2 })[s.plan.buffers[mat]];
 
 import { JALAN_EVENTS } from './events-jalan.js';
+import { BENDUNGAN_EVENTS } from './events-bendungan.js';
 
 const GEDUNG_EVENTS = [
   {
@@ -216,8 +217,8 @@ const GEDUNG_EVENTS = [
   },
 ];
 
-const SETS = { gedung: GEDUNG_EVENTS, jalan: JALAN_EVENTS };
-const ALL = [...GEDUNG_EVENTS, ...JALAN_EVENTS];
+const SETS = { gedung: GEDUNG_EVENTS, jalan: JALAN_EVENTS, bendungan: BENDUNGAN_EVENTS };
+const ALL = [...GEDUNG_EVENTS, ...JALAN_EVENTS, ...BENDUNGAN_EVENTS];
 
 // Binding hidup: daftar kejadian skenario yang sedang aktif.
 export let EVENTS = GEDUNG_EVENTS;

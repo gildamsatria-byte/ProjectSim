@@ -368,6 +368,199 @@ function kitJalan(scene) {
 }
 
 /* =====================================================================
+   Skenario 3: bendungan irigasi (urugan inti tanah)
+   ===================================================================== */
+
+/** Prisma dari poligon cembung di bidang (z, y), memanjang sepanjang sumbu x dari x0 ke x1. */
+function prism(poly, x0, x1, m) {
+  const v = [];
+  const P = (x, [z, y]) => [x, y, z];
+  const n = poly.length;
+  for (let i = 1; i < n - 1; i++) { v.push(...P(x0, poly[0]), ...P(x0, poly[i + 1]), ...P(x0, poly[i])); v.push(...P(x1, poly[0]), ...P(x1, poly[i]), ...P(x1, poly[i + 1])); }
+  for (let i = 0; i < n; i++) {
+    const a = poly[i], b = poly[(i + 1) % n];
+    v.push(...P(x0, a), ...P(x1, a), ...P(x1, b), ...P(x0, a), ...P(x1, b), ...P(x0, b));
+  }
+  const g = new T.BufferGeometry();
+  g.setAttribute('position', new T.Float32BufferAttribute(v, 3));
+  g.computeVertexNormals();
+  m.side = T.DoubleSide;
+  return new T.Mesh(g, m);
+}
+
+function kitBendungan(scene) {
+  const H = 12; // tinggi tubuh bendungan
+  const X0 = -35, X1 = 35; // tumpuan kiri dan kanan
+  const UP = (y) => -2 - 2.5 * (H - y); // z muka hulu pada elevasi y
+  const ground = new T.Mesh(new T.PlaneGeometry(200, 170), mat('#C9CFB8')); ground.rotation.x = -Math.PI / 2; ground.position.set(0, -0.02, 0); scene.add(ground);
+  const grid = new T.GridHelper(200, 80, '#AEB59D', '#BCC2AA'); scene.add(grid);
+  const hillMat = mat('#A3B184');
+  const hillL = box(40, H + 1, 120, hillMat); hillL.position.set(X0 - 20, 0, -10); scene.add(hillL);
+  const hillR = box(40, H + 1, 66, hillMat); hillR.position.set(X1 + 20, 0, -27); scene.add(hillR);
+  const water = (c = '#5B9BD5') => mat(c, { transparent: true, opacity: 0.88, roughness: 0.3 });
+  const riverUp = tag(box(10, 0.12, 50, water()), 'river'); riverUp.position.set(0, 0, -60); scene.add(riverUp);
+  const riverMid = tag(box(10, 0.12, 58, water()), 'river'); riverMid.position.set(0, 0, -6); scene.add(riverMid);
+  const riverDn = tag(box(10, 0.12, 50, water()), 'river'); riverDn.position.set(0, 0, 50); scene.add(riverDn);
+
+  // fasilitas proyek
+  const office = box(6, 2.8, 3, mat('#F2F2EE')); office.position.set(52, 0, 30); scene.add(tag(office, 'kantor'));
+  const yard = new T.Group(); yard.position.set(30, 0, 50); scene.add(yard);
+  for (let i = 0; i < 3; i++) { const c = tag(new T.Mesh(new T.ConeGeometry(4, 3.2, 16).translate(0, 1.6, 0), mat(['#9C7A55', '#B9A78A', '#8E9096'][i])), 'gudang'); c.position.set(i * 9, 0, 0); yard.add(c); }
+  const gateParts = tag(box(5, 1.4, 3, mat('#3E6FA8')), 'gudang'); gateParts.position.set(28, 0, 0); yard.add(gateParts);
+
+  // D1: jalan kerja dan cofferdam hulu dan hilir
+  const haul = tag(box(4, 0.06, 40, mat('#B59E7D')), 'D1'); haul.position.set(28, 0, 28); scene.add(haul);
+  const cofUp = tag(prism([[-43, 0], [-35, 0], [-38, 4], [-40, 4]], X0, X1, mat('#9C8466')), 'D1'); scene.add(cofUp);
+  const cofDn = tag(prism([[30, 0], [35, 0], [33, 2.5], [32, 2.5]], X0, X1, mat('#9C8466')), 'D1'); scene.add(cofDn);
+
+  // D2: terowongan pengelak di tebing kiri
+  const tunnel = tag(new T.Mesh(new T.CylinderGeometry(1.8, 1.8, 84, 16, 1, true).rotateX(Math.PI / 2).translate(0, 0, 42), mat('#4A4F57', { side: T.DoubleSide })), 'D2');
+  tunnel.position.set(X0 + 0.4, 2, -46); scene.add(tunnel);
+  const portals = [-46, 38].map((z) => { const p = tag(box(5.4, 5.4, 1, mat('#B9BEC6')), 'D2'); p.position.set(X0 + 0.4, 0, z); scene.add(p); return p; });
+  const plug = tag(box(4, 4, 1.4, mat('#7A8088')), 'D8'); plug.position.set(X0 + 0.4, 0, -45); scene.add(plug);
+
+  // D3: galian pondasi dan tirai grouting
+  const trench = tag(box(X1 - X0, 0.2, 58, mat('#8B7458')), 'D3'); trench.position.set(0, 0, -3); scene.add(trench);
+  const grouts = [];
+  for (let x = X0 + 2.5; x < X1; x += 5) { const c = tag(new T.Mesh(new T.CylinderGeometry(0.35, 0.35, 1.4, 8).translate(0, 0.7, 0), mat('#C7CCD3')), 'D3'); c.position.set(x, 0, 0); scene.add(c); grouts.push(c); }
+
+  // D4: tubuh bendungan, inti lempung lalu zona filter dan batu
+  const core = tag(prism([[-10, 0], [10, 0], [1.6, H - 0.3], [-1.6, H - 0.3]], X0, X1, mat('#8A6B4A')), 'D4'); scene.add(core);
+  const shell = tag(prism([[UP(0), 0], [26, 0], [2, H], [-2, H]], X0, X1, mat('#A9A59B')), 'D4'); scene.add(shell);
+
+  // D5: pelimpah di tebing kanan
+  const sp = new T.Group(); scene.add(sp);
+  const spX = X1 + 10;
+  const crest = tag(box(12, 1.6, 4, mat('#D5D8DD')), 'D5'); crest.position.set(spX, H + 1, 2); sp.add(crest);
+  const L = Math.hypot(26, H + 1), ang = Math.atan2(H + 1, 26);
+  const chute = tag(box(12, 0.8, L, mat('#C7CCD3'), false), 'D5'); chute.geometry.translate(0, 0, L / 2); chute.rotation.x = ang; chute.position.set(spX, H + 1.4, 6); sp.add(chute);
+  const walls = [-6.2, 6.2].map((dx) => { const w = tag(box(0.6, 2, L, mat('#B9BEC6'), false), 'D5'); w.geometry.translate(0, 0.8, L / 2); w.rotation.x = ang; w.position.set(spX + dx, H + 1.4, 6); sp.add(w); return w; });
+  const basin = tag(box(14, 1.2, 10, mat('#C7CCD3')), 'D5'); basin.position.set(spX, 0, 37); sp.add(basin);
+
+  // D6: menara pengambilan, jembatan ke puncak, dan pintu
+  const tower = tag(box(4, H + 3, 4, mat('#D5D8DD')), 'D6'); tower.position.set(-24, 0, -24); scene.add(tower);
+  const bridge = tag(box(1.6, 0.5, 21, mat('#B9BEC6')), 'D6'); bridge.position.set(-24, H + 2.5, -12.5); scene.add(bridge);
+  const gate = tag(box(4.6, 1.6, 4.6, mat('#3E6FA8')), 'D6'); gate.position.set(-24, H + 3, -24); scene.add(gate);
+  const outlet = tag(box(6, 3, 4, mat('#C7CCD3')), 'D6'); outlet.position.set(-24, 0, 28); scene.add(outlet);
+
+  // D7: jalan puncak, rip-rap, instrumentasi
+  const road = tag(box(X1 - X0, 0.3, 4, mat('#3B4048')), 'D7'); road.position.set(0, H, 0); scene.add(road);
+  const riprap = tag(prism([[UP(0) - 0.9, 0], [UP(0), 0], [-2, H], [-2.6, H + 0.2]], X0, X1, mat('#6E6A63')), 'D7'); scene.add(riprap);
+  const inst = new T.Group(); scene.add(inst);
+  for (let x = X0 + 6; x < X1; x += 12) for (const z of [0, 12]) { const p = tag(box(0.4, 1.2, 0.4, mat('#E8862A')), 'D7'); p.position.set(x, z ? H - z / 2 : H + 0.3, z); inst.add(p); }
+
+  // D8: genangan waduk naik
+  const res = tag(box(1, 1, 1, water('#4F8FD0')), 'D8'); scene.add(res);
+  // D9: lampu puncak dan bendera
+  const lights = new T.Group(); scene.add(lights);
+  for (let x = X0 + 5; x < X1; x += 10) { const pl = tag(box(0.2, 4, 0.2, mat('#6B7384')), 'D9'); pl.position.set(x, H + 0.3, 2.2); lights.add(pl); }
+  const flag = new T.Group(); flag.position.set(X1 - 3, H + 0.3, -1); scene.add(flag);
+  flag.add(box(0.12, 6, 0.12, mat('#6B7384')));
+  const cloth = box(2.8, 1.6, 0.05, mat('#1F8A4C')); cloth.position.set(1.4, 4.4, 0); flag.add(cloth);
+
+  // change order: rumah pembangkit mikrohidro
+  const ph = tag(box(7, 4, 6, mat('#E7E2D6')), 'CO'); ph.position.set(-14, 0, 36); scene.add(ph);
+  const ghost = edges(7, 4, 6, '#B23A2E'); ghost.position.set(-14, 2, 36); scene.add(ghost);
+
+  // crawler crane untuk pelimpah dan menara pengambilan
+  const crane = new T.Group(); scene.add(crane);
+  const yMat = mat('#E8B51E');
+  crane.add(tag(box(5, 1.2, 4, mat('#3D4A5C')), 'crane'));
+  const cab = tag(box(3, 2, 3, yMat), 'crane'); cab.position.y = 1.2; crane.add(cab);
+  const jib = new T.Group(); jib.position.set(0, 3, 0); crane.add(jib);
+  const boom = tag(box(0.8, 0.8, 22, yMat, false), 'crane'); boom.position.z = -11; jib.add(boom);
+  jib.rotation.x = 0.75;
+
+  // model BIM rencana
+  const model = new T.Group(); scene.add(model);
+  const md = edges(X1 - X0, H, 4); md.position.set(0, H / 2, 0); model.add(md);
+  const mt = edges(4, H + 3, 4); mt.position.set(-24, (H + 3) / 2, -24); model.add(mt);
+  const ms = edges(12, 2, 30); ms.position.set(spX, H / 2 + 1, 20); model.add(ms);
+
+  let topY = 8;
+  const sv = (m, v) => { m.visible = v > 0.01; m.scale.y = Math.max(0.01, v); };
+  return {
+    home: new T.Vector3(62, 48, 82), target: new T.Vector3(0, 4, -4), minD: 25, maxD: 230, fog: [150, 320],
+    lamps: [[48, 26], [20, 40], [-20, 40], [X1 + 4, -10]], rainBox: [180, 45, 150], rainX: 0,
+    crane, jib, model,
+    names: { gudang: 'Stockpile timbunan dan pintu air (stok pengaman)', kantor: 'Direksi keet (kantor lapangan)', crane: 'Crawler crane', CO: 'Rumah pembangkit mikrohidro (change order)', river: 'Sungai' },
+    apply(p, g) {
+      const d1 = p.D1 || 0, d2 = p.D2 || 0, d8 = p.D8 || 0;
+      haul.visible = d1 > 0.05;
+      sv(cofUp, clamp01(d1 * 1.4)); sv(cofDn, clamp01(d1 * 1.4 - 0.4));
+      tunnel.visible = d2 > 0.01; tunnel.scale.z = Math.max(0.01, d2);
+      portals[0].visible = d2 > 0.05; portals[1].visible = d2 > 0.95;
+      riverMid.visible = d2 < 0.95;
+      trench.visible = (p.D3 || 0) > 0.01 && (p.D4 || 0) < 0.3;
+      grouts.forEach((c, i) => { c.visible = seq(p.D3, grouts.length, i) > 0.5 && (p.D4 || 0) < 0.2; });
+      const d4 = p.D4 || 0;
+      sv(core, clamp01(d4 * 1.2)); sv(shell, clamp01(d4 * 1.2 - 0.2));
+      const d5 = p.D5 || 0;
+      crest.visible = seq(d5, 3, 0) > 0.3; chute.visible = seq(d5, 3, 1) > 0.01; chute.scale.z = Math.max(0.01, seq(d5, 3, 1));
+      walls.forEach((w) => { w.visible = chute.visible; w.scale.z = chute.scale.z; });
+      basin.visible = seq(d5, 3, 2) > 0.3;
+      const d6 = p.D6 || 0;
+      sv(tower, clamp01(d6 * 1.5)); bridge.visible = d6 > 0.7 && d4 > 0.95; gate.visible = d6 > 0.85; outlet.visible = d6 > 0.3;
+      const d7 = p.D7 || 0;
+      road.visible = d7 > 0.3; riprap.visible = d7 > 0.01; riprap.scale.y = Math.max(0.01, clamp01(d7 * 1.5)); inst.visible = d7 > 0.6;
+      plug.visible = d8 > 0.05;
+      const h = 0.2 + d8 * (H - 2.5);
+      res.visible = d8 > 0.02;
+      const zEdge = UP(h); res.scale.set(X1 - X0, h, zEdge + 85); res.position.set(0, 0, (zEdge - 85) / 2);
+      cofUp.visible = cofUp.visible && h < 4.2;
+      riverUp.visible = d8 < 0.05;
+      lights.visible = (p.D9 || 0) > 0.5; flag.visible = (p.D9 || 0) >= 0.999;
+      const co = g && g.log.some((l) => l.eventId === 'b_change_order' && !/^Tolak/.test(l.choice));
+      ph.visible = !!co && (p.D6 || 0) > 0.5;
+      crane.visible = (d5 > 0.01 && d5 < 1) || (d6 > 0.01 && d6 < 1);
+      if (d6 > 0.01 && d6 < 1) crane.position.set(-12, 0, -34); else crane.position.set(spX - 14, 0, 20);
+      topY = Math.max(8, d4 * H + 4);
+    },
+    workerPos(id, s, g) {
+      const r = (n) => ((s * n) % 100) / 100;
+      const pr = (k) => g.acts.find((x) => x.id === k).progress;
+      switch (id) {
+        case 'D1': return [X0 + r(37) * (X1 - X0), 0, -40 + r(53) * 6];
+        case 'D2': return [X0 + 3 + r(37) * 3, 0, -46 + r(53) * 84 * Math.max(0.1, pr('D2'))];
+        case 'D3': return [X0 + r(37) * (X1 - X0), 0, -6 + r(53) * 12];
+        case 'D4': return [X0 + r(37) * (X1 - X0), Math.max(0, pr('D4') * H - 0.5), -2 + r(53) * 4];
+        case 'D5': return [spX - 5 + r(37) * 10, r(11) > 0.5 ? H + 1 : 0, r(11) > 0.5 ? 2 : 34 + r(53) * 6];
+        case 'D6': return [-26 + r(37) * 4, 0, -28 + r(53) * 8];
+        case 'D7': case 'D9': return [X0 + r(37) * (X1 - X0), H + 0.3, -1.5 + r(53) * 3];
+        case 'D8': return [X0 + 3, 0, -48 + r(53) * 4];
+        default: return [X0 + r(37) * (X1 - X0), H, 0];
+      }
+    },
+    marker(id, M) {
+      switch (id) {
+        case 'b_banjir': M.ring(0, 4, -38, 1.6); M.sign('Air hampir melimpas', 0, 9, -38); break;
+        case 'b_jebol': M.pulse(M.add(box(14, 4.2, 6, M.red), 0, 0, -39)); M.sign('Cofferdam jebol', 0, 9, -39); break;
+        case 'b_petani': M.ring(0, 0.6, 56, 1.4); M.sign('Air irigasi berkurang', 0, 6, 56); break;
+        case 'b_blokade': for (let i = 0; i < 8; i++) M.add(new T.Mesh(new T.CylinderGeometry(0.3, 0.3, 1.7, 8).translate(0, 0.85, 0), mat('#C23B4A')), 26 + (i % 4) * 1.2, 0, 44 + Math.floor(i / 4) * 1.2); M.sign('Blokade jalan angkut', 28, 5, 44); break;
+        case 'b_geologi': M.ring(X0 + 6, 0.5, 0, 1.6); M.sign('Zona retakan dan rongga', X0 + 6, 5, 0); break;
+        case 'b_rembesan': M.pulse(M.add(box(6, 0.3, 4, M.red), X0 + 8, 0.1, 27)); M.sign('Rembesan keruh', X0 + 8, 5, 27); break;
+        case 'b_lereng': M.ring(spX, H + 1, 14); M.sign('Tebing longsor', spX, H + 6, 14); break;
+        case 'b_longsor': M.pulse(M.add(box(10, 2, 6, M.red), spX, 3, 22)); M.sign('Longsor susulan', spX, H + 4, 22); break;
+        case 'b_hujan': M.sign('Musim hujan', 0, topY + 3, 0); break;
+        case 'b_borrow': M.ring(30, 3.4, 50, 1.4); M.sign('Lempung tidak lolos uji', 30, 7, 50); break;
+        case 'b_retak': M.pulse(M.add(box(20, 0.2, 0.6, M.red), 0, H + 0.35, 0.8)); M.sign('Retak di puncak', 0, H + 5, 0); break;
+        case 'b_pintu_telat': M.ring(58, 1.6, 50, 1.2); M.sign('Pintu air telat 2 minggu', 58, 5.5, 50); break;
+        case 'b_clash': M.ring(spX, H + 2, 2); M.sign('Ambang beda 15 cm', spX, H + 6, 2); break;
+        case 'b_change_order': ghost.visible = true; M.sign('Change order: mikrohidro', -14, 7, 36); break;
+        case 'b_kecelakaan': M.ring(28, 0.8, 34); M.sign('Dump truck terguling', 28, 5, 34); break;
+        case 'b_termin': M.ring(52, 3.4, 30, 0.9); M.sign('Termin 3 telat', 52, 6.5, 30); break;
+        case 'b_piezometer': M.ring(0, H + 0.5, 4); M.sign('Piezometer putus', 0, H + 5, 4); break;
+        case 'b_sertifikasi': M.sign('Inspeksi Komisi Keamanan Bendungan', 0, H + 7, 0); break;
+        default: break;
+      }
+      if (id !== 'b_change_order') ghost.visible = false;
+    },
+    rainEvent: (id) => id === 'b_hujan' || id === 'b_banjir',
+    topY: () => topY,
+  };
+}
+
+/* =====================================================================
    Kerangka bersama: kamera, cahaya, pekerja, lampu, hujan, penanda, lapisan BIM
    ===================================================================== */
 
@@ -390,7 +583,7 @@ function build(container, key) {
   scene.add(new T.HemisphereLight('#ffffff', '#8a8f80', 1.2));
   const sun = new T.DirectionalLight('#ffffff', 1.6); sun.position.set(30, 50, 20); scene.add(sun);
 
-  const kit = key === 'jalan' ? kitJalan(scene) : kitGedung(scene);
+  const kit = key === 'jalan' ? kitJalan(scene) : key === 'bendungan' ? kitBendungan(scene) : kitGedung(scene);
   scene.fog = new T.Fog(scene.background, kit.fog[0], kit.fog[1]);
   const camera = new T.PerspectiveCamera(42, 2, 0.5, 500);
   camera.position.copy(kit.home);
@@ -538,8 +731,8 @@ function loop(t) {
   }
   V.kit.apply(V.shown, V.game);
   if (V.kit.tick) V.kit.tick(dt);
-  if (V.kit.crane.visible && V.key !== 'jalan') V.kit.jib.rotation.y += dt * (moving ? 0.9 : 0.15);
-  if (V.kit.crane.visible && V.key === 'jalan') V.kit.jib.rotation.y = Math.sin(t / 1600) * 0.35;
+  if (V.kit.crane.visible && V.key === 'gedung') V.kit.jib.rotation.y += dt * (moving ? 0.9 : 0.15);
+  if (V.kit.crane.visible && V.key !== 'gedung') V.kit.jib.rotation.y = Math.sin(t / 1600) * 0.35;
   const s = 1 + Math.sin(t / 220) * 0.18;
   V.pulse.forEach((m) => m.scale.setScalar(s));
   if (V.bim) V.bimLayer.children.forEach((m) => { if (m.isMesh) m.scale.setScalar(1 + Math.sin(t / 300) * 0.12); });
