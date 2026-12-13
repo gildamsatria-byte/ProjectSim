@@ -561,6 +561,169 @@ function kitBendungan(scene) {
 }
 
 /* =====================================================================
+   Skenario 4: tanggul laut Teluk Jakarta (giant sea wall)
+   ===================================================================== */
+
+function kitSeawall(scene) {
+  const XA = -60, XB = 60, LEN = XB - XA; // ujung segmen tanggul
+  const WALL = 7; // tinggi puncak dinding
+  const SEA = 0.8; // muka air laut rata-rata
+  const sea = (c = '#4F8FD0') => mat(c, { transparent: true, opacity: 0.85, roughness: 0.25 });
+  // daratan (sisi selatan, z > 0) dan laut (sisi utara, z < 0)
+  const land = new T.Mesh(new T.PlaneGeometry(200, 90), mat('#C9CFB8')); land.rotation.x = -Math.PI / 2; land.position.set(0, -0.02, 45); scene.add(land);
+  const seabed = new T.Mesh(new T.PlaneGeometry(200, 110), mat('#9C9278')); seabed.rotation.x = -Math.PI / 2; seabed.position.set(0, -1.5, -55); scene.add(seabed);
+  const water = tag(box(200, SEA + 1.5, 110, sea()), 'sea'); water.position.set(0, -1.5, -55); scene.add(water);
+  const grid = new T.GridHelper(200, 80, '#AEB59D', '#BCC2AA'); grid.position.z = 45; grid.scale.z = 0.45; scene.add(grid);
+  // kota di belakang tanggul dan kali menuju muara
+  const city = new T.Group(); scene.add(city);
+  for (let i = 0; i < 16; i++) { const h = 4 + ((i * 37) % 11); const b = box(7, h, 7, mat(['#C9CED8', '#B7C0CF', '#D8D2C4'][i % 3])); b.position.set(-75 + i * 10 + (i % 2) * 2, 0, 62 + (i % 3) * 9); city.add(b); }
+  const kali = tag(box(8, 0.1, 90, sea('#6E8FA8')), 'kali'); kali.position.set(-40, 0, 45); scene.add(kali);
+
+  // fasilitas proyek
+  const office = box(6, 2.8, 3, mat('#F2F2EE')); office.position.set(45, 0, 30); scene.add(tag(office, 'kantor'));
+  const yard = new T.Group(); yard.position.set(20, 0, 28); scene.add(yard);
+  for (let i = 0; i < 5; i++) { const t = tag(new T.Mesh(new T.CylinderGeometry(0.5, 0.5, 10, 10).rotateZ(Math.PI / 2).translate(0, 0.5 + (i % 3), 0), mat('#B9BEC6')), 'gudang'); t.position.set(0, 0, i * 1.2); yard.add(t); }
+  const rocks = tag(new T.Mesh(new T.ConeGeometry(3.5, 2.8, 12).translate(0, 1.4, 0), mat('#6E6A63')), 'gudang'); rocks.position.set(12, 0, 2); yard.add(rocks);
+
+  // S1: dermaga kerja dan pelampung survei
+  const jetty = tag(box(5, 1.2, 30, mat('#8E7457')), 'S1'); jetty.position.set(52, SEA - 0.4, -12); scene.add(jetty);
+  const buoys = new T.Group(); scene.add(buoys);
+  for (let x = XA; x <= XB; x += 20) { const b = tag(new T.Mesh(new T.SphereGeometry(0.7, 10, 8), mat('#E8862A')), 'S1'); b.position.set(x, SEA + 0.3, -16); buoys.add(b); }
+
+  // S2: timbunan preloading pasir di atas lempung laut
+  const pre = tag(prism([[-12, -1.5], [12, -1.5], [7, 2.2], [-7, 2.2]], XA, XB, mat('#D8C49A')), 'S2'); scene.add(pre);
+  // S3: tiang pancang dan sheet pile
+  const piles = [];
+  for (let x = XA + 2; x < XB; x += 4) for (const z of [-2.2, 2.2]) { const c = tag(new T.Mesh(new T.CylinderGeometry(0.45, 0.45, 6, 10).translate(0, 3, 0), mat('#B9BEC6')), 'S3'); c.position.set(x, -1.5, z); scene.add(c); piles.push(c); }
+  const sheet = tag(box(LEN, 7.5, 0.4, mat('#59626E')), 'S3'); sheet.geometry.translate(LEN / 2, 0, 0); sheet.position.set(XA, -1.5, -3.6); scene.add(sheet);
+  // S4: pile cap dan dinding beton, dibangun per segmen
+  const SEG = 10;
+  const caps = [], walls = [];
+  for (let i = 0; i < SEG; i++) {
+    const x = XA + (i + 0.5) * (LEN / SEG);
+    const cp = tag(box(LEN / SEG - 0.2, 1.4, 7, mat('#C7CCD3')), 'S4'); cp.position.set(x, 3.6, 0); scene.add(cp); caps.push(cp);
+    const w = tag(box(LEN / SEG - 0.2, WALL - 5, 1.4, mat('#D5D8DD')), 'S4'); w.position.set(x, 5, -2.6); scene.add(w); walls.push(w);
+  }
+  // S5: revetment batu di sisi laut
+  const rev = tag(prism([[-16, -1.5], [-4, -1.5], [-4, 4.6], [-6, 4.6]], XA, XB, mat('#6E6A63')), 'S5'); scene.add(rev);
+  const armor = new T.Group(); scene.add(armor);
+  for (let x = XA + 1; x < XB; x += 3) for (let k = 0; k < 3; k++) { const a = tag(box(1.4, 1.1, 1.4, mat('#8E8A82')), 'S5'); a.position.set(x + (k % 2) * 1.5, -0.6 + k * 1.6, -14 + k * 3.2); a.rotation.y = (x + k) * 0.7; armor.add(a); }
+  // S6: stasiun pompa dan pintu air di muara kali
+  const pump = tag(box(14, 6, 9, mat('#E7E2D6')), 'S6'); pump.position.set(-40, 0, 12); scene.add(pump);
+  const roof = tag(box(15, 0.6, 10, mat('#3E6FA8')), 'S6'); roof.position.set(-40, 6, 12); scene.add(roof);
+  const gateFrame = tag(box(10, WALL + 2, 1.6, mat('#C7CCD3')), 'S6'); gateFrame.position.set(-40, 0, -1.5); scene.add(gateFrame);
+  // S7: timbunan belakang dan jalan inspeksi
+  const back = tag(prism([[1.5, 0], [16, 0], [12, 4.6], [1.5, 4.6]], XA, XB, mat('#B8A57F')), 'S7'); scene.add(back);
+  const road = tag(box(LEN, 0.25, 5, mat('#3B4048')), 'S7'); road.position.set(0, 4.6, 6); scene.add(road);
+  // S8: pintu, pompa, dan panel
+  const gates = [-43, -40, -37].map((x) => { const gt = tag(box(2.6, 4.5, 0.5, mat('#3E6FA8')), 'S8'); gt.position.set(x, 1.5, -2.4); scene.add(gt); return gt; });
+  const pipes = [-44, -40, -36].map((x) => { const p = tag(new T.Mesh(new T.CylinderGeometry(0.6, 0.6, 12, 10).rotateX(Math.PI / 2), mat('#5E7D99')), 'S8'); p.position.set(x, 5, 3); scene.add(p); return p; });
+  // S9: lampu dan bendera
+  const lights = new T.Group(); scene.add(lights);
+  for (let x = XA + 5; x < XB; x += 10) { const pl = tag(box(0.2, 4, 0.2, mat('#6B7384')), 'S9'); pl.position.set(x, 4.85, 8.2); lights.add(pl); }
+  const flag = new T.Group(); flag.position.set(XB - 4, 4.85, 5); scene.add(flag);
+  flag.add(box(0.12, 6, 0.12, mat('#6B7384')));
+  const cloth = box(2.8, 1.6, 0.05, mat('#1F8A4C')); cloth.position.set(1.4, 4.4, 0); flag.add(cloth);
+  // change order: jalur pejalan kaki dan taman di atas tanggul
+  const walk = new T.Group(); scene.add(walk);
+  const deck = tag(box(LEN, 0.2, 2.4, mat('#C98B5A')), 'CO'); deck.position.set(0, 4.9, 2.3); walk.add(deck);
+  for (let x = XA + 6; x < XB; x += 12) { const tr = tag(new T.Mesh(new T.SphereGeometry(1.3, 10, 8), mat('#4E9A5B')), 'CO'); tr.position.set(x, 6.6, 10.5); walk.add(tr); }
+  const ghost = edges(LEN, 1.2, 2.4, '#B23A2E'); ghost.position.set(0, 5.6, 2.3); scene.add(ghost);
+
+  // perahu nelayan yang lalu lalang
+  const boats = [];
+  for (let i = 0; i < 5; i++) { const bt = tag(box(1.6, 0.9, 4.5, mat(['#C23B4A', '#1F8A4C', '#E8B51E', '#1F5FD1', '#F2F2EE'][i])), 'perahu'); bt.rotation.y = Math.PI / 2; bt.position.set(-90 + i * 40, SEA - 0.3, -40 - (i % 2) * 14); bt.userData.v = 4 + i; scene.add(bt); boats.push(bt); }
+
+  // ponton dengan crane pancang
+  const crane = new T.Group(); scene.add(crane);
+  crane.add(tag(box(10, 1.2, 7, mat('#5A6270')), 'crane'));
+  const yMat = mat('#E8B51E');
+  const cab = tag(box(3, 2, 3, yMat), 'crane'); cab.position.y = 1.2; crane.add(cab);
+  const jib = new T.Group(); jib.position.set(0, 3, 0); crane.add(jib);
+  const boom = tag(box(0.8, 0.8, 18, yMat, false), 'crane'); boom.position.z = 9; jib.add(boom);
+  jib.rotation.x = -0.8;
+
+  // model BIM rencana
+  const model = new T.Group(); scene.add(model);
+  const mw = edges(LEN, WALL - 3, 1.4); mw.position.set(0, 5, -2.6); model.add(mw);
+  const mc = edges(LEN, 1.4, 7); mc.position.set(0, 4.3, 0); model.add(mc);
+  const mp = edges(14, 6, 9); mp.position.set(-40, 3, 12); model.add(mp);
+
+  let topY = 6;
+  const sv = (m, v) => { m.visible = v > 0.01; m.scale.y = Math.max(0.01, v); };
+  return {
+    home: new T.Vector3(48, 46, 72), target: new T.Vector3(0, 2, -4), minD: 25, maxD: 230, fog: [150, 320],
+    lamps: [[45, 24], [20, 22], [-20, 22], [-55, 24]], rainBox: [200, 45, 150], rainX: 0,
+    crane, jib, model,
+    names: { gudang: 'Stockyard tiang dan batu armor (stok pengaman)', kantor: 'Direksi keet (kantor lapangan)', crane: 'Ponton dengan crane pancang', CO: 'Jalur pejalan kaki dan taman (change order)', sea: 'Teluk Jakarta', kali: 'Kali menuju muara', perahu: 'Perahu nelayan' },
+    apply(p, g) {
+      const s1 = p.S1 || 0, s3 = p.S3 || 0, s4 = p.S4 || 0;
+      sv(jetty, clamp01(s1 * 1.5)); buoys.visible = s1 > 0.3 && (p.S3 || 0) < 1;
+      pre.visible = (p.S2 || 0) > 0.01; pre.scale.x = 1; pre.scale.y = Math.max(0.01, clamp01((p.S2 || 0) * 1.3));
+      pre.position.y = (1 - pre.scale.y) * -1.5;
+      piles.forEach((c, i) => { c.visible = seq(s3, piles.length, i) > 0.5; });
+      sheet.visible = s3 > 0.01; sheet.scale.x = Math.max(0.01, s3);
+      caps.forEach((c, i) => { const v = seq(s4, SEG * 2, i * 2); c.visible = v > 0.3; });
+      walls.forEach((w, i) => { const v = seq(s4, SEG * 2, i * 2 + 1); w.visible = v > 0.01; w.scale.y = Math.max(0.05, v); });
+      const s5 = p.S5 || 0;
+      sv(rev, clamp01(s5 * 1.3)); rev.position.y = 0; armor.visible = s5 > 0.6;
+      const s6 = p.S6 || 0;
+      sv(pump, clamp01(s6 * 1.4)); roof.visible = s6 > 0.75; sv(gateFrame, clamp01(s6 * 1.2 - 0.2));
+      const s7 = p.S7 || 0;
+      sv(back, s7); road.visible = s7 > 0.8;
+      const s8 = p.S8 || 0;
+      gates.forEach((gt, i) => { gt.visible = seq(s8, 4, i) > 0.5; }); pipes.forEach((pp, i) => { pp.visible = seq(s8, 4, i + 1) > 0.5; });
+      lights.visible = (p.S9 || 0) > 0.5; flag.visible = (p.S9 || 0) >= 0.999;
+      const co = g && g.log.some((l) => l.eventId === 'sw_change_order' && !/^Tolak/.test(l.choice));
+      walk.visible = !!co && s7 > 0.5;
+      crane.visible = (s3 > 0.01 && s3 < 1) || (s4 > 0.01 && s4 < 0.6) || (s5 > 0.01 && s5 < 1);
+      const cx = s3 > 0.01 && s3 < 1 ? XA + s3 * LEN : s5 > 0.01 && s5 < 1 ? XA + s5 * LEN : XA + s4 * LEN;
+      crane.position.set(Math.max(XA + 5, Math.min(XB - 5, cx)), SEA - 0.4, -22);
+      topY = 9;
+    },
+    workerPos(id, s, g) {
+      const r = (n) => ((s * n) % 100) / 100;
+      const pr = (k) => g.acts.find((x) => x.id === k).progress;
+      switch (id) {
+        case 'S1': return [50 + r(37) * 4, SEA + 0.8, -24 + r(53) * 22];
+        case 'S2': return [XA + r(37) * LEN, Math.max(0, pr('S2') * 2), -5 + r(53) * 10];
+        case 'S3': return [XA + Math.min(1, pr('S3')) * LEN - 6 + r(37) * 6, 2, -3 + r(53) * 6];
+        case 'S4': return [XA + r(37) * LEN * Math.max(0.1, pr('S4')), 4.3, -3 + r(53) * 6];
+        case 'S5': return [XA + r(37) * LEN, 3, -9 + r(53) * 4];
+        case 'S6': case 'S8': return [-46 + r(37) * 12, 0, 6 + r(53) * 12];
+        default: return [XA + r(37) * LEN, 4.8, 4 + r(53) * 4];
+      }
+    },
+    marker(id, M) {
+      switch (id) {
+        case 'sw_nelayan': M.ring(52, SEA + 0.5, -28, 1.4); M.sign('Alur kapal nelayan tertutup', 52, 6, -28); break;
+        case 'sw_blokade': for (let i = 0; i < 8; i++) M.add(box(1.4, 0.8, 4, mat('#C23B4A')), -10 + (i % 4) * 6, SEA - 0.3, -30 - Math.floor(i / 4) * 6); M.sign('Blokade perahu nelayan', 0, 7, -32); break;
+        case 'sw_gelombang': M.sign('Gelombang 2,5 m', 0, 9, -30); break;
+        case 'sw_kandas': M.pulse(M.add(box(10, 1.4, 7, M.red), 70, SEA - 0.5, -45)); M.sign('Ponton kandas', 70, 7, -45); break;
+        case 'sw_settlement': M.ring(0, 2.5, 0, 1.6); M.sign('Penurunan 40% lebih besar', 0, 8, 0); break;
+        case 'sw_retak': M.pulse(M.add(box(1, WALL - 4, 1.6, M.red), 6, 4.4, -2.6)); M.sign('Dinding retak', 6, 11, -2.6); break;
+        case 'sw_kekeruhan': M.pulse(M.add(box(40, 0.2, 20, mat('#B59E7D', { transparent: true, opacity: 0.7 })), 10, SEA + 0.05, -26)); M.sign('Kekeruhan 3x baku mutu', 10, 6, -26); break;
+        case 'sw_tiang_telat': M.ring(20, 2.5, 30, 1.2); M.sign('Tiang telat 2 minggu', 20, 6, 30); break;
+        case 'sw_tiang_patah': M.ring(-10, 4, -2.2); M.sign('Tiang tertahan lapisan keras', -10, 9, -2.2); break;
+        case 'sw_clash': M.ring(-40, 4, -1); M.sign('Pipa outlet vs dinding', -40, 10, -1); break;
+        case 'sw_rob': M.pulse(M.add(box(26, 1, 20, mat('#4F8FD0', { transparent: true, opacity: 0.7 })), -40, 0, 12)); M.sign('Banjir rob', -40, 9, 12); break;
+        case 'sw_korosi': M.ring(-20, 3, -3.4); M.sign('Selimut beton 30 mm', -20, 8, -3.4); break;
+        case 'sw_armor': M.ring(32, 1.6, 30, 1.2); M.sign('Batu armor tertahan cuaca', 32, 6, 30); break;
+        case 'sw_change_order': ghost.visible = true; M.sign('Change order: jalur pejalan kaki', 0, 9, 2.3); break;
+        case 'sw_kecelakaan': M.ring(crane.position.x, SEA + 0.5, -26); M.sign('Pekerja tercebur', crane.position.x, 7, -26); break;
+        case 'sw_termin': M.ring(45, 3.4, 30, 0.9); M.sign('Termin 3 telat', 45, 6.5, 30); break;
+        case 'sw_uji': M.ring(-40, 6.5, 12, 1.4); M.sign('Pompa trip saat uji', -40, 11, 12); break;
+        default: break;
+      }
+      if (id !== 'sw_change_order') ghost.visible = false;
+    },
+    rainEvent: (id) => id === 'sw_gelombang' || id === 'sw_rob',
+    topY: () => topY,
+    tick(dt) { for (const b of boats) { b.position.x += dt * b.userData.v; if (b.position.x > 100) b.position.x = -100; } },
+  };
+}
+
+/* =====================================================================
    Kerangka bersama: kamera, cahaya, pekerja, lampu, hujan, penanda, lapisan BIM
    ===================================================================== */
 
@@ -583,7 +746,7 @@ function build(container, key) {
   scene.add(new T.HemisphereLight('#ffffff', '#8a8f80', 1.2));
   const sun = new T.DirectionalLight('#ffffff', 1.6); sun.position.set(30, 50, 20); scene.add(sun);
 
-  const kit = key === 'jalan' ? kitJalan(scene) : key === 'bendungan' ? kitBendungan(scene) : kitGedung(scene);
+  const kit = key === 'jalan' ? kitJalan(scene) : key === 'bendungan' ? kitBendungan(scene) : key === 'seawall' ? kitSeawall(scene) : kitGedung(scene);
   scene.fog = new T.Fog(scene.background, kit.fog[0], kit.fog[1]);
   const camera = new T.PerspectiveCamera(42, 2, 0.5, 500);
   camera.position.copy(kit.home);

@@ -293,6 +293,7 @@ select { background: var(--panel2); color: var(--ink); border-color: var(--line)
 .tile.gedung { background-image: url(../assets/scn-gedung.svg); }
 .tile.jalan { background-image: url(../assets/scn-jalan.svg); }
 .tile.bendungan { background-image: url(../assets/scn-bendungan.svg); }
+.tile.seawall { background-image: url(../assets/scn-seawall.svg); }
 .brief { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
 .brief div { background: rgba(61, 139, 255, .1); border: 1px solid rgba(110, 160, 255, .3); border-radius: 10px; padding: 10px 12px; font-size: 13.5px; color: #C9D6F5; }
 .role { position: relative; padding-top: 0; overflow: hidden; }
@@ -421,7 +422,19 @@ input[type=checkbox], input[type=radio], input[type=range] { accent-color: #9BB9
 .role .ava { object-position: center 42%; }
 @media (max-width: 700px) { .topinfo .linkbtn { padding: 3px 10px; font-size: 12px; } }
 
-/* tiga skenario: kartu lebih ringkas */
-.tile { min-height: 118px; }
-.tile .tile-t { font-size: 20px; }
-@media (max-width: 900px) { .tile { min-height: 150px; } }
+/* empat skenario: kartu 2 x 2 */
+.home-top .tiles { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
+.tile { min-height: 150px; }
+.tile .tile-t { font-size: 18px; line-height: 1.15; }
+.tile .tile-s { font-size: 12.5px; }
+@media (max-width: 900px) { .home-top .tiles { grid-template-columns: 1fr 1fr; grid-template-rows: none; } }
+@media (max-width: 560px) { .home-top .tiles { grid-template-columns: 1fr; } }
+
+/* gambar desain: kondisi awal dan rencana hasil akhir */
+.design { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
+.design figure { margin: 0; }
+.design img { display: block; width: 100%; height: auto; border-radius: 12px; border: 1px solid var(--glass-border); box-shadow: 0 4px 14px rgba(8, 10, 30, .25); transition: transform .15s; }
+.design a:hover img { transform: translateY(-2px); }
+.design figcaption { margin-top: 6px; font-size: 13px; font-weight: 700; color: var(--gold); letter-spacing: .02em; }
+.design-card summary { cursor: pointer; }
+@media (max-width: 700px) { .design { grid-template-columns: 1fr; } }

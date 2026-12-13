@@ -99,6 +99,7 @@ function viewHome() {
       <h2 style="margin:8px 0 4px">${esc(SCENARIO.title)}</h2>
       <p class="muted" style="margin:0 0 12px">${esc(SCENARIO.tagline)}</p>
       <div class="brief">${SCENARIO.brief.map((x) => `<div>${esc(x)}</div>`).join('')}</div>
+      ${designPair(SCENARIO.key)}
     </section>
     <h2 style="margin:6px 0 0">Pilih peran Anda</h2>
     <div class="grid3">
@@ -115,6 +116,12 @@ function viewHome() {
 /* ---------------- perencanaan ---------------- */
 
 const TABS = { jadwal: 'Jadwal', material: 'Material', risiko: 'Risk register', kontingensi: 'Kontingensi', bim: 'BIM' };
+
+/** Gambar desain skematik: kondisi awal dan rencana hasil akhir. Klik untuk membuka ukuran penuh. */
+function designPair(key) {
+  const fig = (k, cap) => `<figure><a href="assets/design-${key}-${k}.svg" target="_blank" rel="noopener" title="Buka ukuran penuh"><img src="assets/design-${key}-${k}.svg" alt="${cap}: ${esc(SCENARIO.title)}" loading="lazy"></a><figcaption>${cap}</figcaption></figure>`;
+  return `<div class="design">${fig('awal', 'Kondisi awal')}${fig('akhir', 'Rencana hasil akhir')}</div>`;
+}
 
 function viewPlan() {
   const role = ROLES[S.role];
@@ -184,7 +191,7 @@ function viewPlan() {
       </div>
     </div></div>`;
   }
-  return `${banner}<div class="grid2">
+  return `${banner}<details class="card design-card" open><summary><b>Gambar desain</b> <span class="muted small">kondisi awal lahan dan rencana hasil akhir ${esc(SCENARIO.title)}</span></summary>${designPair(SCENARIO.key)}</details><div class="grid2">
     <section class="card">
       <h2>Fase perencanaan</h2>
       <div class="tabs">${Object.entries(TABS).map(([k, t]) => `<button class="tab ${S.tab === k ? 'on' : ''}" data-action="tab" data-tab="${k}">${t}${can(k) ? '' : ' (NPC)'}</button>`).join('')}</div>

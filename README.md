@@ -28,6 +28,8 @@ Project Manager, Kepala Lapangan (Site Manager), dan Manajer Gudang.
 | `js/data.js` (LEAN, CONSTRAINTS) | Unsur lean construction: Last Planner System, look-ahead 3 minggu, make-ready hambatan, rencana kerja mingguan, dan PPC |
 | `js/scn-jalan.js`, `js/events-jalan.js` | Skenario 2: jalan akses dan jalan layang (9 paket pekerjaan, 17 kejadian) |
 | `js/scn-bendungan.js`, `js/events-bendungan.js` | Skenario 3: bendungan irigasi urugan inti tanah (9 paket pekerjaan, 18 kejadian) |
+| `js/scn-seawall.js`, `js/events-seawall.js` | Skenario 4: tanggul laut (giant sea wall) Teluk Jakarta (9 paket pekerjaan, 17 kejadian) |
+| `assets/design-*-awal.svg`, `assets/design-*-akhir.svg` | Gambar desain skematik tiap skenario: kondisi awal dan rencana hasil akhir |
 | `js/scenario.js` | Mengganti skenario aktif (data dan kejadian) |
 | `data.js` (BIM_LEVELS, clash) | Modul BIM: tanpa BIM, koordinasi 3D dan clash detection, 4D/5D |
 | `js/view3d.js` | Model 3D skematik interaktif (three.js): gedung naik per paket kerja, crane, pekerja, lembur, hujan, penanda kejadian, hover untuk detail |
