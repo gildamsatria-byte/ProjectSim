@@ -35,6 +35,8 @@ function render() {
   if (S.screen === 'plan') app.innerHTML = viewPlan();
   else if (S.screen === 'play' && S.game) app.innerHTML = S.game.finished ? viewDebrief() : viewPlay();
   else app.innerHTML = viewHome();
+  const slot = document.getElementById('v3d-slot');
+  if (slot && S.game) import('./view3d.js').then((m) => m.attach(slot, S.game)).catch((e) => { slot.innerHTML = '<p class="muted small">Model 3D tidak dapat ditampilkan di perangkat ini.</p>'; console.warn(e); });
 }
 
 const soundBtn = () => `<button class="linkbtn" data-action="sound" aria-pressed="${soundOn()}" title="Efek suara">${soundOn() ? 'Suara: nyala' : 'Suara: mati'}</button>`;
@@ -182,6 +184,7 @@ function viewPlay() {
         ${kpi('Owner', Math.round(g.owner), tone(g.owner, 70, 55))}
         ${kpi('Moral tim', Math.round(g.morale), tone(g.morale, 65, 50))}
       </div>
+      <section class="card"><h3>Model 3D proyek</h3><div id="v3d-slot"></div></section>
       <section class="card chart"><h3>Kurva S (Rp jt)</h3>${sCurve(g)}</section>
       <section class="card chart"><h3>Jadwal dan progres</h3>${gantt(g.acts, g.week, g.deadline)}</section>
     </div>
@@ -212,6 +215,7 @@ function viewDebrief() {
           <h3>Komponen skor</h3>
           ${Object.keys(sc.parts).map((k) => `<div class="comp"><span>${COMPONENT_LABEL[k]} <span class="w">bobot ${sc.weights[k]}%</span></span><div class="bar"><i style="width:${sc.parts[k]}%;background:${sc.parts[k] >= 80 ? 'var(--green)' : sc.parts[k] >= 60 ? 'var(--blue)' : 'var(--red)'}"></i></div><b>${Math.round(sc.parts[k])}</b></div>`).join('')}
         </section>
+        <section class="card"><h3>Model 3D akhir</h3><div id="v3d-slot"></div></section>
         <section class="card chart"><h3>Kurva S akhir (Rp jt)</h3>${sCurve(g)}</section>
         <section class="card"><h3>Linimasa keputusan</h3>
           <ul class="log">${g.log.map((l) => `<li><span class="wk">M${l.week}</span><b>${esc(l.title)}</b><div>${esc(l.choice)}</div><div class="muted small">${esc(l.feedback)}</div><div class="small muted">Dampak: ${esc(l.impact)}</div></li>`).join('')}</ul>

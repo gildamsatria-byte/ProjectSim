@@ -25,6 +25,8 @@ Project Manager, Pelaksana, dan Manajer Gudang.
 | `js/engine.js` | Mesin simulasi murni (jadwal, progres mingguan, EVM, skor), bisa diuji tanpa browser |
 | `js/main.js` | Antarmuka (tanpa framework, tanpa skrip inline) |
 | `js/sfx.js` | Efek suara disintesis Web Audio (tanpa berkas audio), bisa dimatikan dari tombol Suara |
+| `js/view3d.js` | Model 3D skematik interaktif (three.js): gedung naik per paket kerja, crane, pekerja, lembur, hujan, penanda kejadian, hover untuk detail |
+| `vendor/three-lite.min.js` | Subset three.js r187 + OrbitControls (lisensi MIT, lihat `vendor/THREE-LICENSE.txt`) |
 | `functions/` | Gerbang login di Cloudflare Pages Functions, pola yang sama dengan LiteBIM |
 
 Menambah kejadian cukup dengan menambah objek di `js/events.js`. Progres pemain disimpan di localStorage browser.
