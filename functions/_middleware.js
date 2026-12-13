@@ -9,7 +9,7 @@ import { loginPage } from './_lib/loginPage.js';
 // Satu-satunya halaman yang boleh dibuka tanpa login. privacy.html wajib publik karena dibaca
 // pengguna sebelum masuk dan diminta oleh layar persetujuan Google. Bentuk tanpa .html disertakan
 // karena Cloudflare Pages mengalihkan /privacy.html ke /privacy.
-const PUBLIC = new Set(['/privacy', '/privacy.html', '/favicon.ico', '/robots.txt']);
+const PUBLIC = new Set(['/privacy', '/privacy.html', '/favicon.ico', '/favicon.svg', '/robots.txt']);
 
 export async function onRequest(ctx) {
   return gate(ctx.request, ctx.env, () => ctx.next());
