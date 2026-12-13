@@ -325,3 +325,32 @@ test('gerbang: /api diteruskan ke penangannya sendiri', async () => {
   const { n } = await page('/api/me');
   assert.equal(n.state.called, 1);
 });
+
+/* ---------------- login mode redirect (HP) ---------------- */
+async function formLogin(fields, cookie) {
+  const h = { 'cf-connecting-ip': '2.2.2.2', 'content-type': 'application/x-www-form-urlencoded', origin: 'https://accounts.google.com' };
+  if (cookie) h.cookie = cookie;
+  return handle(new Request('https://projectsim.test/api/login-google', { method: 'POST', headers: h, body: new URLSearchParams(fields).toString() }), ENV, { fetchImpl: googleFetch, now: NOW });
+}
+test('login redirect sah: 303 ke / dengan cookie sesi', async () => {
+  const r = await formLogin({ credential: await mint(), g_csrf_token: 'abc' }, 'g_csrf_token=abc');
+  assert.equal(r.status, 303);
+  assert.equal(r.headers.get('location'), '/');
+  assert.match(r.headers.get('set-cookie') || '', /HttpOnly; Secure; SameSite=Lax/);
+});
+test('login redirect: g_csrf_token tidak cocok ditolak tanpa cookie sesi', async () => {
+  const r = await formLogin({ credential: await mint(), g_csrf_token: 'abc' }, 'g_csrf_token=zzz');
+  assert.equal(r.headers.get('location'), '/?login_error=csrf');
+  assert.equal(r.headers.get('set-cookie'), null);
+  const r2 = await formLogin({ credential: await mint() });
+  assert.equal(r2.headers.get('location'), '/?login_error=csrf');
+});
+test('login redirect: token palsu ditolak', async () => {
+  const r = await formLogin({ credential: await mint({}, { key: evil.privateKey }), g_csrf_token: 'a' }, 'g_csrf_token=a');
+  assert.equal(r.headers.get('location'), '/?login_error=verifikasi');
+  assert.equal(r.headers.get('set-cookie'), null);
+});
+test('login redirect: GET ditolak', async () => {
+  const r = await handle(new Request('https://projectsim.test/api/login-google'), ENV, { fetchImpl: googleFetch, now: NOW });
+  assert.equal(r.status, 405);
+});

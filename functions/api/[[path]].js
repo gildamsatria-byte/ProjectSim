@@ -4,6 +4,7 @@
 //   GET  /api/me       siapa yang sedang masuk (dari cookie sesi)
 //   POST /api/login    tukar ID token Google dengan cookie sesi
 //   POST /api/logout   hapus cookie sesi
+//   POST /api/login-google  form dari Google (mode redirect, dipakai di HP)
 
 import { readSession, signSession, sessionCookie, verifyGoogleIdToken, isAllowed, secretReady } from '../_lib/auth.js';
 import { allow } from '../_lib/ratelimit.js';
@@ -34,6 +35,13 @@ export async function handle(request, env, { fetchImpl = fetch, waitUntil = () =
   const method = request.method.toUpperCase();
   const fail = (status, error, extra) => respond({ error }, status, extra, env);
   const ok = (obj, extra) => respond(obj, 200, extra, env);
+
+  // Login mode redirect (dipakai di HP): Google mengirim form POST lintas situs ke sini, jadi tidak lewat
+  // pemeriksaan header CSRF JSON di bawah. Pertahanannya: cookie g_csrf_token harus sama dengan isian form.
+  if (route === 'login-google') {
+    if (method !== 'POST') return fail(405, 'Metode tidak diizinkan.', { allow: 'POST' });
+    return loginRedirect(request, env, { fetchImpl, waitUntil, now });
+  }
 
   const GETS = ['me'];
   const POSTS = ['login', 'logout'];
@@ -68,19 +76,26 @@ export async function handle(request, env, { fetchImpl = fetch, waitUntil = () =
   }
 
   /* ----- login ----- */
-  if (!secretReady(env)) return fail(503, 'Server belum dikonfigurasi (SESSION_SECRET).');
+  const r = await doLogin(request, env, body.credential, { fetchImpl, waitUntil, now });
+  if (r.error) return fail(r.status, r.error, r.extra);
+  return ok({ ok: true, email: r.who.email, name: r.who.name }, { 'set-cookie': r.cookie });
+}
+
+/** Verifikasi ID token Google lalu buat cookie sesi. Dipakai mode popup (JSON) dan mode redirect (form). */
+async function doLogin(request, env, credential, { fetchImpl, waitUntil, now }) {
+  if (!secretReady(env)) return { status: 503, error: 'Server belum dikonfigurasi (SESSION_SECRET).' };
   const ip = request.headers.get('cf-connecting-ip') || 'anon';
   if (!allow('login|' + ip, { limit: 20, windowMs: 10 * 60 * 1000, now })) {
-    return fail(429, 'Terlalu banyak percobaan masuk. Coba lagi beberapa menit lagi.', { 'retry-after': '600' });
+    return { status: 429, error: 'Terlalu banyak percobaan masuk. Coba lagi beberapa menit lagi.', extra: { 'retry-after': '600' } };
   }
   let who;
   try {
-    who = await verifyGoogleIdToken(body.credential, env, fetchImpl, now);
+    who = await verifyGoogleIdToken(credential, env, fetchImpl, now);
   } catch (e) {
-    if (e && e.message === 'jwks') return fail(503, 'Layanan verifikasi Google sedang tidak tersedia. Coba lagi.');
-    return fail(401, 'Login Google tidak dapat diverifikasi.');
+    if (e && e.message === 'jwks') return { status: 503, error: 'Layanan verifikasi Google sedang tidak tersedia. Coba lagi.' };
+    return { status: 401, error: 'Login Google tidak dapat diverifikasi.' };
   }
-  if (!isAllowed(who.email, env)) return fail(403, 'Akun ini belum diizinkan memakai Project Sim.');
+  if (!isAllowed(who.email, env)) return { status: 403, error: 'Akun ini belum diizinkan memakai Project Sim.' };
 
   // Pencatatan pengunjung (file "Data Visitor" di Google Drive) dilakukan dari server, tidak lagi dari browser.
   const endpoint = env.LOGIN_LOG_ENDPOINT === undefined ? DEFAULT_LOG_ENDPOINT : env.LOGIN_LOG_ENDPOINT;
@@ -89,9 +104,43 @@ export async function handle(request, env, { fetchImpl = fetch, waitUntil = () =
       fetchImpl(endpoint, {
         method: 'POST',
         headers: { 'content-type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({ credential: body.credential, app: APP_NAME }),
+        body: JSON.stringify({ credential, app: APP_NAME }),
       }).catch(() => {}),
     );
   }
-  return ok({ ok: true, email: who.email, name: who.name }, { 'set-cookie': sessionCookie(await signSession(who, env, now)) });
+  return { who, cookie: sessionCookie(await signSession(who, env, now)) };
+}
+
+function readCookie(request, name) {
+  const all = request.headers.get('cookie') || '';
+  for (const part of all.split(';')) {
+    const i = part.indexOf('=');
+    if (i > 0 && part.slice(0, i).trim() === name) return decodeURIComponent(part.slice(i + 1).trim());
+  }
+  return '';
+}
+
+/** POST form dari Google (ux_mode redirect). Selalu dijawab 303 kembali ke halaman utama. */
+async function loginRedirect(request, env, opts) {
+  const back = (code, cookie) => new Response(null, {
+    status: 303,
+    headers: {
+      location: code ? '/?login_error=' + code : '/',
+      'cache-control': 'no-store',
+      ...securityHeaders({ csp: false, env }),
+      ...(cookie ? { 'set-cookie': cookie } : {}),
+    },
+  });
+  const type = (request.headers.get('content-type') || '').toLowerCase();
+  if (!type.startsWith('application/x-www-form-urlencoded')) return back('format');
+  const text = await request.text();
+  if (text.length > 8000) return back('format');
+  const form = new URLSearchParams(text);
+  const credential = form.get('credential') || '';
+  const csrfBody = form.get('g_csrf_token') || '';
+  const csrfCookie = readCookie(request, 'g_csrf_token');
+  if (!csrfBody || (csrfCookie && csrfCookie !== csrfBody)) return back('csrf');
+  const r = await doLogin(request, env, credential, opts);
+  if (r.error) return back(r.status === 403 ? 'akun' : r.status === 429 ? 'batas' : r.status === 503 ? 'server' : 'verifikasi');
+  return back('', r.cookie);
 }

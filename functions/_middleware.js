@@ -62,7 +62,7 @@ export async function gate(request, env, next) {
   const accept = request.headers.get('accept') || '';
   const navigation = dest === 'document' || (!dest && accept.includes('text/html'));
   if (navigation) {
-    const html = loginPage({ nonce, clientId: env.GOOGLE_CLIENT_ID || DEFAULT_CLIENT_ID });
+    const html = loginPage({ nonce, clientId: env.GOOGLE_CLIENT_ID || DEFAULT_CLIENT_ID, loginError: url.searchParams.get('login_error') || '' });
     return new Response(method === 'HEAD' ? null : html, {
       status: 200,
       headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex', ...sec },

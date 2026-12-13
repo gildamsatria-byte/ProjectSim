@@ -3,7 +3,22 @@
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
-export function loginPage({ nonce, clientId, notice }) {
+// Mode redirect untuk HP: popup login Google sering macet di HP (terutama setelah verifikasi 2 langkah,
+// saat HP berpindah ke aplikasi Google lalu kembali). Mode ini butuh URI
+// https://projectsim.octonaut.id/api/login-google terdaftar di "Authorized redirect URIs" klien OAuth.
+export const MOBILE_REDIRECT = false;
+
+const LOGIN_ERRORS = {
+  akun: 'Akun ini belum diizinkan memakai Project Sim.',
+  batas: 'Terlalu banyak percobaan masuk. Coba lagi beberapa menit lagi.',
+  server: 'Server login sedang bermasalah. Coba lagi sebentar lagi.',
+  verifikasi: 'Login Google tidak dapat diverifikasi. Coba lagi.',
+  csrf: 'Sesi login kedaluwarsa. Ketuk tombol masuk sekali lagi.',
+  format: 'Login tidak lengkap. Coba lagi.',
+};
+
+export function loginPage({ nonce, clientId, notice, loginError }) {
+  if (!notice && loginError && LOGIN_ERRORS[loginError]) notice = LOGIN_ERRORS[loginError];
   return `<!doctype html>
 <html lang="id">
 <head>
@@ -26,16 +41,21 @@ p{margin:0;font-size:15px;line-height:1.6;color:#C9D2EA}
 small{font-size:12.5px;line-height:1.5;color:#A3AECB}
 a{color:#A9C4F5}
 .err{color:#F09A9A;font-size:14px;min-height:1.3em}
+.warn{display:none;background:rgba(242,201,138,.12);border:1px solid rgba(242,201,138,.4);color:#F2C98A;border-radius:14px;padding:12px 14px;font-size:14px;line-height:1.5}
+.warn button{margin-top:8px;font:inherit;font-weight:700;background:#F2C98A;color:#1A2040;border:0;border-radius:999px;padding:6px 14px}
+.help{font-size:12.5px;color:#A3AECB}
 </style>
 </head>
 <body>
-<main class="box" id="gate" data-client-id="${esc(clientId)}">
+<main class="box" id="gate" data-client-id="${esc(clientId)}" data-redirect="${MOBILE_REDIRECT ? '1' : '0'}">
 <img class="art" src="/assets/hero.svg" alt="Ilustrasi kartun lokasi proyek konstruksi">
 <a class="brand" href="https://octonaut.id/" style="text-decoration:none">OCTONAUT ACADEMY</a>
 <h1>Project Sim</h1>
 <p>Masuk dengan akun Gmail Anda untuk memainkan simulasi manajemen proyek ini.</p>
+<div class="warn" id="inapp">Anda membuka halaman ini dari dalam aplikasi (WhatsApp, Instagram, dll.). Google tidak mengizinkan login di sini. Buka tautan ini di Chrome atau Safari.<br><button type="button" id="copy">Salin tautan</button></div>
 <div id="btn"></div>
 <div class="err" id="err" role="alert">${notice ? esc(notice) : ''}</div>
+<div class="help">Macet setelah verifikasi 2 langkah? Kembali ke tab ini lalu ketuk <a href="/" id="retry">muat ulang</a>.</div>
 <small>Dengan masuk, nama, alamat email, dan foto profil Google Anda dicatat oleh pengelola Octopus untuk data pengguna. <a href="/privacy.html" target="_blank" rel="noopener">Kebijakan privasi</a></small>
 <small><a href="https://octonaut.id/">&larr; Kembali ke octonaut.id</a></small>
 </main>
@@ -58,10 +78,23 @@ a{color:#A9C4F5}
     })
     .catch(function(){setErr('Tidak bisa terhubung ke server. Periksa koneksi internet lalu coba lagi.');});
   }
+  var ua=navigator.userAgent||'';
+  var mobile=/Android|iPhone|iPad|iPod|Mobile/i.test(ua)||(navigator.maxTouchPoints>1&&/Macintosh/.test(ua));
+  var inApp=/FBAN|FBAV|Instagram|Line[/]|WhatsApp|TikTok|musical_ly|BytedanceWebview|; wv[)]/i.test(ua);
+  if(inApp){var w=document.getElementById('inapp');w.style.display='block';
+    document.getElementById('copy').onclick=function(){var u=location.origin+'/';
+      (navigator.clipboard?navigator.clipboard.writeText(u):Promise.reject()).then(function(){this.textContent='Tersalin. Tempel di Chrome/Safari';}.bind(this),function(){prompt('Salin tautan ini:',u);});};}
+  var useRedirect=mobile&&gate.getAttribute('data-redirect')==='1';
+  // Kembali dari aplikasi Google (verifikasi 2 langkah): kalau sesi ternyata sudah terbentuk, langsung masuk.
+  function checkMe(){fetch('/api/me',{credentials:'same-origin'}).then(function(r){if(r.ok)location.replace('/');}).catch(function(){});}
+  document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible')checkMe();});
+  if(location.search.indexOf('login_error=')>=0){try{history.replaceState(null,'','/');}catch(e){}}
   var s=document.createElement('script');
   s.src='https://accounts.google.com/gsi/client';s.async=true;
   s.onload=function(){
-    google.accounts.id.initialize({client_id:gate.getAttribute('data-client-id'),callback:onCredential,auto_select:false});
+    var cfg={client_id:gate.getAttribute('data-client-id'),auto_select:false,use_fedcm_for_button:true,button_auto_select:false};
+    if(useRedirect){cfg.ux_mode='redirect';cfg.login_uri=location.origin+'/api/login-google';}else cfg.callback=onCredential;
+    google.accounts.id.initialize(cfg);
     google.accounts.id.renderButton(document.getElementById('btn'),{theme:'outline',size:'large',text:'signin_with',shape:'rectangular',width:300,locale:'id'});
   };
   s.onerror=function(){setErr('Tidak bisa memuat layanan login Google. Periksa koneksi internet lalu muat ulang halaman.');};
