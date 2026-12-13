@@ -66,26 +66,35 @@ function viewHome() {
   const b = best();
   const saved = S.game && !S.game.finished;
   const roleCard = (r) => `<button class="role" data-action="role" data-role="${r.id}">
+      <img class="ava" src="assets/role-${r.id}.svg" alt="" loading="lazy">
       <span class="rname">${esc(r.name)}</span>
       <span class="muted small">${esc(r.desc)}</span>
       <span class="row small">Merencanakan: ${r.plans.map((p) => `<span class="pill">${esc(p)}</span>`).join(' ')}</span>
       ${b[bestKey(S.scn, r.id)] ? `<span class="small">Skor terbaik: <b>${b[bestKey(S.scn, r.id)].total}</b> (${b[bestKey(S.scn, r.id)].grade})</span>` : ''}
     </button>`;
   const keys = Object.keys(SCENARIOS);
-  const scnCard = (k, i) => { const sc = SCENARIOS[k].scenario; return `<button class="scn ${S.scn === k ? 'on' : ''}" data-action="scn" data-scn="${k}" aria-pressed="${S.scn === k}">
-      <span class="pill">Skenario ${i + 1}</span><span class="rname">${esc(sc.title)}</span><span class="muted small">${esc(sc.tagline)}</span>
-      <span class="small">Rp${fmt(sc.contract / 1000)} miliar · ${sc.deadline} minggu · ${esc(sc.location)}</span></button>`; };
+  const tile = (k, i) => { const sc = SCENARIOS[k].scenario; return `<button class="tile ${k} ${S.scn === k ? 'on' : ''}" data-action="scn" data-scn="${k}" aria-pressed="${S.scn === k}" aria-label="Pilih skenario ${esc(sc.title)}">
+      <span class="tile-badge">${S.scn === k ? '✓ Dipilih' : `Skenario ${i + 1}`}</span>
+      <span class="tile-in"><span class="tile-t">${esc(sc.short)}</span><span class="tile-s">Rp${fmt(sc.contract / 1000)} miliar · ${sc.deadline} minggu</span></span></button>`; };
   return `<div class="stack">
-    <h2 style="margin:0">Pilih proyek</h2>
-    <div class="grid2 scns">${keys.map(scnCard).join('')}</div>
-    <section class="hero">
-      <span class="pill">Skenario ${keys.indexOf(S.scn) + 1}</span>
-      <h1>${esc(SCENARIO.title)}</h1>
-      <p>Pilih peran, susun rencana proyek, lalu hadapi masalah lapangan minggu demi minggu. Setiap keputusan memengaruhi biaya, waktu, mutu, K3, dan kepuasan owner.</p>
-      <ul>${SCENARIO.brief.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
-    </section>
+    <div class="home-top">
+      <section class="banner" role="img" aria-label="Ilustrasi kartun lokasi proyek konstruksi">
+        <div class="banner-in">
+          <div class="kicker">OCTONAUT ACADEMY · SIMULASI MANAJEMEN PROYEK</div>
+          <h1>Project Sim</h1>
+          <p>Pilih proyek dan peran, susun rencana, lalu hadapi masalah lapangan minggu demi minggu. Setiap keputusan memengaruhi biaya, waktu, mutu, K3, dan kepuasan owner.</p>
+        </div>
+      </section>
+      <div class="tiles">${keys.map(tile).join('')}</div>
+    </div>
     ${saved ? `<div class="card row"><div><b>Permainan tersimpan</b><div class="muted small">${esc(SCENARIOS[S.game.scn || 'gedung'].scenario.short)} · ${esc(ROLES[S.game.role].name)}, minggu ${S.game.week}</div></div><span class="spacer"></span><button class="btn" data-action="resume">Lanjutkan</button></div>` : ''}
-    <h2>Pilih peran Anda</h2>
+    <section class="card">
+      <span class="pill">Skenario ${keys.indexOf(S.scn) + 1} · ${esc(SCENARIO.location)}</span>
+      <h2 style="margin:8px 0 4px">${esc(SCENARIO.title)}</h2>
+      <p class="muted" style="margin:0 0 12px">${esc(SCENARIO.tagline)}</p>
+      <div class="brief">${SCENARIO.brief.map((x) => `<div>${esc(x)}</div>`).join('')}</div>
+    </section>
+    <h2 style="margin:6px 0 0">Pilih peran Anda</h2>
     <div class="grid3">
       ${Object.values(ROLES).map(roleCard).join('')}
     </div>
@@ -313,8 +322,8 @@ function ppcChart(g) {
   h.forEach((r) => r.fails.forEach((f) => { reasons[f.reason] = (reasons[f.reason] || 0) + 1; }));
   const top = Object.entries(reasons).sort((a, b) => b[1] - a[1]);
   return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="PPC per minggu">
-    ${[0, 0.5, 0.8, 1].map((v) => `<line x1="${L}" x2="${W - 8}" y1="${y(v)}" y2="${y(v)}" stroke="${v === 0.8 ? '#1F8A4C' : '#E6E9EE'}" ${v === 0.8 ? 'stroke-dasharray="4 4"' : ''}/><text x="${L - 4}" y="${y(v) + 4}" font-size="10.5" text-anchor="end" fill="#6B7384">${v * 100}%</text>`).join('')}
-    ${h.map((r, i) => { const v = r.done / r.committed; return `<rect x="${L + i * bw + 2}" y="${y(v)}" width="${Math.max(2, bw - 4)}" height="${y(0) - y(v)}" rx="2" fill="${v >= 0.8 ? '#1F8A4C' : v >= 0.5 ? '#B7791F' : '#B23A2E'}"><title>Minggu ${r.week}: ${r.done}/${r.committed}</title></rect><text x="${L + i * bw + bw / 2}" y="${H - 6}" font-size="10" text-anchor="middle" fill="#6B7384">${r.week}</text>`; }).join('')}
+    ${[0, 0.5, 0.8, 1].map((v) => `<line x1="${L}" x2="${W - 8}" y1="${y(v)}" y2="${y(v)}" stroke="${v === 0.8 ? '#3DD68C' : '#2A3D72'}" ${v === 0.8 ? 'stroke-dasharray="4 4"' : ''}/><text x="${L - 4}" y="${y(v) + 4}" font-size="10.5" text-anchor="end" fill="#9AA9CF">${v * 100}%</text>`).join('')}
+    ${h.map((r, i) => { const v = r.done / r.committed; return `<rect x="${L + i * bw + 2}" y="${y(v)}" width="${Math.max(2, bw - 4)}" height="${y(0) - y(v)}" rx="2" fill="${v >= 0.8 ? '#3DD68C' : v >= 0.5 ? '#FFB547' : '#FF6B6B'}"><title>Minggu ${r.week}: ${r.done}/${r.committed}</title></rect><text x="${L + i * bw + bw / 2}" y="${H - 6}" font-size="10" text-anchor="middle" fill="#9AA9CF">${r.week}</text>`; }).join('')}
   </svg>
   <div class="small">${top.length ? `Penyebab komitmen gagal: ${top.map(([k, n]) => `${esc(k)} (${n})`).join(', ')}.` : 'Semua komitmen mingguan tuntas.'} Hambatan dibereskan terencana ${g.constraints.filter((c) => c.how === 'terencana').length}, mendadak ${g.constraints.filter((c) => c.how === 'mendadak').length}. Clash desain: ${g.constraints.filter((c) => c.how === 'model BIM').length} beres di model BIM, ${g.constraints.filter((c) => c.how === 'rework').length} jadi rework di lapangan.</div>`;
 }
@@ -465,16 +474,16 @@ function sCurve(g, compact = false) {
   const xt = [];
   for (let w = 0; w <= maxW; w += 4) xt.push(w);
   return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Kurva S rencana, nilai hasil, dan biaya aktual">
-    ${yt.map((v) => `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="#E6E9EE"/><text x="${L - 6}" y="${y(v) + 4}" font-size="11" text-anchor="end" fill="#6B7384">${fmt(v)}</text>`).join('')}
-    ${xt.map((w) => `<text x="${x(w)}" y="${H - 14}" font-size="11" text-anchor="middle" fill="#6B7384">${w}</text>`).join('')}
-    <text x="${W - R}" y="${H - 2}" font-size="11" text-anchor="end" fill="#6B7384">minggu</text>
-    <line x1="${x(g.deadline)}" x2="${x(g.deadline)}" y1="${T}" y2="${H - B}" stroke="#B23A2E" stroke-dasharray="4 4"/>
-    <text x="${x(g.deadline) - 4}" y="${T + 10}" font-size="11" text-anchor="end" fill="#B23A2E">batas</text>
+    ${yt.map((v) => `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="#2A3D72"/><text x="${L - 6}" y="${y(v) + 4}" font-size="11" text-anchor="end" fill="#9AA9CF">${fmt(v)}</text>`).join('')}
+    ${xt.map((w) => `<text x="${x(w)}" y="${H - 14}" font-size="11" text-anchor="middle" fill="#9AA9CF">${w}</text>`).join('')}
+    <text x="${W - R}" y="${H - 2}" font-size="11" text-anchor="end" fill="#9AA9CF">minggu</text>
+    <line x1="${x(g.deadline)}" x2="${x(g.deadline)}" y1="${T}" y2="${H - B}" stroke="#FF6B6B" stroke-dasharray="4 4"/>
+    <text x="${x(g.deadline) - 4}" y="${T + 10}" font-size="11" text-anchor="end" fill="#FF6B6B">batas</text>
     <polyline points="${pvPts.join(' ')}" fill="none" stroke="#8A93A3" stroke-width="2" stroke-dasharray="6 4"/>
     <polyline points="${line('ac')}" fill="none" stroke="#D9771F" stroke-width="2.5"/>
-    <polyline points="${line('ev')}" fill="none" stroke="#1F5FD1" stroke-width="2.5"/>
+    <polyline points="${line('ev')}" fill="none" stroke="#5AA2FF" stroke-width="2.5"/>
   </svg>
-  <div class="legend"><span><i style="background:#8A93A3"></i>PV rencana</span><span><i style="background:#1F5FD1"></i>EV nilai hasil</span><span><i style="background:#D9771F"></i>AC biaya aktual</span></div>`;
+  <div class="legend"><span><i style="background:#8A93A3"></i>PV rencana</span><span><i style="background:#5AA2FF"></i>EV nilai hasil</span><span><i style="background:#D9771F"></i>AC biaya aktual</span></div>`;
 }
 
 function gantt(acts, week, deadline, compact = false) {
@@ -485,14 +494,14 @@ function gantt(acts, week, deadline, compact = false) {
   const ticks = [];
   for (let w = 0; w <= maxW; w += 2) ticks.push(w);
   return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Gantt jadwal">
-    ${ticks.map((w) => `<line x1="${x(w)}" x2="${x(w)}" y1="${T - 4}" y2="${H - 6}" stroke="#EEF0F3"/><text x="${x(w)}" y="${T - 8}" font-size="10.5" text-anchor="middle" fill="#6B7384">${w}</text>`).join('')}
-    <line x1="${x(deadline)}" x2="${x(deadline)}" y1="${T - 4}" y2="${H - 6}" stroke="#B23A2E" stroke-dasharray="4 4"/>
-    ${week ? `<line x1="${x(week)}" x2="${x(week)}" y1="${T - 4}" y2="${H - 6}" stroke="#141922" stroke-width="1.5"/>` : ''}
+    ${ticks.map((w) => `<line x1="${x(w)}" x2="${x(w)}" y1="${T - 4}" y2="${H - 6}" stroke="#22346A"/><text x="${x(w)}" y="${T - 8}" font-size="10.5" text-anchor="middle" fill="#9AA9CF">${w}</text>`).join('')}
+    <line x1="${x(deadline)}" x2="${x(deadline)}" y1="${T - 4}" y2="${H - 6}" stroke="#FF6B6B" stroke-dasharray="4 4"/>
+    ${week ? `<line x1="${x(week)}" x2="${x(week)}" y1="${T - 4}" y2="${H - 6}" stroke="#F5C04A" stroke-width="1.5"/>` : ''}
     ${acts.map((a, i) => {
       const yy = T + i * rowH + 4;
-      const plan = `<rect x="${x(a.start)}" y="${yy}" width="${x(a.end) - x(a.start)}" height="${rowH - 10}" rx="4" fill="${week === null && a.critical ? '#F8E5E2' : '#ECEEF1'}" stroke="${week === null && a.critical ? '#B23A2E' : '#C5CBD4'}"/>`;
-      const prog = week !== null && a.progress > 0 ? `<rect x="${x(a.start)}" y="${yy + 3}" width="${(x(a.end) - x(a.start)) * a.progress}" height="${rowH - 16}" rx="3" fill="${a.progress >= 1 ? '#1F8A4C' : '#1F5FD1'}"/>` : '';
-      return `<text x="4" y="${yy + 13}" font-size="12" fill="#141922">${esc(a.name)}</text>${plan}${prog}${week !== null && a.progress > 0 && a.progress < 1 ? `<text x="${x(a.end) + 4}" y="${yy + 13}" font-size="10.5" fill="#4A5261">${Math.round(a.progress * 100)}%</text>` : ''}`;
+      const plan = `<rect x="${x(a.start)}" y="${yy}" width="${x(a.end) - x(a.start)}" height="${rowH - 10}" rx="4" fill="${week === null && a.critical ? 'rgba(255,107,107,.22)' : '#26386E'}" stroke="${week === null && a.critical ? '#FF6B6B' : '#4A64A8'}"/>`;
+      const prog = week !== null && a.progress > 0 ? `<rect x="${x(a.start)}" y="${yy + 3}" width="${(x(a.end) - x(a.start)) * a.progress}" height="${rowH - 16}" rx="3" fill="${a.progress >= 1 ? '#3DD68C' : '#5AA2FF'}"/>` : '';
+      return `<text x="4" y="${yy + 13}" font-size="12" fill="#E8EEFF">${esc(a.name)}</text>${plan}${prog}${week !== null && a.progress > 0 && a.progress < 1 ? `<text x="${x(a.end) + 4}" y="${yy + 13}" font-size="10.5" fill="#C9D6F5">${Math.round(a.progress * 100)}%</text>` : ''}`;
     }).join('')}
   </svg>`;
 }
