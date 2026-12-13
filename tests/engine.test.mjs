@@ -95,3 +95,40 @@ test('make-ready dibatasi kapasitas dan jendela look-ahead', () => {
   makeReady(s, 'A1-0'); makeReady(s, 'A1-1');
   assert.throws(() => makeReady(s, 'A2-0'));
 });
+
+import { useScenario } from '../js/scenario.js';
+import { DEFAULT_PLAN as _DP } from '../js/data.js';
+import * as D from '../js/data.js';
+
+test('BIM koordinasi menampilkan clash lebih awal dan mempercepat proyek', () => {
+  const base = { risks: ['r_besi', 'r_cuaca', 'r_bim', 'r_tanah'], buffers: { besi: 'sedang', semen: 'sedang', finishing: 'sedang' } };
+  const no = play('pm', plan({ ...base, bim: 'tanpa' }), (a) => a[0], true);
+  const yes = play('pm', plan({ ...base, bim: 'koordinasi' }), (a) => a[0], true);
+  const full = play('pm', plan({ ...base, bim: '4d5d' }), (a) => a[0], true);
+  const [sn, sy, sf] = [no, yes, full].map(score);
+  console.log('tanpa BIM', sn.total, sn.finish, '| koordinasi', sy.total, sy.finish, '| 4D/5D', sf.total, sf.finish);
+  assert.ok(no.constraints.some((c) => c.how === 'rework'));
+  assert.ok(!yes.constraints.some((c) => c.how === 'rework'));
+  assert.ok(sy.finish <= sn.finish && sy.total > sn.total);
+});
+
+test('skenario jalan dan jembatan layang bisa dimainkan semua peran', () => {
+  useScenario('jalan');
+  try {
+    const p = () => JSON.parse(JSON.stringify(D.DEFAULT_PLAN));
+    assert.equal(Math.max(...buildSchedule(p()).map((x) => x.end)), 25);
+    assert.ok(planSummary(p()).valid);
+    const good = play('pm', { ...p(), risks: ['r_lahan', 'r_utilitas', 'r_girder', 'r_cuaca'], bim: 'koordinasi' }, (a) => a[0], true);
+    const bad = play('pm', { ...p(), buffers: { girder: 'rendah', beton: 'rendah', aspal: 'rendah' }, contingencyPct: 0 }, (a) => a[a.length - 1]);
+    const sg = score(good), sb = score(bad);
+    console.log('jalan baik', sg.total, sg.grade, sg.finish, good.log.map((l) => l.eventId).join(','));
+    console.log('jalan buruk', sb.total, sb.grade, sb.finish, bad.log.map((l) => l.eventId).join(','));
+    assert.equal(good.scn, 'jalan');
+    assert.ok(good.log.every((l) => l.eventId.startsWith('j_')));
+    assert.ok(sg.total > sb.total + 15);
+    for (const role of ['pm', 'pelaksana', 'gudang']) for (let k = 0; k < 15; k++) {
+      const s = play(role, { ...p(), risks: ['r_girder', 'r_k3'] }, (a) => a[Math.floor(Math.random() * a.length)], k % 2 === 0);
+      assert.ok(s.finished);
+    }
+  } finally { useScenario('gedung'); }
+});

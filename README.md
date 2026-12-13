@@ -26,6 +26,9 @@ Project Manager, Pelaksana, dan Manajer Gudang.
 | `js/main.js` | Antarmuka (tanpa framework, tanpa skrip inline) |
 | `js/sfx.js` | Efek suara disintesis Web Audio (tanpa berkas audio), bisa dimatikan dari tombol Suara |
 | `js/data.js` (LEAN, CONSTRAINTS) | Unsur lean construction: Last Planner System, look-ahead 3 minggu, make-ready hambatan, rencana kerja mingguan, dan PPC |
+| `js/scn-jalan.js`, `js/events-jalan.js` | Skenario 2: jalan akses dan jalan layang (9 paket pekerjaan, 17 kejadian) |
+| `js/scenario.js` | Mengganti skenario aktif (data dan kejadian) |
+| `data.js` (BIM_LEVELS, clash) | Modul BIM: tanpa BIM, koordinasi 3D dan clash detection, 4D/5D |
 | `js/view3d.js` | Model 3D skematik interaktif (three.js): gedung naik per paket kerja, crane, pekerja, lembur, hujan, penanda kejadian, hover untuk detail |
 | `vendor/three-lite.min.js` | Subset three.js r187 + OrbitControls (lisensi MIT, lihat `vendor/THREE-LICENSE.txt`) |
 | `functions/` | Gerbang login di Cloudflare Pages Functions, pola yang sama dengan LiteBIM |

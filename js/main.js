@@ -1,9 +1,10 @@
 // Antarmuka Project Sim. Semua tombol memakai data-action (tanpa onclick inline, sesuai CSP).
-import { SCENARIO, ROLES, MODES, MATERIALS, RISKS, MAX_RISKS, DEFAULT_PLAN, MATERI, LEAN, CONSTRAINT_TYPES } from './data.js';
+import { SCENARIO, SCENARIOS, ROLES, MODES, MATERIALS, RISKS, MAX_RISKS, DEFAULT_PLAN, MATERI, LEAN, CONSTRAINT_TYPES, BIM_LEVELS, CLASHES } from './data.js';
+import { useScenario } from './scenario.js';
 import { eventById } from './events.js';
 import {
   planSummary, newGame, advanceWeek, decide, optionStatus, indicators, score, fmt, effectivePlan, pvAt,
-  COMPONENT_MATERI, COMPONENT_LABEL, lookahead, makeReady, workable, openConstraints, ppc,
+  COMPONENT_MATERI, COMPONENT_LABEL, lookahead, makeReady, workable, openConstraints, ppc, lookWeeks, mrCapacity, clashList, buildSchedule,
 } from './engine.js';
 import { play, soundOn, setSound } from './sfx.js';
 
@@ -17,7 +18,11 @@ const clone = (o) => JSON.parse(JSON.stringify(o));
 const pct = (v) => `${Math.round(v * 100)}%`;
 const num2 = (v) => v.toFixed(2).replace('.', ',');
 
-let S = load() || { screen: 'home', role: null, plan: clone(DEFAULT_PLAN), tab: 'jadwal', game: null, fb: null };
+let S = load() || { screen: 'home', role: null, plan: null, tab: 'jadwal', game: null, fb: null };
+S.scn = (S.game && S.game.scn) || S.scn || 'gedung';
+useScenario(S.scn);
+if (!S.plan || !Object.keys(S.plan.modes || {}).every((k) => k in DEFAULT_PLAN.modes)) S.plan = clone(DEFAULT_PLAN);
+const bestKey = (scn, role) => (scn === 'gedung' ? role : `${scn}:${role}`);
 
 function load() {
   try { const s = JSON.parse(localStorage.getItem(KEY)); return s && s.screen ? s : null; } catch (e) { return null; }
@@ -45,7 +50,7 @@ const soundBtn = () => `<button class="linkbtn" data-action="sound" aria-pressed
 function renderTop() {
   if (S.screen === 'home') { top.innerHTML = soundBtn(); return; }
   const g = S.game;
-  const parts = [`<span>Peran: <b>${esc(ROLES[S.role].name)}</b></span>`];
+  const parts = [`<span>${esc(SCENARIO.short)}</span>`, `<span>Peran: <b>${esc(ROLES[S.role].name)}</b></span>`];
   if (S.screen === 'play' && g) parts.push(`<span>Minggu <b>${g.week}</b> dari batas <b>${g.deadline}</b></span>`);
   parts.push(soundBtn());
   parts.push('<button class="linkbtn" data-action="home">Menu</button>');
@@ -61,16 +66,22 @@ function viewHome() {
       <span class="rname">${esc(r.name)}</span>
       <span class="muted small">${esc(r.desc)}</span>
       <span class="row small">Merencanakan: ${r.plans.map((p) => `<span class="pill">${esc(p)}</span>`).join(' ')}</span>
-      ${b[r.id] ? `<span class="small">Skor terbaik: <b>${b[r.id].total}</b> (${b[r.id].grade})</span>` : ''}
+      ${b[bestKey(S.scn, r.id)] ? `<span class="small">Skor terbaik: <b>${b[bestKey(S.scn, r.id)].total}</b> (${b[bestKey(S.scn, r.id)].grade})</span>` : ''}
     </button>`;
+  const keys = Object.keys(SCENARIOS);
+  const scnCard = (k, i) => { const sc = SCENARIOS[k].scenario; return `<button class="scn ${S.scn === k ? 'on' : ''}" data-action="scn" data-scn="${k}" aria-pressed="${S.scn === k}">
+      <span class="pill">Skenario ${i + 1}</span><span class="rname">${esc(sc.title)}</span><span class="muted small">${esc(sc.tagline)}</span>
+      <span class="small">Rp${fmt(sc.contract / 1000)} miliar · ${sc.deadline} minggu · ${esc(sc.location)}</span></button>`; };
   return `<div class="stack">
+    <h2 style="margin:0">Pilih proyek</h2>
+    <div class="grid2 scns">${keys.map(scnCard).join('')}</div>
     <section class="hero">
-      <span class="pill">Skenario 1</span>
+      <span class="pill">Skenario ${keys.indexOf(S.scn) + 1}</span>
       <h1>${esc(SCENARIO.title)}</h1>
       <p>Pilih peran, susun rencana proyek, lalu hadapi masalah lapangan minggu demi minggu. Setiap keputusan memengaruhi biaya, waktu, mutu, K3, dan kepuasan owner.</p>
       <ul>${SCENARIO.brief.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
     </section>
-    ${saved ? `<div class="card row"><div><b>Permainan tersimpan</b><div class="muted small">${esc(ROLES[S.game.role].name)}, minggu ${S.game.week}</div></div><span class="spacer"></span><button class="btn" data-action="resume">Lanjutkan</button></div>` : ''}
+    ${saved ? `<div class="card row"><div><b>Permainan tersimpan</b><div class="muted small">${esc(SCENARIOS[S.game.scn || 'gedung'].scenario.short)} · ${esc(ROLES[S.game.role].name)}, minggu ${S.game.week}</div></div><span class="spacer"></span><button class="btn" data-action="resume">Lanjutkan</button></div>` : ''}
     <h2>Pilih peran Anda</h2>
     <div class="grid3">
       ${Object.values(ROLES).map(roleCard).join('')}
@@ -85,7 +96,7 @@ function viewHome() {
 
 /* ---------------- perencanaan ---------------- */
 
-const TABS = { jadwal: 'Jadwal', material: 'Material', risiko: 'Risk register', kontingensi: 'Kontingensi' };
+const TABS = { jadwal: 'Jadwal', material: 'Material', risiko: 'Risk register', kontingensi: 'Kontingensi', bim: 'BIM' };
 
 function viewPlan() {
   const role = ROLES[S.role];
@@ -112,6 +123,15 @@ function viewPlan() {
     body = `<p class="muted small">Pilih maksimal ${MAX_RISKS} risiko yang paling mungkin terjadi di proyek ini. Risiko yang direncanakan membuka opsi tindakan yang lebih murah saat kejadian muncul.</p>
       ${RISKS.map((r) => { const on = plan.risks.includes(r.id); const full = !on && plan.risks.length >= MAX_RISKS; return `<label class="risk ${on ? 'on' : ''}"><input type="checkbox" data-action="risk" data-id="${r.id}" ${on ? 'checked' : ''} ${full ? 'disabled' : ''}><span><b>${esc(r.name)}</b><br><span class="muted small">Respons: ${esc(r.response)}</span></span></label>`; }).join('')}
       <p class="small muted">${plan.risks.length} dari ${MAX_RISKS} dipilih.</p>`;
+  } else if (S.tab === 'bim') {
+    const lv = plan.bim || 'tanpa';
+    const direct = buildSchedule({ ...plan, bim: 'tanpa' }).reduce((t, x) => t + x.cost, 0);
+    body = `${lockNote('bim')}
+      <p class="muted small">BIM (Building Information Modeling) menyatukan model struktur, arsitektur, MEP, dan utilitas. Clash desain yang tidak terdeteksi baru ketahuan di lapangan, lalu harus dibongkar-pasang (rework).</p>
+      ${Object.entries(BIM_LEVELS).map(([k, l]) => `<label class="risk ${lv === k ? 'on' : ''}"><input type="radio" name="bim" data-action="bim" value="${k}" ${lv === k ? 'checked' : ''} ${dis('bim')}><span><b>${esc(l.label)}</b> <span class="small">· Rp${fmt(Math.round(direct * l.costPct / 100))} jt</span><br><span class="muted small">${esc(l.desc)}</span></span></label>`).join('')}
+      <div class="bim-box">${lv === 'tanpa'
+        ? `<b>Clash desain: belum diketahui</b><div class="small muted">Tanpa koordinasi model, clash baru ketahuan saat pekerjaan berjalan.</div>`
+        : `<b>Hasil clash detection: ${CLASHES.length} clash ditemukan</b>${CLASHES.map((c) => `<div class="small">⚠ ${esc(c.name)} <span class="muted">(${esc((SCENARIO && ACT_NAME()[c.act]) || c.act)})</span></div>`).join('')}<div class="small muted" style="margin-top:4px">Clash ini masuk look-ahead sebagai hambatan yang bisa dibereskan di model sebelum pekerjaannya dimulai.</div>`}</div>`;
   } else {
     body = `${lockNote('kontingensi')}
       <p class="muted small">Kontingensi adalah cadangan biaya untuk risiko yang terjadi. Terlalu kecil membuat proyek rugi saat ada masalah, terlalu besar membuat penawaran tidak kompetitif.</p>
@@ -136,6 +156,7 @@ function viewPlan() {
       <div class="costline"><span>Waktu</span><span>selesai minggu ${sum.finish} dari batas ${SCENARIO.deadline}</span></div>
       <div class="costline"><span>Biaya</span><span>Rp${fmt(sum.total)} jt dari kontrak Rp${fmt(SCENARIO.contract)} jt</span></div>
       <div class="costline"><span>Material</span><span>stok pengaman Rp${fmt(sum.buffer)} jt</span></div>
+      <div class="costline"><span>BIM</span><span>${esc(BIM_LEVELS[plan.bim || 'tanpa'].label.split(':')[0])}</span></div>
       <div class="costline"><span>Risiko dan kontingensi</span><span>${plan.risks.length} risiko · ${plan.contingencyPct}%</span></div>
       <div class="costline total"><span>Nilai kesiapan</span><span>${sum.readiness}</span></div>
       ${issues.length ? `<div class="cf-warn"><b>Perlu dicek:</b><ul>${issues.map((i) => `<li>${esc(i)}</li>`).join('')}</ul></div>` : '<div class="cf-ok">Semua pemeriksaan rencana terpenuhi.</div>'}
@@ -157,6 +178,7 @@ function viewPlan() {
         <div class="costline"><span>Biaya langsung</span><span>Rp${fmt(sum.direct)} jt</span></div>
         <div class="costline"><span>Stok pengaman</span><span>Rp${fmt(sum.buffer)} jt</span></div>
         <div class="costline"><span>Kontingensi</span><span>Rp${fmt(sum.contingency)} jt</span></div>
+        <div class="costline"><span>BIM</span><span>Rp${fmt(sum.bim)} jt</span></div>
         <div class="costline total"><span>Total rencana</span><span>Rp${fmt(sum.total)} jt</span></div>
         <div class="costline muted"><span>Nilai kontrak</span><span>Rp${fmt(SCENARIO.contract)} jt</span></div>
         <div class="bar" title="Pemakaian nilai kontrak"><i style="width:${Math.min(100, used * 100)}%;background:${used > 1 ? 'var(--red)' : 'var(--blue)'}"></i></div>
@@ -208,7 +230,7 @@ function viewPlay() {
         ${kpi('Progres', pct(ind.progress), '', `rencana ${pct(ind.pv / g.bac)}`)}
         ${kpi('SPI', num2(ind.spi), tone(ind.spi, 0.98, 0.9), ind.spi >= 1 ? 'sesuai jadwal' : 'terlambat')}
         ${kpi('CPI', num2(ind.cpi), tone(ind.cpi, 0.98, 0.92), ind.cpi >= 1 ? 'hemat' : 'boros')}
-        ${kpi('EAC', `${(ind.eac / 1000).toFixed(1).replace('.', ',')} M`, ind.eac + g.bufferCost <= g.contract ? 'good' : 'bad', `kontrak ${(g.contract / 1000).toFixed(1).replace('.', ',')} M`)}
+        ${kpi('EAC', `${(ind.eac / 1000).toFixed(1).replace('.', ',')} M`, ind.eac + g.bufferCost + (g.bimCost || 0) <= g.contract ? 'good' : 'bad', `kontrak ${(g.contract / 1000).toFixed(1).replace('.', ',')} M`)}
         ${kpi('Mutu', Math.round(g.quality), tone(g.quality, 80, 65))}
         ${kpi('K3', g.incidents ? `${g.incidents} insiden` : 'Aman', g.incidents ? 'bad' : 'good', `kelelahan ${fat}`)}
         ${kpi('Owner', Math.round(g.owner), tone(g.owner, 70, 55))}
@@ -232,24 +254,33 @@ function viewPlay() {
 function leanPanel(g) {
   if (!g.constraints) return '';
   const la = lookahead(g);
-  const left = LEAN.capacity - g.mrUsed;
+  const cap = mrCapacity(g);
+  const left = cap - g.mrUsed;
   const work = workable(g);
   const commit = new Set(g.commit || work.map((a) => a.id));
   const last = g.ppcHist[g.ppcHist.length - 1];
   const lastBox = last && last.week === g.week ? `<div class="lp-last ${last.done === last.committed ? 'ok' : ''}"><b>Hasil komitmen minggu ${last.week}: ${last.done} dari ${last.committed} tuntas</b>${last.fails.map((f) => `<div class="small">✗ ${esc(nameOf(g, f.act))}: ${esc(f.reason)} (${esc(f.detail)})</div>`).join('')}</div>` : '';
-  const rows = la.map((l) => l.constraints.every((c) => c.cleared) ? `<div class="lp-act lp-ready"><span><b>${esc(l.act.name)}</b> <span class="muted small">${l.act.progress > 0 ? 'berjalan' : `mulai ±M${l.start}`}</span></span><span class="lp-s ${l.constraints.some((c) => c.how === 'mendadak') ? 'late' : ''}">✓ siap</span></div>` : `<div class="lp-act"><div class="lp-h"><b>${esc(l.act.name)}</b><span class="muted small">${l.act.progress > 0 ? 'sedang berjalan' : `mulai ±M${l.start}`}</span></div>
-      ${l.constraints.map((c) => `<div class="lp-c ${c.cleared ? 'done' : ''}"><span class="lp-t">${esc(CONSTRAINT_TYPES[c.type])}</span><span class="lp-n">${esc(c.name)}</span>${c.cleared ? `<span class="lp-s ${c.how === 'mendadak' ? 'late' : ''}">${c.how === 'mendadak' ? 'dikejar mendadak' : '✓ beres'}</span>` : `<button class="lp-b" data-action="mr" data-id="${c.id}" ${left > 0 ? '' : 'aria-disabled="true"'}>Bereskan</button>`}</div>`).join('')}
+  const rows = la.map((l) => l.constraints.every((c) => c.cleared) ? `<div class="lp-act lp-ready"><span><b>${esc(l.act.name)}</b> <span class="muted small">${l.act.progress > 0 ? 'berjalan' : `mulai ±M${l.start}`}</span></span><span class="lp-s ${l.constraints.some((c) => c.how === 'mendadak' || c.how === 'rework') ? 'late' : ''}">✓ siap</span></div>` : `<div class="lp-act"><div class="lp-h"><b>${esc(l.act.name)}</b><span class="muted small">${l.act.progress > 0 ? 'sedang berjalan' : `mulai ±M${l.start}`}</span></div>
+      ${l.constraints.map((c) => `<div class="lp-c ${c.cleared ? 'done' : ''}"><span class="lp-t">${esc(CONSTRAINT_TYPES[c.type])}</span><span class="lp-n">${esc(c.name)}</span>${c.cleared ? `<span class="lp-s ${c.how === 'mendadak' || c.how === 'rework' ? 'late' : ''}">${c.how === 'mendadak' ? 'dikejar mendadak' : c.how === 'rework' ? 'rework di lapangan' : c.how === 'model BIM' ? '✓ beres di model' : '✓ beres'}</span>` : `<button class="lp-b" data-action="mr" data-id="${c.id}" ${left > 0 ? '' : 'aria-disabled="true"'}>Bereskan</button>`}</div>`).join('')}
     </div>`).join('');
   return `<section class="lp card">
     <h3>Last Planner <span class="muted small">lean construction</span></h3>
+    ${bimLine(g)}
     ${lastBox}
-    <div class="lp-sec"><b>1. Look-ahead ${LEAN.lookahead} minggu</b> <span class="small muted">· bereskan hambatan sebelum pekerjaan dimulai · kapasitas minggu ini ${left} dari ${LEAN.capacity}</span></div>
-    ${rows || '<p class="small muted">Tidak ada pekerjaan baru dalam 3 minggu ke depan.</p>'}
+    <div class="lp-sec"><b>1. Look-ahead ${lookWeeks(g)} minggu</b> <span class="small muted">· bereskan hambatan sebelum pekerjaan dimulai · kapasitas minggu ini ${left} dari ${cap}</span></div>
+    ${rows || '<p class="small muted">Tidak ada pekerjaan baru dalam ${lookWeeks(g)} minggu ke depan.</p>'}
     <div class="lp-sec"><b>2. Rencana kerja minggu ${g.week + 1}</b> <span class="small muted">· janjikan hanya pekerjaan yang siap</span></div>
     ${work.map((a) => { const oc = openConstraints(g, a.id); return `<label class="lp-w"><input type="checkbox" data-action="commit" data-id="${a.id}" ${commit.has(a.id) ? 'checked' : ''}><span>${esc(a.name)}</span><span class="lp-s ${oc.length ? 'late' : 'ok'}">${oc.length ? `${oc.length} hambatan terbuka` : 'siap'}</span></label>`; }).join('')}
     <details class="lp-help"><summary class="small">Cara kerja Last Planner</summary><p class="small muted" style="margin:4px 0 0">Hambatan terbuka menurunkan produktivitas ${Math.round((1 - LEAN.blockedF) * 100)}% dan dikejar mendadak (Rp${LEAN.reactiveCost} jt). Pekerjaan yang tidak masuk rencana mingguan berjalan ${Math.round(LEAN.unplannedF * 100)}%. PPC = komitmen tuntas ÷ komitmen, target minimal 80%.</p></details>
   </section>`;
 }
+function bimLine(g) {
+  const cl = clashList(g);
+  const lv = BIM_LEVELS[g.plan.bim || 'tanpa'];
+  if (g.plan.bim === 'tanpa' || !g.plan.bim) return `<div class="bim-line off">BIM: tidak dipakai${cl.length ? ` · ${cl.length} clash ketahuan di lapangan` : ' · clash desain belum diketahui'}</div>`;
+  return `<div class="bim-line">${esc(lv.label.split(':')[0])} · clash ${cl.filter((c) => c.cleared).length} dari ${cl.length} beres di model</div>`;
+}
+const ACT_NAME = () => Object.fromEntries(buildSchedule(DEFAULT_PLAN).map((a) => [a.id, a.name]));
 const nameOf = (g, id) => (g.acts.find((a) => a.id === id) || {}).name || id;
 
 function ppcChart(g) {
@@ -264,7 +295,7 @@ function ppcChart(g) {
     ${[0, 0.5, 0.8, 1].map((v) => `<line x1="${L}" x2="${W - 8}" y1="${y(v)}" y2="${y(v)}" stroke="${v === 0.8 ? '#1F8A4C' : '#E6E9EE'}" ${v === 0.8 ? 'stroke-dasharray="4 4"' : ''}/><text x="${L - 4}" y="${y(v) + 4}" font-size="10.5" text-anchor="end" fill="#6B7384">${v * 100}%</text>`).join('')}
     ${h.map((r, i) => { const v = r.done / r.committed; return `<rect x="${L + i * bw + 2}" y="${y(v)}" width="${Math.max(2, bw - 4)}" height="${y(0) - y(v)}" rx="2" fill="${v >= 0.8 ? '#1F8A4C' : v >= 0.5 ? '#B7791F' : '#B23A2E'}"><title>Minggu ${r.week}: ${r.done}/${r.committed}</title></rect><text x="${L + i * bw + bw / 2}" y="${H - 6}" font-size="10" text-anchor="middle" fill="#6B7384">${r.week}</text>`; }).join('')}
   </svg>
-  <div class="small">${top.length ? `Penyebab komitmen gagal: ${top.map(([k, n]) => `${esc(k)} (${n})`).join(', ')}.` : 'Semua komitmen mingguan tuntas.'} Hambatan dibereskan terencana ${g.constraints.filter((c) => c.how === 'terencana').length}, mendadak ${g.constraints.filter((c) => c.how === 'mendadak').length}.</div>`;
+  <div class="small">${top.length ? `Penyebab komitmen gagal: ${top.map(([k, n]) => `${esc(k)} (${n})`).join(', ')}.` : 'Semua komitmen mingguan tuntas.'} Hambatan dibereskan terencana ${g.constraints.filter((c) => c.how === 'terencana').length}, mendadak ${g.constraints.filter((c) => c.how === 'mendadak').length}. Clash desain: ${g.constraints.filter((c) => c.how === 'model BIM').length} beres di model BIM, ${g.constraints.filter((c) => c.how === 'rework').length} jadi rework di lapangan.</div>`;
 }
 
 /* ---------------- debriefing ---------------- */
@@ -305,6 +336,7 @@ function viewDebrief() {
           <div class="costline"><span>Nilai kontrak akhir</span><span>Rp${fmt(g.contract)} jt</span></div>
           <div class="costline total"><span>Margin</span><span style="color:${sc.margin >= 0 ? 'var(--green)' : 'var(--red)'}">Rp${fmt(sc.margin)} jt (${sc.marginPct.toFixed(1).replace('.', ',')}%)</span></div>
           <div class="costline"><span>CPI akhir</span><span>${num2(sc.cpi)}</span></div>
+          <div class="costline"><span>BIM</span><span>${esc(BIM_LEVELS[g.plan.bim || 'tanpa'].label.split(':')[0])} · Rp${fmt(g.bimCost || 0)} jt</span></div>
           <div class="costline"><span>Insiden K3</span><span>${g.incidents}</span></div>
           <div class="costline"><span>Minggu lembur</span><span>${g.otWeeks}</span></div>
         </section>
@@ -377,14 +409,24 @@ app.addEventListener('click', (e) => {
   if (a === 'role') {
     play('select');
     S.role = t.dataset.role;
+    if (S.game && !S.game.finished && (S.game.scn || 'gedung') !== S.scn) S.game = null;
+    useScenario(S.scn);
     S.plan = clone(DEFAULT_PLAN);
     S.tab = ROLES[S.role].plans[0];
     S.visited = [S.tab];
     S.confirm = false;
     S.screen = 'plan';
     S.game = null;
+  } else if (a === 'scn') {
+    play('select');
+    S.scn = t.dataset.scn;
+    useScenario(S.scn);
+    S.plan = clone(DEFAULT_PLAN);
+    if (S.game && S.game.finished) S.game = null;
   } else if (a === 'resume') {
     play('start');
+    S.scn = S.game.scn || 'gedung';
+    useScenario(S.scn);
     S.role = S.game.role;
     S.screen = 'play';
   } else if (a === 'tab') {
@@ -443,6 +485,7 @@ app.addEventListener('change', (e) => {
   const t = e.target;
   const a = t.dataset.action;
   if (a === 'mode') { S.plan.modes[t.dataset.id] = t.value; play('select'); }
+  else if (a === 'bim') { S.plan.bim = t.value; play('select'); }
   else if (a === 'buffer') { S.plan.buffers[t.dataset.id] = t.value; play('select'); }
   else if (a === 'risk') {
     const set = new Set(S.plan.risks);
@@ -492,8 +535,9 @@ function statusSounds(b, a, delay) {
 function recordBest() {
   const sc = score(S.game);
   const b = best();
-  if (!b[S.game.role] || sc.total > b[S.game.role].total) {
-    b[S.game.role] = { total: sc.total, grade: sc.grade };
+  const k = bestKey(S.game.scn || 'gedung', S.game.role);
+  if (!b[k] || sc.total > b[k].total) {
+    b[k] = { total: sc.total, grade: sc.grade };
     try { localStorage.setItem(BEST, JSON.stringify(b)); } catch (e) { /* abaikan */ }
   }
 }

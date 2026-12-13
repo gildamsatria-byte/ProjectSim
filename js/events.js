@@ -6,7 +6,9 @@ const hasRisk = (s, id) => s.plan.risks.includes(id);
 const active = (s, id) => { const a = s.acts.find((x) => x.id === id); return a && a.started && a.progress < 1; };
 const cover = (s, mat) => ({ rendah: 0, sedang: 1, tinggi: 2 })[s.plan.buffers[mat]];
 
-export const EVENTS = [
+import { JALAN_EVENTS } from './events-jalan.js';
+
+const GEDUNG_EVENTS = [
   {
     id: 'tanah_lunak', title: 'Tanah lunak di titik bor B-7', from: 'Kepala Lapangan', to: ['pm', 'pelaksana'],
     week: [1, 3], when: (s) => active(s, 'A1'),
@@ -167,7 +169,7 @@ export const EVENTS = [
     week: [16, 21], when: (s) => active(s, 'A6'),
     text: () => 'Saat pemasangan, jalur pipa air bersih diameter 100 mm menabrak balok induk di 6 titik. Gambar MEP dan struktur tidak dikoordinasikan.',
     options: [
-      { label: 'Selesaikan dari model BIM terkoordinasi', requires: { risk: 'r_bim' }, effect: () => ({ cost: 8 }),
+      { label: 'Selesaikan dari model BIM terkoordinasi', requires: { risk: 'r_bim', orBim: true }, effect: () => ({ cost: 8 }),
         feedback: 'Clash sudah terdeteksi di model BIM sehingga jalur alternatif siap dipakai. Hampir tanpa biaya.', materi: 'bim' },
       { label: 'Ajukan RFI dan reroute pipa', effect: () => ({ cost: 60, mods: [{ acts: ['A6'], factor: 0.6, weeks: 1 }] }),
         feedback: 'Prosedur benar lewat RFI, tetapi reroute tanpa model memakan waktu dan material.', materi: 'bim' },
@@ -214,4 +216,11 @@ export const EVENTS = [
   },
 ];
 
-export const eventById = (id) => EVENTS.find((e) => e.id === id);
+const SETS = { gedung: GEDUNG_EVENTS, jalan: JALAN_EVENTS };
+const ALL = [...GEDUNG_EVENTS, ...JALAN_EVENTS];
+
+// Binding hidup: daftar kejadian skenario yang sedang aktif.
+export let EVENTS = GEDUNG_EVENTS;
+export function setEventSet(key) { EVENTS = SETS[key] || GEDUNG_EVENTS; }
+
+export const eventById = (id) => ALL.find((e) => e.id === id);

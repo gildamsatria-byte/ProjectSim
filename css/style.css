@@ -189,3 +189,15 @@ main.wide { max-width: 1680px; }
 .runrow { display: flex; gap: 10px; align-items: stretch; }
 .runrow .btn.big { flex: 1; }
 .ot-mini { flex: none; margin: 0; padding: 8px 12px; }
+
+/* pilihan skenario dan BIM */
+.scns { grid-template-columns: 1fr 1fr; }
+.scn { display: flex; flex-direction: column; gap: 6px; text-align: left; border: 1.5px solid var(--line); background: var(--card); border-radius: var(--radius); padding: 16px 18px; color: var(--ink); cursor: pointer; font: inherit; }
+.scn:hover { border-color: var(--blue); }
+.scn.on { border-color: var(--blue); box-shadow: 0 0 0 3px var(--blue-soft); }
+.scn .pill { align-self: flex-start; }
+.scn .rname { font-weight: 700; font-size: 17px; }
+.bim-box { margin-top: 10px; border: 1px dashed #9DB6E0; background: #F3F7FE; border-radius: 8px; padding: 10px 12px; font-size: 14px; }
+.bim-line { font-size: 12.5px; background: #EEF3FC; color: #1F4FA8; border-radius: 6px; padding: 4px 8px; margin-bottom: 6px; }
+.bim-line.off { background: #F4F5F7; color: var(--muted); }
+@media (max-width: 700px) { .scns { grid-template-columns: 1fr; } }

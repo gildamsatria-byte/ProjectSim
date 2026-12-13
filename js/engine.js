@@ -1,5 +1,5 @@
 // Mesin simulasi Project Sim. Fungsi murni tanpa DOM supaya bisa diuji dengan node --test.
-import { SCENARIO, ROLES, ACTIVITIES, MODES, MATERIALS, RISKS, DEFAULT_PLAN, CONSTRAINTS, CONSTRAINT_TYPES, LEAN } from './data.js';
+import { SCENARIO, ROLES, ACTIVITIES, MODES, MATERIALS, RISKS, DEFAULT_PLAN, CONSTRAINTS, CONSTRAINT_TYPES, LEAN, CLASHES, BIM_LEVELS } from './data.js';
 import { EVENTS, eventById } from './events.js';
 
 export const MAX_WEEKS = 40;
@@ -14,7 +14,7 @@ export function buildSchedule(plan) {
   for (const a of ACTIVITIES) {
     const m = MODES[plan.modes[a.id]] || MODES.normal;
     const dur = Math.max(1, Math.round(a.dur * m.durF));
-    const cost = Math.round(a.cost * m.costF);
+    const cost = Math.round(a.cost * m.costF * (bimLevel(plan).directF || 1));
     const start = Math.max(0, ...a.deps.map((d) => out.find((x) => x.id === d).end));
     out.push({ id: a.id, name: a.name, deps: a.deps, dur, cost, start, end: start + dur });
   }
@@ -35,7 +35,8 @@ export function planSummary(plan) {
   const direct = sched.reduce((s, x) => s + x.cost, 0);
   const buffer = MATERIALS.reduce((s, m) => s + m.levels[plan.buffers[m.id]].cost, 0);
   const contingency = Math.round((direct * plan.contingencyPct) / 100);
-  const total = direct + buffer + contingency;
+  const bim = Math.round((direct * bimLevel(plan).costPct) / 100);
+  const total = direct + buffer + contingency + bim;
   const finish = Math.max(...sched.map((x) => x.end));
   const float = SCENARIO.deadline - finish;
   const checks = [
@@ -45,7 +46,7 @@ export function planSummary(plan) {
     { ok: plan.risks.length >= 3, text: `${plan.risks.length} risiko di risk register` },
   ];
   const readiness = Math.round((checks.filter((c) => c.ok).length / checks.length) * 100);
-  return { sched, direct, buffer, contingency, total, finish, float, checks, readiness, valid: total <= SCENARIO.contract };
+  return { sched, direct, buffer, contingency, bim, total, finish, float, checks, readiness, valid: total <= SCENARIO.contract };
 }
 
 export function fmt(n) {
@@ -59,9 +60,14 @@ export function effectivePlan(role, plan) {
   if (r.plans.includes('jadwal')) p.modes = { ...p.modes, ...plan.modes };
   if (r.plans.includes('material')) p.buffers = { ...p.buffers, ...plan.buffers };
   if (r.plans.includes('kontingensi')) p.contingencyPct = plan.contingencyPct;
+  if (r.plans.includes('bim') && BIM_LEVELS[plan.bim]) p.bim = plan.bim;
+  if (!BIM_LEVELS[p.bim]) p.bim = 'tanpa';
   p.risks = (plan.risks || []).slice(0, 4);
   return p;
 }
+
+export const bimLevel = (plan) => BIM_LEVELS[(plan && plan.bim) || 'tanpa'] || BIM_LEVELS.tanpa;
+export const hasBim = (state) => !!state.plan.bim && state.plan.bim !== 'tanpa';
 
 /* ---------------- permainan ---------------- */
 
@@ -69,17 +75,20 @@ export function newGame(role, rawPlan) {
   const plan = effectivePlan(role, rawPlan);
   const sum = planSummary(plan);
   const state = {
-    v: 1, role, plan,
+    v: 1, scn: SCENARIO.key, role, plan,
     week: 0, finished: false, finishWeek: null,
     contract: SCENARIO.contract, deadline: SCENARIO.deadline,
-    bac: sum.direct, bufferCost: sum.buffer, contingency: sum.contingency, planFinish: sum.finish, readiness: sum.readiness,
+    bac: sum.direct, bufferCost: sum.buffer, bimCost: sum.bim, contingency: sum.contingency, planFinish: sum.finish, readiness: sum.readiness,
     acts: sum.sched.map((x) => ({ ...x, progress: 0, started: false, doneWeek: null })),
     ac: 0, eventCost: 0, quality: 85, owner: 70, morale: 70, incidents: 0, stockout: 0, fatigue: 0, peakFatigue: 0,
     overtime: false, otWeeks: 0,
     mods: [], flags: {}, chain: [], done: [], log: [],
     history: [{ week: 0, pv: 0, ev: 0, ac: 0 }],
     currentEvent: null,
-    constraints: Object.entries(CONSTRAINTS).flatMap(([act, list]) => list.map((c, i) => ({ id: `${act}-${i}`, act, ...c, cleared: false, how: null, week: null }))),
+    constraints: [
+      ...Object.entries(CONSTRAINTS).flatMap(([act, list]) => list.map((c, i) => ({ id: `${act}-${i}`, act, ...c, cleared: false, how: null, week: null }))),
+      ...CLASHES.map((c, i) => ({ id: `K${i + 1}`, act: c.act, type: 'clash', name: c.name, pos: c.pos, hidden: plan.bim === 'tanpa', cleared: false, how: null, week: null })),
+    ],
     mrUsed: 0, commit: null, ppcHist: [],
   };
   state.currentEvent = pickEvent(state);
@@ -158,7 +167,10 @@ export function advanceWeek(state) {
     // hambatan yang tidak dibereskan lebih awal akhirnya dikejar mendadak, satu per minggu
     for (const id of blocked) {
       const c = openConstraints(state, id)[0];
-      if (c) { c.cleared = true; c.how = 'mendadak'; c.week = w; state.ac += LEAN.reactiveCost; state.eventCost += LEAN.reactiveCost; }
+      if (c) {
+        const k = c.type === 'clash' ? Math.round(state.contract * 0.004) : LEAN.reactiveCost;
+        c.cleared = true; c.how = c.hidden ? 'rework' : 'mendadak'; c.week = w; c.found = true; state.ac += k; state.eventCost += k;
+      }
     }
     state.mrUsed = 0;
     state.commit = null;
@@ -203,16 +215,24 @@ export function projectedStarts(state) {
 export function lookahead(state) {
   const st = projectedStarts(state);
   return state.acts
-    .filter((a) => a.progress < DONE && st[a.id] < state.week + LEAN.lookahead)
-    .map((a) => ({ act: a, start: Math.floor(st[a.id]) + 1, constraints: (state.constraints || []).filter((c) => c.act === a.id) }));
+    .filter((a) => a.progress < DONE && st[a.id] < state.week + lookWeeks(state))
+    .map((a) => ({ act: a, start: Math.floor(st[a.id]) + 1, constraints: (state.constraints || []).filter((c) => c.act === a.id && (!c.hidden || c.found)) }));
+}
+
+export const lookWeeks = (state) => LEAN.lookahead + (bimLevel(state.plan).lookahead || 0);
+export const mrCapacity = (state) => LEAN.capacity + (bimLevel(state.plan).capacity || 0);
+
+/** Daftar clash desain yang terlihat: semua bila memakai BIM, atau yang sudah ketahuan di lapangan. */
+export function clashList(state) {
+  return (state.constraints || []).filter((c) => c.type === 'clash' && (!c.hidden || c.found));
 }
 
 export function makeReady(state, cid) {
   const c = (state.constraints || []).find((x) => x.id === cid);
-  if (!c || c.cleared) throw new Error('Hambatan tidak ditemukan.');
-  if (state.mrUsed >= LEAN.capacity) throw new Error('Kapasitas make-ready minggu ini habis.');
+  if (!c || c.cleared || (c.hidden && !c.found)) throw new Error('Hambatan tidak ditemukan.');
+  if (state.mrUsed >= mrCapacity(state)) throw new Error('Kapasitas make-ready minggu ini habis.');
   if (!lookahead(state).some((l) => l.act.id === c.act)) throw new Error('Hambatan belum masuk look-ahead.');
-  c.cleared = true; c.how = 'terencana'; c.week = state.week; state.mrUsed += 1;
+  c.cleared = true; c.how = c.type === 'clash' ? 'model BIM' : 'terencana'; c.week = state.week; state.mrUsed += 1;
   return state;
 }
 
@@ -244,9 +264,9 @@ export function pickEvent(state) {
 export function optionStatus(state, opt) {
   const r = opt.requires;
   if (!r) return { ok: true };
-  if (r.risk && !state.plan.risks.includes(r.risk)) {
+  if (r.risk && !state.plan.risks.includes(r.risk) && !(r.orBim && hasBim(state))) {
     const risk = RISKS.find((x) => x.id === r.risk);
-    return { ok: false, reason: `Terkunci: butuh risiko "${risk.name}" di risk register` };
+    return { ok: false, reason: `Terkunci: butuh risiko "${risk.name}" di risk register${r.orBim ? ' atau pemakaian BIM' : ''}` };
   }
   if (r.role && state.role !== r.role) return { ok: false, reason: `Terkunci: wewenang ${ROLES[r.role].name}` };
   if (r.notRole && state.role === r.notRole) return { ok: false, reason: 'Tidak berlaku untuk peran Anda' };
@@ -323,7 +343,7 @@ export function score(state) {
   const finish = state.finishWeek || state.week;
   const delay = Math.max(0, finish - state.deadline);
   const penalty = Math.min(delay * SCENARIO.penaltyPerWeek, state.contract * 0.05);
-  const totalCost = state.ac + state.bufferCost + penalty;
+  const totalCost = state.ac + state.bufferCost + (state.bimCost || 0) + penalty;
   const margin = state.contract - totalCost;
   const marginPct = (margin / state.contract) * 100;
   const ind = indicators(state);

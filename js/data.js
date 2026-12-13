@@ -1,8 +1,12 @@
+import { JALAN } from './scn-jalan.js';
+
 // Data skenario "Gedung Kantor 4 Lantai". Semua angka biaya dalam juta rupiah (Rp jt), waktu dalam minggu.
 // Angka ini usulan awal untuk prototipe dan akan diseimbangkan setelah uji main.
 
-export const SCENARIO = {
-  id: 'gedung-kantor-4-lantai',
+const G_SCENARIO = {
+  id: 'gedung-kantor-4-lantai', key: 'gedung',
+  short: 'Gedung kantor',
+  tagline: 'Struktur beton 4 lantai, MEP, dan finishing di tengah kota.',
   title: 'Gedung Kantor 4 Lantai',
   location: 'Bekasi, Jawa Barat',
   owner: 'PT Sentosa Properti',
@@ -21,25 +25,25 @@ export const ROLES = {
   pm: {
     id: 'pm', name: 'Project Manager',
     desc: 'Bertanggung jawab atas biaya, mutu, dan waktu, serta hubungan dengan owner. Menyusun seluruh rencana.',
-    plans: ['jadwal', 'material', 'risiko', 'kontingensi'],
+    plans: ['jadwal', 'material', 'risiko', 'kontingensi', 'bim'],
     weights: { waktu: 25, biaya: 25, mutu: 15, k3: 15, logistik: 5, stakeholder: 15 },
   },
   pelaksana: {
     id: 'pelaksana', name: 'Pelaksana (Site Manager)',
     desc: 'Menjalankan pekerjaan harian sesuai jadwal: urutan kerja, regu, lembur, dan produktivitas lapangan.',
-    plans: ['jadwal', 'risiko'],
+    plans: ['jadwal', 'risiko', 'bim'],
     weights: { waktu: 30, biaya: 15, mutu: 20, k3: 20, logistik: 5, stakeholder: 10 },
   },
   gudang: {
     id: 'gudang', name: 'Manajer Gudang (Logistik)',
     desc: 'Mengatur pemesanan, stok, penyimpanan, dan distribusi material agar pekerjaan tidak berhenti.',
-    plans: ['material', 'risiko'],
+    plans: ['material', 'risiko', 'bim'],
     weights: { waktu: 15, biaya: 20, mutu: 10, k3: 10, logistik: 35, stakeholder: 10 },
   },
 };
 
 // Aktivitas jadwal induk. dur dan cost = mode "normal". deps = pendahulu (Finish to Start).
-export const ACTIVITIES = [
+const G_ACTIVITIES = [
   { id: 'A1', name: 'Persiapan dan pondasi', dur: 4, cost: 1500, deps: [] },
   { id: 'A2', name: 'Struktur lantai 1 dan 2', dur: 4, cost: 2400, deps: ['A1'] },
   { id: 'A3', name: 'Struktur lantai 3 dan 4', dur: 4, cost: 2400, deps: ['A2'] },
@@ -57,14 +61,14 @@ export const MODES = {
 };
 
 // Stok pengaman material: biaya simpan (Rp jt) dan berapa minggu kekurangan yang bisa ditutup.
-export const MATERIALS = [
+const G_MATERIALS = [
   { id: 'besi', name: 'Besi beton (D10 sampai D19)', usedBy: ['A2', 'A3'], levels: { rendah: { cost: 0, cover: 0 }, sedang: { cost: 40, cover: 1 }, tinggi: { cost: 90, cover: 2 } } },
   { id: 'semen', name: 'Semen dan agregat', usedBy: ['A1', 'A2', 'A3', 'A4', 'A5'], levels: { rendah: { cost: 0, cover: 0 }, sedang: { cost: 15, cover: 1 }, tinggi: { cost: 35, cover: 2 } } },
   { id: 'finishing', name: 'Keramik dan material finishing', usedBy: ['A7'], levels: { rendah: { cost: 0, cover: 0 }, sedang: { cost: 20, cover: 1 }, tinggi: { cost: 45, cover: 2 } } },
 ];
 
 // Risk register: pemain memilih maksimal 4. Risiko yang direncanakan membuka opsi yang lebih murah saat kejadian muncul.
-export const RISKS = [
+const G_RISKS = [
   { id: 'r_besi', name: 'Keterlambatan pasokan besi', response: 'Kontrak pemasok cadangan' },
   { id: 'r_tanah', name: 'Kondisi tanah berbeda dari data', response: 'Soil test tambahan sebelum pondasi' },
   { id: 'r_cuaca', name: 'Hujan deras di puncak musim hujan', response: 'Sediakan tenda dan terpal cor' },
@@ -76,11 +80,12 @@ export const RISKS = [
 ];
 export const MAX_RISKS = 4;
 
-export const DEFAULT_PLAN = {
+const G_DEFAULT_PLAN = {
   modes: { A1: 'normal', A2: 'normal', A3: 'normal', A4: 'normal', A5: 'normal', A6: 'normal', A7: 'normal', A8: 'normal' },
   buffers: { besi: 'sedang', semen: 'sedang', finishing: 'sedang' },
   risks: [],
   contingencyPct: 5,
+  bim: 'tanpa',
 };
 
 const B = 'https://octonaut.id/belajar/';
@@ -109,10 +114,11 @@ export const CONSTRAINT_TYPES = {
   tenaga: 'Tenaga kerja',
   inspeksi: 'Inspeksi dan persetujuan',
   area: 'Area kerja',
+  clash: 'Clash desain (BIM)',
 };
 
 /** Hambatan tiap paket pekerjaan, muncul di look-ahead 3 minggu sebelum pekerjaan dimulai. */
-export const CONSTRAINTS = {
+const G_CONSTRAINTS = {
   A1: [{ type: 'izin', name: 'Izin kerja galian dan rencana K3 disetujui' }, { type: 'alat', name: 'Mobilisasi excavator dan alat pancang' }],
   A2: [{ type: 'gambar', name: 'Shop drawing pembesian lantai 1 dan 2 disetujui' }, { type: 'material', name: 'Besi dan bekisting siap di lokasi' }],
   A3: [{ type: 'alat', name: 'Jadwal tower crane dan concrete pump dikunci' }, { type: 'tenaga', name: 'Regu tukang besi tambahan dipastikan' }],
@@ -123,6 +129,21 @@ export const CONSTRAINTS = {
   A8: [{ type: 'inspeksi', name: 'Jadwal uji fungsi dan commissioning disepakati' }, { type: 'izin', name: 'Dokumen SLF dan as-built siap' }],
 };
 
+/** Clash desain gedung: hanya terlihat bila memakai koordinasi model BIM. */
+const G_CLASHES = [
+  { act: 'A2', name: 'Sleeve pipa air kotor belum ada di balok lantai 2', pos: [-4, 4.4, 0] },
+  { act: 'A5', name: 'Bukaan shaft MEP bergeser dari gambar arsitektur', pos: [-9, 1.5, -3.5] },
+  { act: 'A6', name: 'Ducting AC lantai 3 menabrak balok anak', pos: [6, 11.4, 0] },
+  { act: 'A7', name: 'Plafon koridor menabrak jalur sprinkler', pos: [0, 15, 2] },
+];
+
+/** Tingkat pemakaian BIM. Biaya dalam persen biaya langsung. */
+export const BIM_LEVELS = {
+  tanpa: { label: 'Tanpa BIM (gambar 2D)', costPct: 0, desc: 'Tidak ada biaya. Clash desain baru ketahuan di lapangan dan harus dibongkar-pasang.' },
+  koordinasi: { label: 'BIM 3D: koordinasi dan clash detection', costPct: 0.8, desc: 'Model terfederasi struktur, arsitektur, MEP, dan utilitas. Clash terlihat sejak awal dan bisa dibereskan sebelum pekerjaan dimulai.' },
+  '4d5d': { label: 'BIM 4D/5D: + simulasi jadwal dan quantity take-off', costPct: 1.6, desc: 'Semua manfaat koordinasi, ditambah simulasi 4D (look-ahead 5 minggu, kapasitas make-ready +1) dan volume dari model (biaya langsung -1,5% karena sisa material berkurang).', lookahead: 2, capacity: 1, directF: 0.985 },
+};
+
 export const LEAN = {
   lookahead: 3, // minggu ke depan yang ditampilkan
   capacity: 2, // hambatan yang bisa dibereskan per minggu (make-ready)
@@ -131,3 +152,21 @@ export const LEAN = {
   reactiveCost: 15, // Rp jt untuk membereskan hambatan secara mendadak
   doneRatio: 0.85, // komitmen dianggap tuntas bila progres >= 85 persen target minggu itu
 };
+
+/* ---------------- registri skenario ---------------- */
+
+export const SCENARIOS = {
+  gedung: { scenario: G_SCENARIO, activities: G_ACTIVITIES, materials: G_MATERIALS, risks: G_RISKS, defaultPlan: G_DEFAULT_PLAN, constraints: G_CONSTRAINTS, clashes: G_CLASHES },
+  jalan: JALAN,
+};
+
+// Binding hidup: modul lain selalu membaca skenario yang sedang aktif.
+export let SCENARIO, ACTIVITIES, MATERIALS, RISKS, DEFAULT_PLAN, CONSTRAINTS, CLASHES;
+
+export function setScenario(key) {
+  const sc = SCENARIOS[key] || SCENARIOS.gedung;
+  SCENARIO = sc.scenario; ACTIVITIES = sc.activities; MATERIALS = sc.materials;
+  RISKS = sc.risks; DEFAULT_PLAN = sc.defaultPlan; CONSTRAINTS = sc.constraints; CLASHES = sc.clashes || [];
+  return SCENARIO;
+}
+setScenario('gedung');
