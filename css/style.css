@@ -94,8 +94,8 @@ select { padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; ba
 .event .from { font-size: 12.5px; color: var(--muted); }
 .event h3 { font-size: 18px; margin: 4px 0 8px; }
 .opt { display: block; width: 100%; text-align: left; border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 10px 12px; margin-top: 8px; color: var(--ink); }
-.opt:hover:not(:disabled) { border-color: var(--blue); background: var(--blue-soft); }
-.opt:disabled { background: #F7F8FA; color: #8A93A3; cursor: not-allowed; }
+.opt:hover:not(.off) { border-color: var(--blue); background: var(--blue-soft); }
+.opt.off { background: #F7F8FA; color: #8A93A3; cursor: not-allowed; }
 .opt .why { display: block; font-size: 12.5px; margin-top: 2px; }
 .quiet { border: 1px dashed var(--line); border-radius: var(--radius); padding: 18px; background: #fff; }
 .toggle { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: #fff; cursor: pointer; }

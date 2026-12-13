@@ -24,6 +24,7 @@ Project Manager, Pelaksana, dan Manajer Gudang.
 | `js/events.js` | 14 kejadian bercabang: pemicu, opsi, syarat, dampak, umpan balik |
 | `js/engine.js` | Mesin simulasi murni (jadwal, progres mingguan, EVM, skor), bisa diuji tanpa browser |
 | `js/main.js` | Antarmuka (tanpa framework, tanpa skrip inline) |
+| `js/sfx.js` | Efek suara disintesis Web Audio (tanpa berkas audio), bisa dimatikan dari tombol Suara |
 | `functions/` | Gerbang login di Cloudflare Pages Functions, pola yang sama dengan LiteBIM |
 
 Menambah kejadian cukup dengan menambah objek di `js/events.js`. Progres pemain disimpan di localStorage browser.

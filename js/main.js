@@ -5,6 +5,7 @@ import {
   planSummary, newGame, advanceWeek, decide, optionStatus, indicators, score, fmt, effectivePlan, pvAt,
   COMPONENT_MATERI, COMPONENT_LABEL,
 } from './engine.js';
+import { play, soundOn, setSound } from './sfx.js';
 
 const KEY = 'projectsim_v1';
 const BEST = 'projectsim_best_v1';
@@ -36,11 +37,14 @@ function render() {
   else app.innerHTML = viewHome();
 }
 
+const soundBtn = () => `<button class="linkbtn" data-action="sound" aria-pressed="${soundOn()}" title="Efek suara">${soundOn() ? 'Suara: nyala' : 'Suara: mati'}</button>`;
+
 function renderTop() {
-  if (S.screen === 'home') { top.innerHTML = ''; return; }
+  if (S.screen === 'home') { top.innerHTML = soundBtn(); return; }
   const g = S.game;
   const parts = [`<span>Peran: <b>${esc(ROLES[S.role].name)}</b></span>`];
   if (S.screen === 'play' && g) parts.push(`<span>Minggu <b>${g.week}</b> dari batas <b>${g.deadline}</b></span>`);
+  parts.push(soundBtn());
   parts.push('<button class="linkbtn" data-action="home">Menu</button>');
   top.innerHTML = parts.join('');
 }
@@ -156,7 +160,7 @@ function viewPlay() {
       <h3>${esc(ev.title)}</h3>
       <p>${esc(ev.text(g))}</p>
       <div class="small muted">Pilih tindakan:</div>
-      ${ev.options.map((o, i) => { const st = optionStatus(g, o); return `<button class="opt" data-action="opt" data-i="${i}" ${st.ok ? '' : 'disabled'}>${esc(o.label)}${st.ok ? '' : `<span class="why">${esc(st.reason)}</span>`}</button>`; }).join('')}
+      ${ev.options.map((o, i) => { const st = optionStatus(g, o); return `<button class="opt${st.ok ? '' : ' off'}" data-action="opt" data-i="${i}" ${st.ok ? '' : 'aria-disabled="true"'}>${esc(o.label)}${st.ok ? '' : `<span class="why">${esc(st.reason)}</span>`}</button>`; }).join('')}
     </section>`;
   } else {
     right = `<section class="stack">
@@ -291,34 +295,54 @@ function gantt(acts, week, deadline) {
 app.addEventListener('click', (e) => {
   const t = e.target.closest('[data-action]');
   if (!t || t.disabled) return;
+  if (t.getAttribute('aria-disabled') === 'true') { play('locked'); return; }
   const a = t.dataset.action;
   if (a === 'role') {
+    play('select');
     S.role = t.dataset.role;
     S.plan = clone(DEFAULT_PLAN);
     S.tab = ROLES[S.role].plans[0];
     S.screen = 'plan';
     S.game = null;
   } else if (a === 'resume') {
+    play('start');
     S.role = S.game.role;
     S.screen = 'play';
   } else if (a === 'tab') {
+    play('click');
     S.tab = t.dataset.tab;
   } else if (a === 'start') {
     S.game = newGame(S.role, S.plan);
     S.fb = null;
     S.screen = 'play';
+    play('start');
+    if (S.game.currentEvent) setTimeout(() => play('event'), 450);
   } else if (a === 'opt') {
+    const before = snap(S.game);
     decide(S.game, Number(t.dataset.i));
     S.fb = S.game.log[S.game.log.length - 1];
+    play(S.fb.harm < 8 ? 'decideGood' : 'decideBad');
+    statusSounds(before, snap(S.game), 250);
   } else if (a === 'run') {
+    const before = snap(S.game);
+    play(S.game.overtime ? 'overtime' : 'week');
     advanceWeek(S.game);
     S.fb = null;
-    if (S.game.finished) recordBest();
+    if (S.game.finished) {
+      recordBest();
+      const g = score(S.game).grade;
+      setTimeout(() => play(g === 'A' || g === 'B' ? 'finishGood' : g === 'C' ? 'finishOk' : 'finishBad'), 350);
+    } else {
+      const delay = statusSounds(before, snap(S.game), 300);
+      if (S.game.currentEvent) setTimeout(() => play('event'), delay + 150);
+    }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   } else if (a === 'again') {
+    play('click');
     S.screen = 'plan';
     S.game = null;
   } else if (a === 'home') {
+    play('click');
     S.screen = 'home';
   } else return;
   render();
@@ -327,14 +351,14 @@ app.addEventListener('click', (e) => {
 app.addEventListener('change', (e) => {
   const t = e.target;
   const a = t.dataset.action;
-  if (a === 'mode') S.plan.modes[t.dataset.id] = t.value;
-  else if (a === 'buffer') S.plan.buffers[t.dataset.id] = t.value;
+  if (a === 'mode') { S.plan.modes[t.dataset.id] = t.value; play('select'); }
+  else if (a === 'buffer') { S.plan.buffers[t.dataset.id] = t.value; play('select'); }
   else if (a === 'risk') {
     const set = new Set(S.plan.risks);
-    if (t.checked && set.size < MAX_RISKS) set.add(t.dataset.id); else set.delete(t.dataset.id);
+    if (t.checked && set.size < MAX_RISKS) { set.add(t.dataset.id); play('toggleOn'); } else { set.delete(t.dataset.id); play('toggleOff'); }
     S.plan.risks = [...set];
   } else if (a === 'cont') S.plan.contingencyPct = Number(t.value);
-  else if (a === 'ot') { S.game.overtime = t.checked; save(); return; }
+  else if (a === 'ot') { S.game.overtime = t.checked; play(t.checked ? 'toggleOn' : 'toggleOff'); save(); return; }
   else return;
   render();
 });
@@ -342,8 +366,31 @@ app.addEventListener('input', (e) => {
   if (e.target.dataset.action === 'cont') { S.plan.contingencyPct = Number(e.target.value); render(); const r = app.querySelector('[data-action=cont]'); if (r) r.focus(); }
 });
 top.addEventListener('click', (e) => {
-  if (e.target.closest('[data-action=home]')) { S.screen = 'home'; render(); }
+  if (e.target.closest('[data-action=sound]')) { setSound(!soundOn()); play('select'); renderTop(); return; }
+  if (e.target.closest('[data-action=home]')) { play('click'); S.screen = 'home'; render(); }
 });
+
+
+/* ---------------- suara status ---------------- */
+
+function snap(g) {
+  const ind = indicators(g);
+  return { spi: ind.spi, cpi: ind.cpi, quality: g.quality, owner: g.owner, morale: g.morale, incidents: g.incidents, done: g.acts.filter((a) => a.progress >= 1).length, week: g.week };
+}
+
+/** Bunyikan perubahan status penting. Mengembalikan jeda (ms) setelah suara terakhir. */
+function statusSounds(b, a, delay) {
+  const q = [];
+  if (a.incidents > b.incidents) q.push('alarm');
+  if (a.done > b.done) q.push('complete');
+  const worse = (a.week > 0 && ((b.spi >= 0.9 && a.spi < 0.9) || (b.cpi >= 0.92 && a.cpi < 0.92)))
+    || (b.quality >= 65 && a.quality < 65) || (b.owner >= 55 && a.owner < 55) || (b.morale >= 50 && a.morale < 50);
+  const better = a.week > 0 && ((b.spi < 0.9 && a.spi >= 0.9) || (b.cpi < 0.92 && a.cpi >= 0.92));
+  if (worse) q.push('warn');
+  else if (better) q.push('recover');
+  q.forEach((n, i) => setTimeout(() => play(n), delay + i * 450));
+  return delay + q.length * 450;
+}
 
 function recordBest() {
   const sc = score(S.game);
