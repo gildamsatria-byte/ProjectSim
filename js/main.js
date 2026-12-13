@@ -20,6 +20,7 @@ const pct = (v) => `${Math.round(v * 100)}%`;
 const num2 = (v) => v.toFixed(2).replace('.', ',');
 
 let S = load() || { screen: 'home', role: null, plan: null, tab: 'jadwal', game: null, fb: null };
+S.menu = null;
 S.scn = (S.game && S.game.scn) || S.scn || 'gedung';
 useScenario(S.scn);
 if (!S.plan || !Object.keys(S.plan.modes || {}).every((k) => k in DEFAULT_PLAN.modes)) S.plan = clone(DEFAULT_PLAN);
@@ -53,6 +54,7 @@ function renderTop() {
   const g = S.game;
   const parts = [`<span>${esc(SCENARIO.short)}</span>`, `<span>Peran: <b>${esc(ROLES[S.role].name)}</b></span>`];
   if (S.screen === 'play' && g) parts.push(`<span>Minggu <b>${g.week}</b> dari batas <b>${g.deadline}</b></span>`);
+  if (S.screen === 'play' && g && !g.finished) parts.push('<button class="linkbtn" data-action="gm-restart" title="Ulangi permainan dari awal">↻ Ulangi</button>', '<button class="linkbtn" data-action="gm-quit" title="Hentikan permainan">■ Hentikan</button>');
   parts.push(soundBtn());
   parts.push('<button class="linkbtn" data-action="home">Menu</button>');
   top.innerHTML = parts.join('');
@@ -246,8 +248,26 @@ function viewPlay() {
     <div class="grid2 actrow">
       <section class="card chart"><h3>Jadwal dan progres</h3>${gantt(g.acts, g.week, g.deadline)}</section>
       <section class="card"><h3>Catatan keputusan</h3>${g.log.length ? `<ul class="log">${[...g.log].reverse().map((l) => `<li><span class="wk">M${l.week}</span>${esc(l.title)}<div class="muted small">${esc(l.choice)}</div></li>`).join('')}</ul>` : '<p class="muted small">Belum ada keputusan.</p>'}</section>
-    </aside>
-  </div>`;
+    </div>
+  </div>${gameMenu()}`;
+}
+
+/** Jendela konfirmasi untuk mengulang atau menghentikan permainan yang sedang berjalan. */
+function gameMenu() {
+  if (!S.menu) return '';
+  const g = S.game;
+  const body = S.menu === 'restart'
+    ? `<h2 id="gm-title">Ulangi permainan?</h2>
+      <p class="muted small">Progres minggu ${g.week} akan dibuang. Pilih cara mengulang:</p>
+      <button class="opt" data-action="gm-same"><b>Mulai ulang dengan rencana yang sama</b><span class="why muted">Langsung kembali ke minggu 0 dengan jadwal, material, risiko, kontingensi, dan BIM yang sama.</span></button>
+      <button class="opt" data-action="gm-plan"><b>Kembali ke fase perencanaan</b><span class="why muted">Ubah rencana dulu, lalu mulai lagi. Rencana terakhir Anda tetap tersimpan.</span></button>`
+    : `<h2 id="gm-title">Hentikan permainan?</h2>
+      <p class="muted small">Permainan di minggu ${g.week} akan dihentikan dan tidak disimpan. Skornya tidak dicatat sebagai skor terbaik.</p>
+      <div class="row" style="justify-content:flex-end;margin-top:6px"><button class="btn danger" data-action="gm-stop">Ya, hentikan dan kembali ke menu</button></div>`;
+  return `<div class="modal-bg"><div class="modal card" role="dialog" aria-modal="true" aria-labelledby="gm-title">
+    ${body}
+    <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn ghost" data-action="gm-cancel">Batal, lanjutkan bermain</button></div>
+  </div></div>`;
 }
 
 /* ---------------- lean: Last Planner ---------------- */
@@ -520,6 +540,24 @@ app.addEventListener('click', (e) => {
   } else if (a === 'start-cancel') {
     play('click');
     S.confirm = false;
+  } else if (a === 'gm-cancel') {
+    play('click');
+    S.menu = null;
+  } else if (a === 'gm-same') {
+    S.menu = null;
+    S.game = newGame(S.role, S.plan);
+    S.fb = null;
+    play('start');
+    if (S.game.currentEvent) setTimeout(() => play('event'), 450);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  } else if (a === 'gm-plan') {
+    play('click');
+    S.menu = null; S.game = null; S.fb = null; S.confirm = false;
+    S.screen = 'plan';
+  } else if (a === 'gm-stop') {
+    play('toggleOff');
+    S.menu = null; S.game = null; S.fb = null;
+    S.screen = 'home';
   } else if (a === 'start-go') {
     S.confirm = false;
     S.game = newGame(S.role, S.plan);
@@ -585,6 +623,8 @@ app.addEventListener('input', (e) => {
   if (e.target.dataset.action === 'cont') { S.plan.contingencyPct = Number(e.target.value); render(); const r = app.querySelector('[data-action=cont]'); if (r) r.focus(); }
 });
 top.addEventListener('click', (e) => {
+  const gm = e.target.closest('[data-action=gm-restart],[data-action=gm-quit]');
+  if (gm && S.game && !S.game.finished) { play('warn'); S.menu = gm.dataset.action === 'gm-restart' ? 'restart' : 'stop'; render(); return; }
   if (e.target.closest('[data-action=sound]')) { setSound(!soundOn()); play('select'); renderTop(); return; }
   if (e.target.closest('[data-action=home]')) { play('click'); S.screen = 'home'; render(); }
 });
@@ -624,5 +664,5 @@ function recordBest() {
 render();
 
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && S.confirm) { S.confirm = false; render(); }
+  if (e.key === 'Escape' && (S.confirm || S.menu)) { S.confirm = false; S.menu = null; render(); }
 });
