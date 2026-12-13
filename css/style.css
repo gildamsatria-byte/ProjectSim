@@ -201,3 +201,18 @@ main.wide { max-width: 1680px; }
 .bim-line { font-size: 12.5px; background: #EEF3FC; color: #1F4FA8; border-radius: 6px; padding: 4px 8px; margin-bottom: 6px; }
 .bim-line.off { background: #F4F5F7; color: var(--muted); }
 @media (max-width: 700px) { .scns { grid-template-columns: 1fr; } }
+
+/* berbagi skor */
+.share { display: flex; gap: 18px; align-items: center; }
+.share-img { width: 200px; height: 200px; border-radius: 10px; flex: none; box-shadow: 0 4px 14px rgba(0,0,0,.18); }
+.share-body h3 { margin: 0 0 4px; }
+.share-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.sbtn { font: inherit; font-size: 14px; font-weight: 600; padding: 8px 14px; border-radius: 999px; border: 1px solid var(--line); background: #fff; color: var(--ink); cursor: pointer; }
+.sbtn:hover { border-color: var(--blue); }
+.sbtn.main { background: var(--blue); border-color: var(--blue); color: #fff; }
+.sbtn.ig { background: linear-gradient(45deg, #F58529, #DD2A7B 50%, #8134AF); color: #fff; border: 0; }
+.sbtn.fb { background: #1877F2; color: #fff; border: 0; }
+.sbtn.li { background: #0A66C2; color: #fff; border: 0; }
+.sbtn.x { background: #000; color: #fff; border: 0; }
+.share-note { margin-top: 8px; color: var(--green); min-height: 1.2em; }
+@media (max-width: 700px) { .share { flex-direction: column; align-items: stretch; } .share-img { width: 100%; height: auto; } }

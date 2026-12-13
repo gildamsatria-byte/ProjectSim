@@ -1,6 +1,7 @@
 // Antarmuka Project Sim. Semua tombol memakai data-action (tanpa onclick inline, sesuai CSP).
 import { SCENARIO, SCENARIOS, ROLES, MODES, MATERIALS, RISKS, MAX_RISKS, DEFAULT_PLAN, MATERI, LEAN, CONSTRAINT_TYPES, BIM_LEVELS, CLASHES } from './data.js';
 import { useScenario } from './scenario.js';
+import { scoreCanvas, shareLinks, captionFull, canvasBlob } from './share.js';
 import { eventById } from './events.js';
 import {
   planSummary, newGame, advanceWeek, decide, optionStatus, indicators, score, fmt, effectivePlan, pvAt,
@@ -298,6 +299,82 @@ function ppcChart(g) {
   <div class="small">${top.length ? `Penyebab komitmen gagal: ${top.map(([k, n]) => `${esc(k)} (${n})`).join(', ')}.` : 'Semua komitmen mingguan tuntas.'} Hambatan dibereskan terencana ${g.constraints.filter((c) => c.how === 'terencana').length}, mendadak ${g.constraints.filter((c) => c.how === 'mendadak').length}. Clash desain: ${g.constraints.filter((c) => c.how === 'model BIM').length} beres di model BIM, ${g.constraints.filter((c) => c.how === 'rework').length} jadi rework di lapangan.</div>`;
 }
 
+/* ---------------- berbagi skor ---------------- */
+
+function shareInfo(g, sc) {
+  const p = ppc(g);
+  return {
+    title: SCENARIOS[g.scn || 'gedung'].scenario.title, role: ROLES[g.role].name, total: sc.total, grade: sc.grade, gradeText: sc.gradeText,
+    finish: sc.finish, deadline: g.deadline, ppc: p === null ? null : Math.round(p * 100), incidents: g.incidents,
+    margin: `${sc.marginPct >= 0 ? '+' : ''}${sc.marginPct.toFixed(1).replace('.', ',')}%`,
+    bim: BIM_LEVELS[g.plan.bim || 'tanpa'].label.split(':')[0].replace(' (gambar 2D)', ''),
+  };
+}
+
+let shareCache = null;
+function shareCard(g, sc) {
+  const info = shareInfo(g, sc);
+  const key = JSON.stringify(info);
+  if (!shareCache || shareCache.key !== key) { const c = scoreCanvas(info); shareCache = { key, info, canvas: c, url: c.toDataURL('image/png') }; }
+  const native = typeof navigator.share === 'function';
+  return `<section class="card share">
+    <img class="share-img" src="${shareCache.url}" alt="Kartu skor ${esc(info.total)} grade ${esc(info.grade)}" width="220" height="220">
+    <div class="share-body">
+      <h3>Bagikan skor Anda</h3>
+      <p class="small muted" style="margin:0 0 10px">Pamerkan hasil simulasi dan ajak rekan mencoba. Yang dibagikan hanya skor, skenario, dan peran.</p>
+      <div class="share-btns">
+        ${native ? '<button class="sbtn main" data-action="share-native">Bagikan…</button>' : ''}
+        <button class="sbtn ig" data-action="share-ig">Instagram</button>
+        <button class="sbtn fb" data-action="share-fb">Facebook</button>
+        <button class="sbtn li" data-action="share-li">LinkedIn</button>
+        <button class="sbtn x" data-action="share-x">X</button>
+        <button class="sbtn" data-action="share-dl">Unduh gambar</button>
+        <button class="sbtn" data-action="share-copy">Salin teks</button>
+      </div>
+      <div class="small share-note" id="share-note" role="status"></div>
+    </div>
+  </section>`;
+}
+
+const shareNote = (t) => { const n = document.getElementById('share-note'); if (n) n.textContent = t; };
+async function copyCaption() {
+  try { await navigator.clipboard.writeText(captionFull(shareCache.info)); return true; } catch (e) { return false; }
+}
+function downloadImage() {
+  const a = document.createElement('a');
+  a.href = shareCache.url; a.download = `projectsim-skor-${shareCache.info.total}.png`;
+  document.body.appendChild(a); a.click(); a.remove();
+}
+async function nativeShare() {
+  const blob = await canvasBlob(shareCache.canvas);
+  const file = new File([blob], `projectsim-skor-${shareCache.info.total}.png`, { type: 'image/png' });
+  const text = captionFull(shareCache.info);
+  if (navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file], text });
+  else await navigator.share({ text });
+}
+async function handleShare(a) {
+  if (!shareCache) return;
+  play('click');
+  const open = (url) => window.open(url, '_blank', 'noopener,noreferrer,width=640,height=680');
+  try {
+    if (a === 'share-native') { await nativeShare(); shareNote('Terima kasih sudah berbagi.'); }
+    else if (a === 'share-dl') { downloadImage(); shareNote('Gambar kartu skor diunduh.'); }
+    else if (a === 'share-copy') shareNote((await copyCaption()) ? 'Teks dan tagar disalin.' : 'Teks tidak bisa disalin otomatis di peramban ini.');
+    else if (a === 'share-x') open(shareLinks(shareCache.info).x);
+    else if (a === 'share-fb' || a === 'share-li') {
+      const ok = await copyCaption();
+      open(shareLinks(shareCache.info)[a === 'share-fb' ? 'facebook' : 'linkedin']);
+      shareNote(`${ok ? 'Teks sudah disalin, tempel di kolom postingan. ' : ''}Unggah juga gambar kartu skor (tombol Unduh gambar) agar postingan lebih menarik.`);
+    } else if (a === 'share-ig') {
+      const mobile = matchMedia('(pointer: coarse)').matches;
+      if (mobile && typeof navigator.share === 'function') { await nativeShare(); shareNote('Pilih Instagram (Feed atau Story) di menu berbagi.'); }
+      else { downloadImage(); const ok = await copyCaption(); shareNote(`Gambar diunduh${ok ? ' dan teks disalin' : ''}. Instagram tidak menerima posting dari web, jadi unggah gambar ini lewat aplikasi Instagram lalu tempel teksnya.`); }
+    }
+  } catch (err) {
+    if (err && err.name !== 'AbortError') shareNote('Berbagi dibatalkan atau tidak didukung. Coba Unduh gambar lalu unggah manual.');
+  }
+}
+
 /* ---------------- debriefing ---------------- */
 
 function viewDebrief() {
@@ -312,6 +389,7 @@ function viewDebrief() {
       <button class="btn" data-action="again">Main lagi</button>
       <button class="btn ghost" data-action="home">Ganti peran</button>
     </section>
+    ${shareCard(g, sc)}
     <div class="grid2">
       <div class="stack">
         <section class="card">
@@ -406,6 +484,7 @@ app.addEventListener('click', (e) => {
   if (!t || t.disabled) return;
   if (t.getAttribute('aria-disabled') === 'true') { play('locked'); return; }
   const a = t.dataset.action;
+  if (a.startsWith('share-')) { handleShare(a); return; }
   if (a === 'role') {
     play('select');
     S.role = t.dataset.role;
