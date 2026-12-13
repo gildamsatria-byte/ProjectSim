@@ -402,3 +402,20 @@ input[type=checkbox], input[type=radio], input[type=range] { accent-color: #9BB9
   .card, .kpi, .role, .toggle { background: rgba(40, 48, 90, .85); }
 }
 @media (max-width: 700px) { .banner::after { background: linear-gradient(180deg, transparent 0, transparent 30%, rgba(22, 27, 51, .9) 45%); } }
+
+/* ---- ikon Octonaut + tombol jalankan minggu yang selalu terlihat ---- */
+.topbar { justify-content: flex-start; }
+.omark { display: inline-grid; place-items: center; width: 42px; height: 42px; border-radius: 12px; background: rgba(255, 255, 255, .92); box-shadow: 0 2px 10px rgba(0, 0, 0, .25); flex: none; margin-right: -4px; }
+.omark img { width: 30px; height: auto; display: block; }
+.omark:hover { background: #fff; }
+.btn.toprun { padding: 8px 18px; font-size: 14px; border-radius: 999px; white-space: nowrap; box-shadow: 0 4px 16px rgba(127, 168, 240, .35); }
+.btn.toprun.wait { background: rgba(242, 201, 138, .16); color: var(--amber); border: 1px solid rgba(242, 201, 138, .45); box-shadow: none; }
+@media (max-width: 700px) {
+  .topbar { padding: 8px 12px; gap: 8px 10px; }
+  .topinfo { gap: 8px; font-size: 12px; width: 100%; margin-left: 0; }
+  .ti-meta { display: none; }
+  .btn.toprun { order: -1; flex: 1 1 100%; font-size: 15px; padding: 10px; }
+  .omark { width: 36px; height: 36px; } .omark img { width: 26px; }
+}
+.role .ava { object-position: center 42%; }
+@media (max-width: 700px) { .topinfo .linkbtn { padding: 3px 10px; font-size: 12px; } }

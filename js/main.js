@@ -52,8 +52,14 @@ const soundBtn = () => `<button class="linkbtn" data-action="sound" aria-pressed
 function renderTop() {
   if (S.screen === 'home') { top.innerHTML = soundBtn(); return; }
   const g = S.game;
-  const parts = [`<span>${esc(SCENARIO.short)}</span>`, `<span>Peran: <b>${esc(ROLES[S.role].name)}</b></span>`];
+  const parts = [`<span class="ti-meta">${esc(SCENARIO.short)}</span>`, `<span class="ti-meta">Peran: <b>${esc(ROLES[S.role].name)}</b></span>`];
   if (S.screen === 'play' && g) parts.push(`<span>Minggu <b>${g.week}</b> dari batas <b>${g.deadline}</b></span>`);
+  if (S.screen === 'play' && g && !g.finished && !S.menu) {
+    const nx = g.week + 1;
+    parts.unshift(g.currentEvent
+      ? `<button class="btn toprun wait" data-action="top-wait" title="Ada kejadian minggu ini. Pilih tindakan dulu.">Pilih tindakan dulu ↓</button>`
+      : `<button class="btn toprun" data-action="top-run" title="${g.overtime ? 'Lembur aktif' : 'Tanpa lembur'}">▶ Jalankan minggu ${nx}${g.overtime ? ' · lembur' : ''}</button>`);
+  }
   if (S.screen === 'play' && g && !g.finished) parts.push('<button class="linkbtn" data-action="gm-restart" title="Ulangi permainan dari awal">↻ Ulangi</button>', '<button class="linkbtn" data-action="gm-quit" title="Hentikan permainan">■ Hentikan</button>');
   parts.push(soundBtn());
   parts.push('<button class="linkbtn" data-action="home">Menu</button>');
@@ -624,7 +630,7 @@ app.addEventListener('change', (e) => {
     if (t.checked) set.add(t.dataset.id); else set.delete(t.dataset.id);
     g.commit = [...set];
     play(t.checked ? 'toggleOn' : 'toggleOff');
-  } else if (a === 'ot') { S.game.overtime = t.checked; play(t.checked ? 'toggleOn' : 'toggleOff'); save(); return; }
+  } else if (a === 'ot') { S.game.overtime = t.checked; play(t.checked ? 'toggleOn' : 'toggleOff'); save(); renderTop(); return; }
   else return;
   render();
 });
@@ -632,6 +638,8 @@ app.addEventListener('input', (e) => {
   if (e.target.dataset.action === 'cont') { S.plan.contingencyPct = Number(e.target.value); render(); const r = app.querySelector('[data-action=cont]'); if (r) r.focus(); }
 });
 top.addEventListener('click', (e) => {
+  if (e.target.closest('[data-action=top-run]')) { const b = app.querySelector('[data-action=run]'); if (b) b.click(); return; }
+  if (e.target.closest('[data-action=top-wait]')) { const ev = app.querySelector('.event'); if (ev) { play('click'); ev.scrollIntoView({ behavior: 'smooth', block: 'center' }); } return; }
   const gm = e.target.closest('[data-action=gm-restart],[data-action=gm-quit]');
   if (gm && S.game && !S.game.finished) { play('warn'); S.menu = gm.dataset.action === 'gm-restart' ? 'restart' : 'stop'; render(); return; }
   if (e.target.closest('[data-action=sound]')) { setSound(!soundOn()); play('select'); renderTop(); return; }
