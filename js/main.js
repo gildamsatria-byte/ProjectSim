@@ -380,7 +380,7 @@ function sCurve(g, compact = false) {
 }
 
 function gantt(acts, week, deadline, compact = false) {
-  const W = compact ? 460 : 680, L = compact ? 172 : 170, R = 12, rowH = compact ? 32 : 26, T = 22;
+  const W = compact ? 460 : 720, L = compact ? 172 : 250, R = 12, rowH = compact ? 32 : 26, T = 22;
   const maxW = Math.max(deadline, ...acts.map((a) => a.end), week || 0) + 1;
   const H = T + acts.length * rowH + 8;
   const x = (w) => L + (w / maxW) * (W - L - R);
