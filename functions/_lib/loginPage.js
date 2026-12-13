@@ -25,12 +25,13 @@ a{color:#1F5FD1}
 </head>
 <body>
 <main class="box" id="gate" data-client-id="${esc(clientId)}">
-<span class="brand">OCTONAUT ACADEMY</span>
+<a class="brand" href="https://octonaut.id/" style="text-decoration:none">OCTONAUT ACADEMY</a>
 <h1>Project Sim</h1>
 <p>Masuk dengan akun Gmail Anda untuk memainkan simulasi manajemen proyek ini.</p>
 <div id="btn"></div>
 <div class="err" id="err" role="alert">${notice ? esc(notice) : ''}</div>
 <small>Dengan masuk, nama, alamat email, dan foto profil Google Anda dicatat oleh pengelola Octopus untuk data pengguna. <a href="/privacy.html" target="_blank" rel="noopener">Kebijakan privasi</a></small>
+<small><a href="https://octonaut.id/">&larr; Kembali ke octonaut.id</a></small>
 </main>
 <script nonce="${esc(nonce)}">
 (function(){

@@ -133,3 +133,11 @@ main.wide { max-width: 1680px; }
 @media (max-width: 1150px) { .vis3 { grid-template-columns: 1fr 1fr; } .vis3 > .vis-3d { grid-column: 1 / -1; } }
 @media (max-width: 700px) { .vis3 { grid-template-columns: 1fr; } }
 @media (max-width: 900px) { .actrow { grid-template-columns: 1fr; } }
+
+/* tautan ke octonaut.id */
+.brand a.tag { text-decoration: none; }
+.brand a.tag:hover { text-decoration: underline; }
+.sitelink { color: #C9D4E3; font-size: 13px; text-decoration: none; border: 1px solid #3A4556; border-radius: 999px; padding: 4px 12px; margin-left: 14px; white-space: nowrap; }
+.sitelink:hover { color: #fff; border-color: #8AB8FF; }
+.topbar .topinfo { margin-left: auto; }
+@media (max-width: 600px) { .sitelink { display: none; } }
