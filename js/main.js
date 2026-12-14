@@ -1,5 +1,5 @@
 // Antarmuka Project Sim. Semua tombol memakai data-action (tanpa onclick inline, sesuai CSP).
-import { SCENARIO, SCENARIOS, ROLES, MODES, MATERIALS, RISKS, MAX_RISKS, DEFAULT_PLAN, MATERI, LEAN, CONSTRAINT_TYPES, BIM_LEVELS, CLASHES } from './data.js';
+import { SCENARIO, SCENARIOS, ROLES, MODES, MATERIALS, RISKS, MAX_RISKS, DEFAULT_PLAN, MATERI, LEAN, CONSTRAINT_TYPES, BIM_LEVELS, CLASHES, PATHS, pathOf } from './data.js';
 import { useScenario } from './scenario.js';
 import { scoreCanvas, shareLinks, captionFull, canvasBlob } from './share.js';
 import { eventById } from './events.js';
@@ -78,24 +78,30 @@ function viewHome() {
       <span class="row small">Merencanakan: ${r.plans.map((p) => `<span class="pill">${esc(p)}</span>`).join(' ')}</span>
       ${b[bestKey(S.scn, r.id)] ? `<span class="small">Skor terbaik: <b>${b[bestKey(S.scn, r.id)].total}</b> (${b[bestKey(S.scn, r.id)].grade})</span>` : ''}
     </button>`;
-  const keys = Object.keys(SCENARIOS);
-  const tile = (k, i) => { const sc = SCENARIOS[k].scenario; return `<button class="tile ${k} ${S.scn === k ? 'on' : ''}" data-action="scn" data-scn="${k}" aria-pressed="${S.scn === k}" aria-label="Pilih skenario ${esc(sc.title)}">
-      <span class="tile-badge">${S.scn === k ? '✓ Dipilih' : `Skenario ${i + 1}`}</span>
+  const tile = (k, lv) => { const sc = SCENARIOS[k].scenario; return `<button class="tile ${k} ${S.scn === k ? 'on' : ''}" data-action="scn" data-scn="${k}" aria-pressed="${S.scn === k}" aria-label="Pilih skenario ${esc(sc.title)}">
+      <span class="tile-badge">${S.scn === k ? `✓ Level ${lv}` : `Level ${lv}`}</span>
       <span class="tile-in"><span class="tile-t">${esc(sc.short)}</span><span class="tile-s">Rp${fmt(sc.contract / 1000)} miliar · ${sc.deadline} minggu</span></span></button>`; };
+  const pathCard = (p) => `<section class="path ${S.scn && p.scns.includes(S.scn) ? 'on' : ''}">
+      <div class="path-h"><span class="path-k">Jalur</span><h3>${esc(p.name)}</h3><p class="muted small">${esc(p.desc)}</p></div>
+      <div class="path-levels">${p.scns.map((k, i) => tile(k, i + 1)).join('')}
+        <div class="tile-soon"><span class="tile-badge gray">Level ${p.scns.length + 1}</span><span>${esc(p.next)}</span><span class="muted small">Segera hadir</span></div></div>
+    </section>`;
+  const cur = pathOf(S.scn);
   return `<div class="stack">
     <div class="home-top">
       <section class="banner" role="img" aria-label="Ilustrasi kartun lokasi proyek konstruksi">
         <div class="banner-in">
-          <div class="kicker">OCTONAUT ACADEMY · SIMULASI MANAJEMEN PROYEK</div>
+          <div class="kicker">OCTONAUT ACADEMY · JALUR PROJECT MANAGEMENT</div>
           <h1>Project Sim</h1>
           <p>Pilih proyek dan peran, susun rencana, lalu hadapi masalah lapangan minggu demi minggu. Setiap keputusan memengaruhi biaya, waktu, mutu, K3, dan kepuasan owner.</p>
         </div>
       </section>
-      <div class="tiles">${keys.map(tile).join('')}</div>
     </div>
+    <h2 class="paths-title">Pilih jalur dan level</h2>
+    <div class="paths">${PATHS.map(pathCard).join('')}</div>
     ${saved ? `<div class="card row"><div><b>Permainan tersimpan</b><div class="muted small">${esc(SCENARIOS[S.game.scn || 'gedung'].scenario.short)} · ${esc(ROLES[S.game.role].name)}, minggu ${S.game.week}</div></div><span class="spacer"></span><button class="btn" data-action="resume">Lanjutkan</button></div>` : ''}
     <section class="card">
-      <span class="pill">Skenario ${keys.indexOf(S.scn) + 1} · ${esc(SCENARIO.location)}</span>
+      <span class="pill">Jalur ${esc(cur.path.name)} · Level ${cur.level} · ${esc(SCENARIO.location)}</span>
       <h2 style="margin:8px 0 4px">${esc(SCENARIO.title)}</h2>
       <p class="muted" style="margin:0 0 12px">${esc(SCENARIO.tagline)}</p>
       <div class="brief">${SCENARIO.brief.map((x) => `<div>${esc(x)}</div>`).join('')}</div>

@@ -164,6 +164,17 @@ export const SCENARIOS = {
   seawall: SEAWALL,
 };
 
+/** Jalur Project Sim berdasarkan tipe proyek. Tiap jalur berisi skenario berurutan sebagai level. */
+export const PATHS = [
+  { id: 'gedung', name: 'Gedung Tinggi', desc: 'Proyek bangunan gedung: struktur beton, MEP, dan finishing di lahan perkotaan yang sempit.', scns: ['gedung'], next: 'Gedung bertingkat tinggi' },
+  { id: 'jalan', name: 'Jalan & Jembatan', desc: 'Infrastruktur transportasi: jalan, jembatan, dan jalan layang di atas lalu lintas yang tetap berjalan.', scns: ['jalan'], next: 'Jembatan bentang panjang' },
+  { id: 'air', name: 'Bendungan & Tanggul Air', desc: 'Infrastruktur sumber daya air: bendungan, tanggul laut, dan pengendalian banjir yang bergantung pada cuaca dan air.', scns: ['bendungan', 'seawall'], next: 'Bendung dan jaringan irigasi' },
+];
+export const pathOf = (key) => {
+  const p = PATHS.find((x) => x.scns.includes(key)) || PATHS[0];
+  return { path: p, level: p.scns.indexOf(key) + 1 };
+};
+
 // Binding hidup: modul lain selalu membaca skenario yang sedang aktif.
 export let SCENARIO, ACTIVITIES, MATERIALS, RISKS, DEFAULT_PLAN, CONSTRAINTS, CLASHES;
 

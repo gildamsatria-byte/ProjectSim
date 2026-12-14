@@ -438,3 +438,20 @@ input[type=checkbox], input[type=radio], input[type=range] { accent-color: #9BB9
 .design figcaption { margin-top: 6px; font-size: 13px; font-weight: 700; color: var(--gold); letter-spacing: .02em; }
 .design-card summary { cursor: pointer; }
 @media (max-width: 700px) { .design { grid-template-columns: 1fr; } }
+
+/* jalur Project Sim: Gedung Tinggi, Jalan & Jembatan, Bendungan & Tanggul Air */
+.home-top { grid-template-columns: 1fr; }
+.home-top .banner { min-height: 300px; }
+.paths-title { margin: 6px 0 -4px; font-size: 20px; }
+.paths { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; align-items: start; }
+.path { background: var(--glass); border: 1px solid var(--glass-border); border-radius: 20px; padding: 16px; box-shadow: var(--glass-shadow); backdrop-filter: blur(18px) saturate(140%); -webkit-backdrop-filter: blur(18px) saturate(140%); }
+.path.on { border-color: rgba(243, 213, 155, .55); }
+.path-h h3 { margin: 2px 0 4px; font-size: 19px; }
+.path-h p { margin: 0 0 12px; }
+.path-k { font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--gold); }
+.path-levels { display: grid; gap: 10px; }
+.path .tile { min-height: 132px; }
+.tile-soon { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border-radius: 16px; border: 1px dashed rgba(255, 255, 255, .22); color: var(--muted); font-size: 14px; font-weight: 600; }
+.tile-soon .tile-badge { position: static; align-self: flex-start; margin-bottom: 4px; }
+.tile-badge.gray { background: rgba(255, 255, 255, .1); color: var(--muted); font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px; }
+@media (max-width: 900px) { .paths { grid-template-columns: 1fr; } .path .tile { min-height: 150px; } }
