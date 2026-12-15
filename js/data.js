@@ -4,6 +4,7 @@ import { SEAWALL } from './scn-seawall.js';
 import { TOWERS, TOWER_LEVELS } from './scn-tower.js';
 import { BRIDGES, BRIDGE_LEVELS } from './scn-jembatan.js';
 import { DAMS, DAM_LEVELS } from './scn-air.js';
+import { ERECTIONS, ERECTION_LEVELS } from './scn-erection.js';
 
 // Data skenario "Gedung Kantor 4 Lantai". Semua angka biaya dalam juta rupiah (Rp jt), waktu dalam minggu.
 // Angka ini usulan awal untuk prototipe dan akan diseimbangkan setelah uji main.
@@ -30,13 +31,13 @@ export const ROLES = {
   pm: {
     id: 'pm', name: 'Project Manager',
     desc: 'Bertanggung jawab atas biaya, mutu, dan waktu, serta hubungan dengan owner. Menyusun seluruh rencana.',
-    plans: ['jadwal', 'material', 'risiko', 'kontingensi', 'bim'],
+    plans: ['jadwal', 'material', 'risiko', 'kontingensi', 'bim', 'angkat'],
     weights: { waktu: 25, biaya: 25, mutu: 15, k3: 15, logistik: 5, stakeholder: 15 },
   },
   pelaksana: {
     id: 'pelaksana', name: 'Kepala Lapangan (Site Manager)',
     desc: 'Menjalankan pekerjaan harian sesuai jadwal: urutan kerja, regu, lembur, dan produktivitas lapangan.',
-    plans: ['jadwal', 'risiko', 'bim'],
+    plans: ['jadwal', 'risiko', 'bim', 'angkat'],
     weights: { waktu: 30, biaya: 15, mutu: 20, k3: 20, logistik: 5, stakeholder: 10 },
   },
   gudang: {
@@ -100,6 +101,7 @@ export const MATERI = {
   risiko: { name: 'Risiko dan peluang proyek', url: B + 'risiko-dan-peluang-proyek/' },
   material: { name: 'Sumber daya proyek: tenaga, alat, material', url: B + 'sumber-daya-proyek/' },
   k3: { name: 'Keselamatan konstruksi (SMKK)', url: B + 'keselamatan-konstruksi-smkk/' },
+  angkat: { name: 'Keselamatan konstruksi (SMKK): pekerjaan angkat', url: B + 'keselamatan-konstruksi-smkk/' },
   mutu: { name: 'Mutu proyek konstruksi', url: B + 'mutu-proyek-konstruksi/' },
   kontrak: { name: 'Manajemen kontrak dan change order', url: B + 'manajemen-kontrak-konstruksi/' },
   sdm: { name: 'Sumber daya manusia proyek', url: B + 'sumber-daya-proyek/' },
@@ -168,6 +170,7 @@ export const SCENARIOS = {
   ...TOWERS,
   ...BRIDGES,
   ...DAMS,
+  ...ERECTIONS,
 };
 
 /** Jalur Project Sim berdasarkan tipe proyek. Tiap jalur berisi skenario berurutan sebagai level. */
@@ -175,6 +178,7 @@ export const PATHS = [
   { id: 'gedung', name: 'Gedung Tinggi', desc: 'Dari gedung 4 lantai sampai menara 36 lantai dengan 4 basement metode top-down. Naik level dengan skor minimal 80.', scns: ['gedung', ...TOWER_LEVELS], next: null },
   { id: 'jalan', name: 'Jalan & Jembatan', desc: 'Dari jalan layang sederhana sampai jembatan cable-stayed bentang 450 m di atas laut. Naik level dengan skor minimal 80.', scns: ['jalan', ...BRIDGE_LEVELS], next: null },
   { id: 'air', name: 'Bendungan & Tanggul Air', desc: 'Dari bendungan irigasi dan tanggul laut sampai bendungan beton RCC 120 m dengan PLTA. Naik level dengan skor minimal 80.', scns: ['bendungan', 'seawall', ...DAM_LEVELS], next: null },
+  { id: 'erection', name: 'Erection Girder', desc: 'Dari I-girder 22 t di jembatan desa sampai box girder full span 880 t dengan launching gantry. Hitung beban, kapasitas crane, tanah, dan angin. Naik level dengan skor minimal 80.', scns: ERECTION_LEVELS, next: null },
 ];
 export const pathOf = (key) => {
   const p = PATHS.find((x) => x.scns.includes(key)) || PATHS[0];
@@ -182,12 +186,13 @@ export const pathOf = (key) => {
 };
 
 // Binding hidup: modul lain selalu membaca skenario yang sedang aktif.
-export let SCENARIO, ACTIVITIES, MATERIALS, RISKS, DEFAULT_PLAN, CONSTRAINTS, CLASHES;
+/** LIFT = data Rencana Angkat level aktif (null bila skenario tidak punya pekerjaan erection). */
+export let SCENARIO, ACTIVITIES, MATERIALS, RISKS, DEFAULT_PLAN, CONSTRAINTS, CLASHES, LIFT;
 
 export function setScenario(key) {
   const sc = SCENARIOS[key] || SCENARIOS.gedung;
   SCENARIO = sc.scenario; ACTIVITIES = sc.activities; MATERIALS = sc.materials;
-  RISKS = sc.risks; DEFAULT_PLAN = sc.defaultPlan; CONSTRAINTS = sc.constraints; CLASHES = sc.clashes || [];
+  RISKS = sc.risks; DEFAULT_PLAN = sc.defaultPlan; CONSTRAINTS = sc.constraints; CLASHES = sc.clashes || []; LIFT = sc.lift || null;
   return SCENARIO;
 }
 setScenario('gedung');
