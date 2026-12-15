@@ -10,6 +10,7 @@ import { JALAN_EVENTS } from './events-jalan.js';
 import { BENDUNGAN_EVENTS } from './events-bendungan.js';
 import { SEAWALL_EVENTS } from './events-seawall.js';
 import { TOWER_EVENTS } from './events-tower.js';
+import { BRIDGE_EVENTS, DAM_EVENTS } from './events-infra.js';
 
 const GEDUNG_EVENTS = [
   {
@@ -219,7 +220,7 @@ const GEDUNG_EVENTS = [
   },
 ];
 
-const SETS = { gedung: GEDUNG_EVENTS, jalan: JALAN_EVENTS, bendungan: BENDUNGAN_EVENTS, seawall: SEAWALL_EVENTS, ...TOWER_EVENTS };
+const SETS = { gedung: GEDUNG_EVENTS, jalan: JALAN_EVENTS, bendungan: BENDUNGAN_EVENTS, seawall: SEAWALL_EVENTS, ...TOWER_EVENTS, ...BRIDGE_EVENTS, ...DAM_EVENTS };
 const ALL = Object.values(SETS).flat();
 
 // Binding hidup: daftar kejadian skenario yang sedang aktif.

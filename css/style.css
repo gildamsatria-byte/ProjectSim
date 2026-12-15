@@ -520,3 +520,6 @@ input[type=checkbox], input[type=radio], input[type=range] { accent-color: #9BB9
 .tile.simple.is-locked { filter: none; opacity: .55; }
 .tile.simple.is-locked .tile-ico .i-b { fill: rgba(255, 255, 255, .35); }
 .tile.simple.is-locked.on { opacity: .8; }
+.tile.simple .tile-ico .i-c { fill: none; stroke: rgba(243, 213, 155, .9); stroke-width: 1.1; stroke-linecap: round; stroke-linejoin: round; }
+.tile.simple .tile-ico .i-l { fill: none; }
+.tile.simple.is-locked .tile-ico .i-c { stroke: rgba(255, 255, 255, .35); }

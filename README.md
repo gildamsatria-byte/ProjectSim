@@ -4,8 +4,9 @@ Game simulasi manajemen proyek konstruksi untuk Octonaut Academy (octonaut.id), 
 menyusun rencana proyek, lalu menghadapi masalah lapangan minggu demi minggu. Keputusan dinilai dengan
 indikator EVM (SPI, CPI), mutu, K3, logistik, dan kepuasan stakeholder.
 
-Game terdiri atas tiga jalur. Jalur **Gedung Tinggi** punya 7 level, dari Gedung Kantor 4 Lantai sampai gedung
-36 lantai dengan 4 basement metode full top-down. Tiga peran bisa dimainkan: Project Manager, Kepala Lapangan
+Game terdiri atas tiga jalur, masing-masing 7 level: **Gedung Tinggi** (sampai gedung 36 lantai dengan 4 basement
+top-down), **Jalan & Jembatan** (sampai jembatan cable-stayed bentang 450 m), dan **Bendungan & Tanggul Air** (sampai
+bendungan beton RCC 120 m dengan PLTA). Tiga peran bisa dimainkan: Project Manager, Kepala Lapangan
 (Site Manager), dan Manajer Gudang.
 
 ## Jalur Gedung Tinggi (7 level)
@@ -24,10 +25,38 @@ Level 2 sampai 7 dibangkitkan dari parameter di `js/scn-tower.js` (lantai, basem
 dengan kejadian khusus per metode di `js/events-tower.js` (dewatering, anchor gagal, D-wall bocor, jump form,
 ventilasi galian, bukaan alat, king post miring, sinkronisasi atas dan bawah).
 
+## Jalur Jalan & Jembatan (7 level)
+
+| Level | Proyek | Fokus |
+|---|---|---|
+| 1 | Jalan akses dan jalan layang | Girder pracetak di atas persimpangan yang tetap dilalui |
+| 2 | Jembatan girder 3 bentang | Pier pertama di sungai, cofferdam, launcher girder |
+| 3 | Flyover box segmental 1,2 km | Casting yard, span by span, kerja malam di atas lalu lintas |
+| 4 | Rangka baja 2 x 120 m | Fabrikasi baja, perakitan kantilever, lalu lintas kapal |
+| 5 | Tol layang 5 km full span | Launching gantry, produksi girder harian, dua front kerja |
+| 6 | Kantilever seimbang bentang 180 m | Slip form pier 45 m, form traveller, lendutan dan closure |
+| 7 | Cable-stayed bentang 450 m | Pilon 160 m di laut, stressing kabel bertahap, angin dan gelombang |
+
+## Jalur Bendungan & Tanggul Air (7 level)
+
+| Level | Proyek | Fokus |
+|---|---|---|
+| 1 | Bendungan irigasi | Pengelak sungai, grouting, timbunan inti |
+| 2 | Giant sea wall | Pasang surut, gelombang, dan reklamasi |
+| 3 | Bendung gerak dan saluran induk | Pintu radial, cofferdam bertahap, saluran induk 14 km |
+| 4 | Urugan tanah 45 m | Kepadatan dan kadar air timbunan, pelimpah samping |
+| 5 | Urugan batu inti tegak 70 m | Quarry dan crushing plant, zona inti, filter, dan batu |
+| 6 | CFRD 100 m | Pelat muka beton slip form, plinth, retak pelat muka |
+| 7 | RCC 120 m dan PLTA 2 x 55 MW | Suhu beton, cooling plant, pipa pesat, commissioning PLTA |
+
+Level baru di kedua jalur dibangkitkan dari parameter di `js/scn-jembatan.js` dan `js/scn-air.js` (pembantu bersama
+di `js/scn-util.js`), dengan kejadian khusus per metode di `js/events-infra.js`. Model 3D (`kitBridge`, `kitDam` di
+`js/view3d.js`) dan gambar desain skematik ikut dibangkitkan dari parameter yang sama.
+
 **Aturan naik level**: Level N+1 baru terbuka setelah skor terbaik di Level N minimal **80** (dari peran mana pun).
 Level 1 setiap jalur selalu terbuka, percobaan ulang tidak dibatasi, dan percobaan yang lebih buruk tidak mengunci
-kembali. Uji keseimbangan memastikan pemain ahli bisa lulus di setiap level (skor 81 sampai 88), sedangkan pemain
-asal-asalan tidak (45 sampai 60). Aturan dan daftar pencapaian ada di `js/progress.js`.
+kembali. Uji keseimbangan memastikan pemain ahli bisa lulus di setiap level (skor 81 sampai 92), sedangkan pemain
+asal-asalan tidak (45 sampai 76). Aturan dan daftar pencapaian ada di `js/progress.js`.
 
 ## Cara bermain
 

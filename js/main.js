@@ -283,22 +283,59 @@ function viewHome() {
 }
 
 /** Potongan skematik gedung tinggi (dibangkitkan dari jumlah lantai dan basement): kondisi awal dan rencana akhir. */
-// ikon gedung sederhana: tinggi mengikuti jumlah lantai, basement di bawah garis tanah
+// ikon kartu level sederhana per jalur: gedung (tinggi mengikuti lantai), jembatan (bentuk mengikuti tipe), bendungan (tinggi mengikuti tubuh)
+const ICON_BRIDGE = { jalan: 'girder', jembatan2: 'girder', jembatan3: 'segmental', jembatan4: 'truss', jembatan5: 'elevated', jembatan6: 'cantilever', jembatan7: 'cable' };
+const ICON_DAM = { bendungan: 'earth', seawall: 'seawall', bendung3: 'weir', bendungan4: 'earth', bendungan5: 'rockfill', bendungan6: 'cfrd', bendungan7: 'rcc' };
 function levelIcon(k) {
+  const W = 64, H = 64, g = 50;
+  const svg = (body) => `<svg viewBox="0 0 ${W} ${H}" width="56" height="56" aria-hidden="true" focusable="false">${body}<line class="i-g" x1="6" y1="${g}" x2="${W - 6}" y2="${g}"/></svg>`;
+  const lvl = levelInfo(k).level || 1;
+  if (ICON_BRIDGE[k]) {
+    const ty = ICON_BRIDGE[k];
+    const dy = ty === 'cable' ? 34 : ty === 'cantilever' ? 30 : 36 - lvl; // elevasi lantai jembatan
+    const pierXs = ty === 'elevated' ? [14, 22, 30, 38, 46] : ty === 'cantilever' ? [22, 42] : ty === 'cable' ? [20, 44] : k === 'jalan' ? [26, 38] : ty === 'segmental' ? [16, 26, 38, 48] : [22, 42];
+    let b = pierXs.map((x) => `<rect class="i-b" x="${x - 1.5}" y="${dy}" width="3" height="${g - dy}"/>`).join('');
+    if (ty === 'cantilever') b += `<path class="i-b" d="M8 ${dy} L56 ${dy} L56 ${dy + 2} L44 ${dy + 7} L32 ${dy + 3} L20 ${dy + 7} L8 ${dy + 2} Z"/>`;
+    else b += `<rect class="i-b" x="8" y="${dy - (ty === 'segmental' || ty === 'elevated' ? 3 : 2)}" width="48" height="${ty === 'segmental' || ty === 'elevated' ? 4 : 3}" rx="1"/>`;
+    if (ty === 'truss') b += `<path class="i-c" d="M8 ${dy - 2} L14 ${dy - 12} L50 ${dy - 12} L56 ${dy - 2} M14 ${dy - 12} L22 ${dy - 2} L30 ${dy - 12} L38 ${dy - 2} L46 ${dy - 12} L50 ${dy - 2}"/>`;
+    if (ty === 'cable') {
+      b = `<rect class="i-b" x="18.5" y="10" width="3" height="${g - 10}"/><rect class="i-b" x="42.5" y="10" width="3" height="${g - 10}"/><rect class="i-b" x="6" y="${dy - 2}" width="52" height="3" rx="1"/>`;
+      b += `<path class="i-c" d="${[20, 44].map((px) => [-14, -9, -4, 4, 9, 11].map((d) => `M${px} ${12 + Math.abs(d) / 3} L${px + d} ${dy - 2}`).join(' ')).join(' ')}"/>`;
+    }
+    if (ICON_BRIDGE[k] && k !== 'jalan' && k !== 'jembatan3' && k !== 'jembatan5') b = `<rect class="i-bs" x="12" y="${g}" width="40" height="4" rx="1"/>` + b;
+    return svg(b);
+  }
+  if (ICON_DAM[k]) {
+    const ty = ICON_DAM[k];
+    const h = { bendungan: 14, seawall: 12, bendung3: 10, bendungan4: 22, bendungan5: 28, bendungan6: 33, bendungan7: 38 }[k];
+    const top = g - h;
+    let b = '';
+    if (ty === 'seawall') b = `<rect class="i-b" x="30" y="${top}" width="6" height="${h}"/><path class="i-c" d="M8 ${g - 4} q4 -4 8 0 t8 0 M8 ${g - 9} q4 -4 8 0 t8 0"/>`;
+    else if (ty === 'weir') b = `<rect class="i-b" x="10" y="${top + 4}" width="44" height="${h - 4}" rx="1"/>${[14, 22, 30, 38, 46].map((x) => `<rect class="i-b" x="${x}" y="${top - 4}" width="2.5" height="${h + 4}"/>`).join('')}<rect class="i-b" x="10" y="${top - 6}" width="44" height="2"/>`;
+    else if (ty === 'rcc') b = `<path class="i-b" d="M26 ${top} L32 ${top} L52 ${g} L26 ${g} Z"/><path class="i-l" d="M30 ${top + 8} L34 ${top + 8} M30 ${top + 18} L40 ${top + 18} M30 ${top + 28} L46 ${top + 28}"/>`;
+    else {
+      const sU = ty === 'cfrd' ? 0.9 : 1.6, sD = ty === 'cfrd' ? 0.9 : 1.3;
+      const cx = 32, cw = 3;
+      b = `<path class="i-b" d="M${cx - cw - h * sU} ${g} L${cx - cw} ${top} L${cx + cw} ${top} L${cx + cw + h * sD} ${g} Z"/>`;
+      if (ty === 'rockfill') b += `<path class="i-l" d="M${cx - cw - h * 0.3} ${g} L${cx - cw} ${top + 1} L${cx + cw} ${top + 1} L${cx + cw + h * 0.3} ${g}"/>`;
+      if (ty === 'cfrd') b += `<path class="i-c" d="M${cx - cw - h * sU} ${g} L${cx - cw} ${top}"/>`;
+    }
+    if (ty !== 'seawall') b = `<path class="i-bs" d="M4 ${g} L4 ${top + h * 0.25} L${ty === 'weir' ? 10 : 22} ${top + h * 0.25} L${ty === 'weir' ? 10 : 28} ${g} Z"/>` + b;
+    else b = `<rect class="i-bs" x="4" y="${g - 10}" width="26" height="10"/>` + b;
+    return svg(b);
+  }
   const t = SCENARIOS[k].tower;
   const F = t ? t.floors : 4, B = t ? t.basements : 0;
-  const W = 64, H = 64, g = 50, bw = 22, x = (W - bw) / 2;
+  const bw = 22, x = (W - bw) / 2;
   const h = Math.round(8 + (F / 36) * 38);
   const top = g - h;
   const bands = Math.min(6, Math.max(2, Math.round(F / 6)));
   let lines = '';
   for (let i = 1; i < bands; i++) { const y = top + (h * i) / bands; lines += `<line x1="${x + 4}" y1="${y.toFixed(1)}" x2="${x + bw - 4}" y2="${y.toFixed(1)}"/>`; }
   const bh = B * 3;
-  return `<svg viewBox="0 0 ${W} ${H}" width="56" height="56" aria-hidden="true" focusable="false">
-    <rect class="i-b" x="${x}" y="${top}" width="${bw}" height="${h}" rx="2"/>
+  return svg(`<rect class="i-b" x="${x}" y="${top}" width="${bw}" height="${h}" rx="2"/>
     <g class="i-l">${lines}</g>
-    ${B ? `<rect class="i-bs" x="${x - 4}" y="${g}" width="${bw + 8}" height="${bh}" rx="1"/>` : ''}
-    <line class="i-g" x1="6" y1="${g}" x2="${W - 6}" y2="${g}"/></svg>`;
+    ${B ? `<rect class="i-bs" x="${x - 4}" y="${g}" width="${bw + 8}" height="${bh}" rx="1"/>` : ''}`);
 }
 
 function towerSvg(t, done) {
@@ -322,6 +359,62 @@ function towerSvg(t, done) {
     ${done ? `<rect x="${x0 + bw / 2 - 9}" y="${G - t.floors * fh}" width="18" height="${t.floors * fh}" fill="none" stroke="#F3D59B" stroke-width="1"/>` : `<text x="${x0 + bw / 2}" y="${G - 14}" font-size="11" fill="#F3D59B" text-anchor="middle">rencana galian ${t.basements} lapis</text>`}
     <text x="${W / 2}" y="18" font-size="13" font-weight="700" fill="#E6EAF5" text-anchor="middle">${esc(label)}</text>
     <text x="${W / 2}" y="34" font-size="11" fill="#A3AECB" text-anchor="middle">${esc(method)} · ${esc(t.wall.toLowerCase())}</text>
+  </svg><figcaption>${done ? 'Rencana hasil akhir (potongan skematik)' : 'Kondisi awal (potongan skematik)'}</figcaption></figure>`;
+}
+
+/** Potongan memanjang skematik jembatan (dibangkitkan dari tipe dan bentang): kondisi awal dan rencana akhir. */
+function bridgeSvg(b, done) {
+  const W = 360, H = 300, G = 220;
+  const spans = b.view.spans, Lt = spans.reduce((s, x) => s + x, 0);
+  const sc = 300 / Lt, x0 = 30;
+  const SX = [x0]; spans.forEach((v) => SX.push(SX[SX.length - 1] + v * sc));
+  const dk = G - Math.min(120, b.view.deck * 4.2);
+  const pyl = b.type === 'cable' ? Math.max(52, dk - b.view.pylon * 1.6) : dk;
+  const n = spans.length;
+  const isP = (i) => b.type === 'cable' && (i === 1 || i === n - 1);
+  const ground = b.water ? `<rect x="${SX[0] + 10}" y="${G}" width="${SX[n] - SX[0] - 20}" height="18" fill="#2F5F99"/>` : `<rect x="${SX[0]}" y="${G - 3}" width="${SX[n] - SX[0]}" height="3" fill="#5E636B"/>`;
+  const piles = SX.map((x) => `<rect x="${x - 4}" y="${G}" width="8" height="${H - G - 14}" fill="${done ? '#6B7384' : 'none'}" stroke="${done ? 'none' : '#F3D59B'}" stroke-dasharray="4 3"/>`).join('');
+  const piers = done ? SX.map((x, i) => `<rect x="${x - (isP(i) ? 3 : 2.5)}" y="${isP(i) ? pyl : dk}" width="${isP(i) ? 6 : 5}" height="${G - (isP(i) ? pyl : dk)}" fill="#B9BEC6"/>`).join('') : '';
+  let deck = '';
+  if (done) {
+    deck = `<rect x="${SX[0]}" y="${dk - 5}" width="${SX[n] - SX[0]}" height="5" fill="#C9D6F5"/>`;
+    if (b.type === 'truss') deck += spans.map((v, i) => { const a = SX[i], c = SX[i + 1], m = (a + c) / 2; return `<path d="M${a} ${dk - 5} L${a + 8} ${dk - 26} L${c - 8} ${dk - 26} L${c} ${dk - 5} M${a + 8} ${dk - 26} L${m} ${dk - 5} L${c - 8} ${dk - 26}" stroke="#9CC4FF" fill="none" stroke-width="1.5"/>`; }).join('');
+    if (b.type === 'cantilever') deck += `<path d="M${SX[1] - 30} ${dk} Q${SX[1]} ${dk + 16} ${SX[1] + 30} ${dk} M${SX[n - 1] - 30} ${dk} Q${SX[n - 1]} ${dk + 16} ${SX[n - 1] + 30} ${dk}" stroke="#C9D6F5" fill="none" stroke-width="3"/>`;
+    if (b.type === 'cable') deck += [1, n - 1].map((i) => [-1, 1].map((d) => [0.25, 0.5, 0.75, 0.95].map((f) => `<line x1="${SX[i]}" y1="${pyl + 8}" x2="${SX[i] + d * f * (d < 0 ? (i === 1 ? spans[0] : spans[1] / 2) : (i === 1 ? spans[1] / 2 : spans[n - 1])) * sc}" y2="${dk - 5}" stroke="#F3D59B" stroke-width=".8"/>`).join('')).join('')).join('');
+  }
+  const label = done ? b.title : `Lokasi ${b.location}`;
+  const method = { girder: 'girder PCI 40 m', segmental: 'box girder segmental span by span', truss: 'rangka baja, perakitan kantilever', elevated: 'box girder full span dengan launching gantry', cantilever: 'kantilever seimbang dengan form traveller', cable: 'cable-stayed, pilon 160 m' }[b.type];
+  return `<figure><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${done ? 'Rencana hasil akhir' : 'Kondisi awal'}: ${esc(label)}">
+    <rect width="${W}" height="${G}" fill="#16204A"/><rect y="${G}" width="${W}" height="${H - G}" fill="#3B3024"/>
+    ${ground}${piles}${piers}${deck}
+    ${done ? '' : `<text x="${W / 2}" y="${G - 14}" font-size="11" fill="#F3D59B" text-anchor="middle">rencana ${n} bentang${b.water ? ', pondasi di air' : ', di atas lalu lintas'}</text>`}
+    <text x="${W / 2}" y="18" font-size="13" font-weight="700" fill="#E6EAF5" text-anchor="middle">${esc(label.length > 46 ? label.slice(0, 45) + '…' : label)}</text>
+    <text x="${W / 2}" y="34" font-size="11" fill="#A3AECB" text-anchor="middle">${esc(method)}</text>
+  </svg><figcaption>${done ? 'Rencana hasil akhir (potongan skematik)' : 'Kondisi awal (potongan skematik)'}</figcaption></figure>`;
+}
+
+/** Potongan melintang skematik bendungan (dibangkitkan dari tipe dan tinggi): kondisi awal dan rencana akhir. */
+function damSvg(d, done) {
+  const W = 360, H = 300, G = 240;
+  const h = Math.min(170, d.height * 1.4 + 20);
+  const top = G - h, cx = 180;
+  const sU = d.type === 'rcc' ? 0.05 : d.type === 'cfrd' ? 0.75 : d.type === 'weir' ? 0.3 : 1.25;
+  const sD = d.type === 'rcc' ? 0.8 : d.type === 'cfrd' ? 0.75 : d.type === 'weir' ? 1.4 : 1.05;
+  const body = `M${cx - 6 - h * sU} ${G} L${cx - 6} ${top} L${cx + 6} ${top} L${cx + 6 + h * sD} ${G} Z`;
+  let extra = '';
+  if (done && d.type === 'rockfill') extra += `<path d="M${cx - 6 - h * 0.3} ${G} L${cx - 5} ${top + 3} L${cx + 5} ${top + 3} L${cx + 6 + h * 0.3} ${G} Z" fill="#7A5C3E"/>`;
+  if (done && d.type === 'cfrd') extra += `<path d="M${cx - 6 - h * sU} ${G} L${cx - 6} ${top}" stroke="#E6EAF5" stroke-width="3"/>`;
+  if (done && d.type === 'weir') extra += `<rect x="${cx - 10}" y="${top - 26}" width="6" height="26" fill="#3E6FA8"/><rect x="${cx - 16}" y="${top - 30}" width="40" height="4" fill="#A7ADB6"/>`;
+  const water = done ? `<path d="M0 ${G} L0 ${top + h * 0.15} L${cx - 6 - (h * 0.85) * sU} ${top + h * 0.15} L${cx - 6 - h * sU} ${G} Z" fill="#2F5F99" opacity=".9"/>` : `<rect x="0" y="${G - 6}" width="${W}" height="6" fill="#2F5F99"/>`;
+  const curtain = `<line x1="${cx - 4}" y1="${G}" x2="${cx - 4}" y2="${H - 10}" stroke="${done ? '#8DB3F5' : '#F3D59B'}" stroke-dasharray="4 3" stroke-width="2"/>`;
+  const label = done ? d.title : `Lokasi ${d.location}`;
+  const method = { weir: 'bendung gerak, pintu radial', earth: 'urugan tanah homogen', rockfill: 'urugan batu inti tegak', cfrd: 'urugan batu muka beton', rcc: 'beton padat giling (RCC)' }[d.type];
+  return `<figure><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${done ? 'Rencana hasil akhir' : 'Kondisi awal'}: ${esc(label)}">
+    <rect width="${W}" height="${G}" fill="#16204A"/><rect y="${G}" width="${W}" height="${H - G}" fill="#3B3024"/>
+    ${water}${done ? `<path d="${body}" fill="${d.type === 'rcc' || d.type === 'weir' ? '#C9D6F5' : '#8E8A84'}"/>` : `<path d="${body}" fill="none" stroke="#F3D59B" stroke-dasharray="5 4"/>`}${extra}${curtain}
+    ${done ? '' : `<text x="${cx}" y="${top - 8}" font-size="11" fill="#F3D59B" text-anchor="middle">rencana tubuh ${d.height} m</text>`}
+    <text x="${W / 2}" y="18" font-size="13" font-weight="700" fill="#E6EAF5" text-anchor="middle">${esc(label.length > 46 ? label.slice(0, 45) + '…' : label)}</text>
+    <text x="${W / 2}" y="34" font-size="11" fill="#A3AECB" text-anchor="middle">${esc(method)}</text>
   </svg><figcaption>${done ? 'Rencana hasil akhir (potongan skematik)' : 'Kondisi awal (potongan skematik)'}</figcaption></figure>`;
 }
 
@@ -388,6 +481,10 @@ const TABS = { jadwal: 'Jadwal', material: 'Material', risiko: 'Risk register', 
 function designPair(key) {
   const t = SCENARIOS[key] && SCENARIOS[key].tower;
   if (t) return `<div class="design">${towerSvg(t, false)}${towerSvg(t, true)}</div>`;
+  const br = SCENARIOS[key] && SCENARIOS[key].bridge;
+  if (br) return `<div class="design">${bridgeSvg(br, false)}${bridgeSvg(br, true)}</div>`;
+  const dm = SCENARIOS[key] && SCENARIOS[key].dam;
+  if (dm) return `<div class="design">${damSvg(dm, false)}${damSvg(dm, true)}</div>`;
   const fig = (k, cap) => `<figure><a href="assets/design-${key}-${k}.svg" target="_blank" rel="noopener" title="Buka ukuran penuh"><img src="assets/design-${key}-${k}.svg" alt="${cap}: ${esc(SCENARIO.title)}" loading="lazy"></a><figcaption>${cap}</figcaption></figure>`;
   return `<div class="design">${fig('awal', 'Kondisi awal')}${fig('akhir', 'Rencana hasil akhir')}</div>`;
 }
