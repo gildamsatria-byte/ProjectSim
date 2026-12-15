@@ -68,6 +68,9 @@ export const ACHIEVEMENTS = [
   { id: 'tuntas_jalan', icon: '🛣️', name: 'Tuntas Jalur Jalan & Jembatan', desc: 'Lulus ketujuh level jalur Jalan & Jembatan.' },
   { id: 'bendungan_sempurna', icon: '💧', name: 'Bendungan Sempurna', desc: 'Skor 90 ke atas di bendungan RCC 120 m dan PLTA.' },
   { id: 'tuntas_air', icon: '🌊', name: 'Tuntas Jalur Bendungan & Tanggul Air', desc: 'Lulus ketujuh level jalur Bendungan & Tanggul Air.' },
+  { id: 'lifting_engineer', icon: '🏗️', name: 'Lifting Engineer', desc: 'Lulus level Erection Girder dengan rencana angkat bersih: tanpa critical lift, tanah dan rigging aman, tanpa melanggar batas angin.' },
+  { id: 'gantry_sempurna', icon: '🚧', name: 'Gantry Sempurna', desc: 'Skor 90 ke atas di tol layang full span dengan launching gantry.' },
+  { id: 'tuntas_erection', icon: '🪝', name: 'Tuntas Jalur Erection Girder', desc: 'Lulus kelima level jalur Erection Girder.' },
 ];
 export const achievementById = (id) => ACHIEVEMENTS.find((a) => a.id === id);
 
@@ -77,7 +80,7 @@ export const achievementById = (id) => ACHIEVEMENTS.find((a) => a.id === id);
  */
 export function achievementsFor({ scn, state, sc, levels }) {
   const got = [];
-  const passed = sc.total >= PASS_SCORE && !sc.unfinished;
+  const passed = sc.total >= PASS_SCORE && !sc.unfinished && !sc.collapse;
   if (passed) got.push(`lulus:${scn}`);
   if (sc.total >= 85 && !sc.unfinished) got.push('teladan');
   if (!sc.unfinished && state.incidents === 0 && state.peakFatigue <= 2) got.push('nihil_kecelakaan');
@@ -95,5 +98,8 @@ export function achievementsFor({ scn, state, sc, levels }) {
   for (const p of PATHS) if (p.scns.every((k) => isPassed(k, levels))) got.push(`tuntas_${p.id}`);
   if (scn === 'jembatan7' && sc.total >= 90 && !sc.unfinished) got.push('bentang_sempurna');
   if (scn === 'bendungan7' && sc.total >= 90 && !sc.unfinished) got.push('bendungan_sempurna');
+  const lg = state.liftLog;
+  if (passed && lg && !lg.planReject && !lg.planCritical && !lg.planGround && !lg.planRig && !lg.windViolation && !lg.collapse) got.push('lifting_engineer');
+  if (scn === 'erection5' && sc.total >= 90 && !sc.unfinished) got.push('gantry_sempurna');
   return got;
 }

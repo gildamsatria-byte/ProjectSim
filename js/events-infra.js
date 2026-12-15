@@ -15,7 +15,7 @@ const cover = (s, mat) => ({ rendah: 0, sedang: 1, tinggi: 2 })[s.plan.buffers[m
 const rp = (v) => (v >= 1000 ? `Rp${(v / 1000).toLocaleString('id-ID', { maximumFractionDigits: 1 })} miliar` : `Rp${v} jt`);
 
 /** Kejadian umum yang ada di semua level: tenaga kerja, cuaca, mutu beton, K3, kas, dan change order. */
-function commonEvents(key, x) {
+export function commonEvents(key, x) {
   const { S, at, id, main, mainLast, finishIds, L } = x;
   const E = [];
   E.push({

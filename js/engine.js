@@ -1,5 +1,6 @@
 // Mesin simulasi Project Sim. Fungsi murni tanpa DOM supaya bisa diuji dengan node --test.
-import { SCENARIO, ROLES, ACTIVITIES, MODES, MATERIALS, RISKS, DEFAULT_PLAN, CONSTRAINTS, CONSTRAINT_TYPES, LEAN, CLASHES, BIM_LEVELS } from './data.js';
+import { SCENARIO, ROLES, ACTIVITIES, MODES, MATERIALS, RISKS, DEFAULT_PLAN, CONSTRAINTS, CONSTRAINT_TYPES, LEAN, CLASHES, BIM_LEVELS, LIFT } from './data.js';
+import { liftCalc, cleanLift, liftChecks } from './lift.js';
 import { EVENTS, eventById } from './events.js';
 
 export const MAX_WEEKS = 40;
@@ -13,10 +14,13 @@ const DONE = 0.9999;
 /** Jadwal rencana dari mode tiap aktivitas: durasi, biaya, mulai, selesai (minggu, metode jalur maju). */
 export function buildSchedule(plan) {
   const out = [];
+  const lc = LIFT ? liftCalc(LIFT, cleanLift(LIFT, plan.lift)) : null;
   for (const a of ACTIVITIES) {
     const m = MODES[plan.modes[a.id]] || MODES.normal;
-    const dur = Math.max(1, Math.round(a.dur * m.durF));
-    const cost = Math.round(a.cost * m.costF * (bimLevel(plan).directF || 1));
+    const lifting = lc && a.id === LIFT.act;
+    // paket erection: durasi dari produktivitas Rencana Angkat, biaya ditambah sewa alat, alas, rigging, dan izin
+    const dur = Math.max(1, Math.round((lifting ? lc.weeks : a.dur) * m.durF));
+    const cost = Math.round(a.cost * m.costF * (bimLevel(plan).directF || 1)) + (lifting ? lc.cost : 0);
     const start = Math.max(0, ...a.deps.map((d) => out.find((x) => x.id === d).end));
     out.push({ id: a.id, name: a.name, deps: a.deps, dur, cost, start, end: start + dur });
   }
@@ -47,8 +51,10 @@ export function planSummary(plan) {
     { ok: plan.contingencyPct >= 3 && plan.contingencyPct <= 8, text: `Kontingensi ${plan.contingencyPct} persen (wajar 3 sampai 8 persen)` },
     { ok: plan.risks.length >= 3, text: `${plan.risks.length} risiko di risk register` },
   ];
+  const lift = LIFT ? liftCalc(LIFT, cleanLift(LIFT, plan.lift)) : null;
+  if (lift) checks.push(...liftChecks(LIFT, lift));
   const readiness = Math.round((checks.filter((c) => c.ok).length / checks.length) * 100);
-  return { sched, direct, buffer, contingency, bim, total, finish, float, checks, readiness, valid: total <= SCENARIO.contract };
+  return { sched, direct, buffer, contingency, bim, total, finish, float, checks, readiness, lift, valid: total <= SCENARIO.contract };
 }
 
 export function fmt(n) {
@@ -64,6 +70,7 @@ export function effectivePlan(role, plan) {
   if (r.plans.includes('kontingensi')) p.contingencyPct = plan.contingencyPct;
   if (r.plans.includes('bim') && BIM_LEVELS[plan.bim]) p.bim = plan.bim;
   if (!BIM_LEVELS[p.bim]) p.bim = 'tanpa';
+  if (LIFT) p.lift = cleanLift(LIFT, r.plans.includes('angkat') ? plan.lift : p.lift); else delete p.lift;
   p.risks = (plan.risks || []).slice(0, 4);
   return p;
 }
@@ -95,9 +102,32 @@ export function newGame(role, rawPlan) {
     // rekaman semua tindakan pemain: cukup untuk memutar ulang permainan di server (validasi skor dan lanjut di perangkat lain)
     actions: [],
   };
+  if (LIFT) {
+    // rencana angkat yang berlaku di lapangan (bisa berubah karena kejadian); state.plan tetap rencana awal untuk putar ulang
+    state.liftPlan = { ...plan.lift };
+    state.lift = liftSnap(plan.lift);
+    // kualitas rencana awal ikut dinilai, walaupun kesalahannya diperbaiki di tengah jalan
+    const L0 = state.lift;
+    state.liftLog = { planReject: L0.reject ? 1 : 0, planCritical: L0.critical ? 1 : 0, planGround: L0.groundOk ? 0 : 1, planRig: L0.rigOk ? 0 : 1, lmi: 0, windViolation: 0, groundFail: 0, slingFail: 0, collapse: 0, swap: 0 };
+    // malam kerja di atas acuan menambah gangguan lalu lintas dan keluhan pengguna jalan
+    state.owner = clamp(state.owner - 4 * Math.max(0, plan.lift.nights - LIFT.window.base));
+    // LMI (load moment indicator) menolak beban di atas kapasitas: erection tidak bisa jalan sampai alat diganti
+    if (state.lift.reject) state.mods.push({ acts: [LIFT.act], factor: 0, weeks: 999, src: 'lmi' });
+  }
   state.currentEvent = pickEvent(state);
   return state;
 }
+
+/** Hasil hitungan Rencana Angkat yang disimpan di keadaan permainan (angka saja, aman untuk diputar ulang). */
+function liftSnap(lift) {
+  const c = liftCalc(LIFT, lift);
+  return {
+    equip: lift.equip, method: lift.method, radius: c.radius, nights: lift.nights, name: c.eq.name, n: c.n,
+    gross: c.gross, perCrane: c.perCrane, cap: c.cap, util: c.util, critical: c.critical, reject: c.reject,
+    pressure: c.pressure, allow: c.allow, groundOk: c.groundOk, wind: c.wind, rigOk: c.rigOk, area: c.area, ratio: c.ratio,
+  };
+}
+export const liftOf = (state) => state.lift || null;
 
 export function pvAt(state, w) {
   return state.acts.reduce((s, a) => s + a.cost * clamp((w - a.start) / a.dur, 0, 1), 0);
@@ -315,6 +345,11 @@ export function decide(state, optIndex) {
   state.contract += eff.contract || 0;
   state.deadline += eff.deadline || 0;
   for (const m of eff.mods || []) state.mods.push({ ...m, src: ev.id });
+  if (LIFT && state.lift) {
+    if (eff.lift) { state.liftPlan = cleanLift(LIFT, { ...state.liftPlan, ...eff.lift }); state.lift = liftSnap(state.liftPlan); }
+    if (eff.unblock) state.mods = state.mods.filter((m) => m.src !== 'lmi');
+    for (const [k, v] of Object.entries(eff.liftLog || {})) state.liftLog[k] = (state.liftLog[k] || 0) + v;
+  }
   Object.assign(state.flags, eff.flags || {});
   if (eff.chain) state.chain.push({ id: eff.chain.id, due: state.week + 1 + eff.chain.in });
   state.done.push(ev.id);
@@ -340,6 +375,7 @@ export function impactText(eff) {
   if (eff.stockout) p.push(`kehabisan material ${eff.stockout} minggu`);
   if (eff.fatigue > 0) p.push(`kelelahan +${eff.fatigue}`);
   for (const m of eff.mods || []) p.push(`produktivitas ${m.acts === 'all' ? 'semua pekerjaan' : m.acts.join(', ')} ${Math.round(m.factor * 100)}% selama ${m.weeks} minggu`);
+  if (eff.lift) p.push('rencana angkat diubah');
   if (eff.chain) p.push('memicu kejadian lanjutan');
   return p.length ? p.join(', ') : 'tanpa dampak tambahan';
 }
@@ -369,13 +405,23 @@ export function score(state) {
     w = Object.fromEntries(Object.entries(w).map(([k, v]) => [k, Math.round(v * 0.9 * 10) / 10]));
     w.lean = 10;
   }
-  const total = Math.round(Object.keys(w).reduce((s, k) => s + parts[k] * w[k], 0) / 100);
+  const collapse = !!(state.liftLog && state.liftLog.collapse);
+  if (state.lift) {
+    const lg = state.liftLog;
+    parts.angkat = collapse ? 0 : clamp(100 - lg.planReject * 45 - lg.planCritical * 20 - lg.planGround * 25 - lg.planRig * 10 - lg.windViolation * 25 - lg.groundFail * 10 - lg.slingFail * 5);
+    w = Object.fromEntries(Object.entries(w).map(([k, v]) => [k, Math.round(v * 0.85 * 10) / 10]));
+    w.angkat = 15;
+    if (collapse) parts.k3 = 0;
+  }
+  let total = Math.round(Object.keys(w).reduce((s, k) => s + parts[k] * w[k], 0) / 100);
+  // girder jatuh: pekerjaan dihentikan dan level dinyatakan gagal apa pun hasil lainnya
+  if (collapse) total = Math.min(total, 60);
   const grade = total >= 85 ? 'A' : total >= 70 ? 'B' : total >= 55 ? 'C' : 'D';
-  const gradeText = { A: 'Proyek teladan', B: 'Proyek sehat', C: 'Selesai dengan catatan', D: 'Proyek bermasalah' }[grade];
+  const gradeText = collapse ? 'Girder jatuh, pekerjaan dihentikan' : { A: 'Proyek teladan', B: 'Proyek sehat', C: 'Selesai dengan catatan', D: 'Proyek bermasalah' }[grade];
   const key = state.log.length ? state.log.reduce((a, b) => (b.harm > a.harm ? b : a)) : null;
   const unfinished = state.acts.some((a) => a.progress < DONE);
-  return { ppc: p, finish, delay, penalty, totalCost, margin, marginPct, cpi: ind.cpi, parts, weights: w, total, grade, gradeText, key, unfinished };
+  return { ppc: p, finish, delay, penalty, totalCost, margin, marginPct, cpi: ind.cpi, parts, weights: w, total, grade, gradeText, key, unfinished, collapse };
 }
 
-export const COMPONENT_MATERI = { waktu: 'jadwal', biaya: 'evm', mutu: 'mutu', k3: 'k3', logistik: 'material', stakeholder: 'kontrak', lean: 'jadwal' };
-export const COMPONENT_LABEL = { waktu: 'Waktu', biaya: 'Biaya', mutu: 'Mutu', k3: 'K3', logistik: 'Logistik', stakeholder: 'Stakeholder', lean: 'Keandalan rencana (PPC)' };
+export const COMPONENT_MATERI = { waktu: 'jadwal', biaya: 'evm', mutu: 'mutu', k3: 'k3', logistik: 'material', stakeholder: 'kontrak', lean: 'jadwal', angkat: 'angkat' };
+export const COMPONENT_LABEL = { waktu: 'Waktu', biaya: 'Biaya', mutu: 'Mutu', k3: 'K3', logistik: 'Logistik', stakeholder: 'Stakeholder', lean: 'Keandalan rencana (PPC)', angkat: 'Keselamatan angkat' };
