@@ -260,10 +260,10 @@ function viewHome() {
     ${saved ? `<div class="card row"><div><b>Permainan tersimpan di perangkat ini</b><div class="muted small">Level ${levelInfo(localSaved).level} · ${esc(SCENARIOS[localSaved].scenario.short)} · ${esc(ROLES[S.game.role].name)}, minggu ${S.game.week}</div></div><span class="spacer"></span><button class="btn" data-action="resume">Lanjutkan</button></div>` : ''}
     ${cloudSaves.map((x) => `<div class="card row cloud-save"><div><b>☁ Lanjutkan dari akun Anda</b><div class="muted small">Level ${levelInfo(x.scn).level} · ${esc(SCENARIOS[x.scn].scenario.short)} · ${esc((ROLES[x.role] || {}).name || x.role)}, minggu ${x.week} · disimpan ${esc(when(x.updated_at))}</div></div><span class="spacer"></span><button class="btn" data-action="resume-cloud" data-scn="${x.scn}">Lanjutkan</button></div>`).join('')}
     ${C.note ? `<div class="card cf-warn small">${esc(C.note)}</div>` : ''}
-    <h2 class="paths-title">Pilih jalur dan level</h2>
+    <h2 class="paths-title"><span class="step-no">1</span> Pilih jalur dan level</h2>
     <p class="muted small" style="margin:6px 0 0">Selesaikan sebuah level dengan skor minimal <b>${PASS_SCORE}</b> untuk membuka level berikutnya. Skor terbaik Anda yang dipakai, jadi percobaan ulang yang lebih buruk tidak mengunci kembali level.</p>
     <div class="paths">${PATHS.map(pathCard).join('')}</div>
-    <section class="card">
+    <section class="card" id="level-terpilih">
       <span class="pill">Jalur ${esc(cur.path.name)} · Level ${cur.level} · ${esc(SCENARIO.location)}</span>
       <h2 style="margin:8px 0 4px">${esc(SCENARIO.title)}</h2>
       <p class="muted" style="margin:0 0 12px">${esc(SCENARIO.tagline)}</p>
@@ -271,8 +271,10 @@ function viewHome() {
       ${designPair(SCENARIO.key)}
     </section>
     ${open ? '' : `<div class="lock-note card"><b>🔒 Level ${cur.level} masih terkunci.</b> ${esc(lockText(S.scn))} (${esc(SCENARIOS[levelInfo(S.scn).prev].scenario.short)}). Skor terbaik Anda di sana: ${lv[levelInfo(S.scn).prev] && lv[levelInfo(S.scn).prev].best >= 0 ? lv[levelInfo(S.scn).prev].best : 'belum ada'}.</div>`}
-    <h2 style="margin:6px 0 0">Pilih peran Anda</h2>
-    <div class="grid3">
+    ${open ? `<div class="next-step card" role="status"><span class="step-no">✓</span><div><b>Level ${cur.level} · ${esc(SCENARIO.short)} dipilih.</b><div class="small">Langkah berikutnya: pilih peran Anda di bawah untuk mulai menyusun rencana.</div></div><span class="spacer"></span><button class="btn" data-action="to-roles">Pilih peran ↓</button></div>` : ''}
+    <h2 style="margin:6px 0 0" id="pilih-peran"><span class="step-no">2</span> Pilih peran Anda</h2>
+    <p class="muted small" style="margin:4px 0 0">${open ? 'Setiap peran merencanakan bagian proyek yang berbeda. Klik salah satu kartu untuk lanjut ke tahap perencanaan.' : 'Peran bisa dipilih setelah level ini terbuka.'}</p>
+    <div class="grid3 roles-pick ${open ? 'ready' : ''}">
       ${Object.values(ROLES).map(roleCard).join('')}
     </div>
     <div class="grid3">
@@ -915,6 +917,7 @@ function gantt(acts, week, deadline, compact = false) {
 
 /* ---------------- interaksi ---------------- */
 
+let justPicked = false;
 app.addEventListener('click', (e) => {
   const t = e.target.closest('[data-action]');
   if (!t || t.disabled) return;
@@ -933,7 +936,13 @@ app.addEventListener('click', (e) => {
     S.confirm = false;
     S.screen = 'plan';
     S.game = null;
+  } else if (a === 'to-roles') {
+    play('click');
+    const h = document.getElementById('pilih-peran');
+    if (h) h.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    return;
   } else if (a === 'scn') {
+    justPicked = true;
     play(unlocked(t.dataset.scn) ? 'select' : 'locked');
     C.note = null;
     S.scn = t.dataset.scn;
@@ -1052,6 +1061,12 @@ app.addEventListener('click', (e) => {
     S.screen = 'home';
   } else return;
   render();
+  if (justPicked) {
+    // setelah memilih level, arahkan pemain ke petunjuk langkah berikutnya (atau catatan kunci)
+    justPicked = false;
+    const el = document.querySelector('.next-step') || document.querySelector('.lock-note');
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
 });
 
 app.addEventListener('change', (e) => {
