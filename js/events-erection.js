@@ -23,7 +23,8 @@ export function safestAlt(spec, cur, keep = {}) {
       const lift = cleanLift(spec, { ...cur, equip, method, radius: r, mat, rig, ...keep });
       if (keep.equip && lift.equip !== keep.equip) continue;
       const c = liftCalc(spec, lift);
-      if (c.reject || c.critical || !c.groundOk || !c.rigOk) continue;
+      // aman dengan sedikit cadangan: utilisasi di bawah batas, tanah, rigging, dan batas angin memenuhi
+      if (c.reject || c.util > c.eq.crit - 0.03 || !c.groundOk || !c.rigOk || c.wind < spec.windRef) continue;
       if (!best || c.cost < best.c.cost) best = { lift, c };
     }
   }
