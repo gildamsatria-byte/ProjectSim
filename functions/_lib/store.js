@@ -40,6 +40,15 @@ export const SCHEMA = [
     PRIMARY KEY (email, id)
   )`,
   'CREATE INDEX IF NOT EXISTS idx_achievements_time ON achievements (earned_at DESC)',
+  // Profil publik Wall of Fame: foto kecil (JPEG 160 px, maks. ~48 KB) dan nama pengguna media sosial.
+  // pid adalah id publik acak untuk URL foto, supaya email tidak pernah muncul di URL.
+  `CREATE TABLE IF NOT EXISTS profiles (
+    email TEXT PRIMARY KEY,
+    pid TEXT NOT NULL UNIQUE,
+    photo TEXT,
+    ig TEXT, fb TEXT, x TEXT, li TEXT,
+    updated_at INTEGER NOT NULL
+  )`,
 ];
 
 export const PASS = 80;
@@ -130,6 +139,97 @@ export async function addAchievements(db, email, ids, scn, now) {
   return fresh;
 }
 
+/* ---------------- profil publik: foto dan tautan media sosial ---------------- */
+
+export const SOCIAL = ['ig', 'fb', 'x', 'li'];
+const SOCIAL_RULES = {
+  ig: { hosts: ['instagram.com'], re: /^[A-Za-z0-9._]{1,30}$/ },
+  fb: { hosts: ['facebook.com', 'fb.com'], re: /^[A-Za-z0-9.]{2,50}$|^profile\.php\?id=\d{5,20}$/ },
+  x: { hosts: ['x.com', 'twitter.com'], re: /^[A-Za-z0-9_]{1,15}$/ },
+  li: { hosts: ['linkedin.com'], re: /^[A-Za-z0-9-]{3,100}$/, prefix: 'in/' },
+};
+const SOCIAL_BASE = { ig: 'https://www.instagram.com/', fb: 'https://www.facebook.com/', x: 'https://x.com/', li: 'https://www.linkedin.com/in/' };
+
+/**
+ * Ubah isian pengguna (nama pengguna, @nama, atau URL profil) menjadi nama pengguna yang aman.
+ * Hasil: string (valid), '' (dikosongkan), atau null (tidak valid).
+ */
+export function normalizeSocial(kind, raw) {
+  const rule = SOCIAL_RULES[kind];
+  let v = String(raw == null ? '' : raw).trim();
+  if (!rule) return null;
+  if (!v) return '';
+  if (v.length > 200) return null;
+  if (/^(https?:\/\/)?([a-z0-9-]+\.)*[a-z0-9-]+\.[a-z]{2,}\//i.test(v) || /^(https?:\/\/)/i.test(v)) {
+    let u;
+    try { u = new URL(/^https?:\/\//i.test(v) ? v : 'https://' + v); } catch (e) { return null; }
+    let host = u.hostname.toLowerCase();
+    const sub = /^(www|m|mobile|web|[a-z]{2})\.(.+\..+)$/.exec(host); // www., m., id. dan sejenisnya
+    if (sub && !rule.hosts.includes(host)) host = sub[2];
+    if (!rule.hosts.includes(host)) return null;
+    let path = u.pathname.replace(/^\/+|\/+$/g, '');
+    if (kind === 'fb' && path === 'profile.php' && u.searchParams.get('id')) path = 'profile.php?id=' + u.searchParams.get('id');
+    if (rule.prefix) { if (!path.startsWith(rule.prefix)) return null; path = path.slice(rule.prefix.length); }
+    v = path;
+  } else {
+    v = v.replace(/^@/, '');
+    if (rule.prefix && v.startsWith(rule.prefix)) v = v.slice(rule.prefix.length);
+  }
+  return rule.re.test(v) ? v : null;
+}
+
+export const socialUrl = (kind, handle) => (handle && SOCIAL_BASE[kind] ? SOCIAL_BASE[kind] + handle : null);
+
+const MAX_PHOTO = 48 * 1024;
+/** Foto harus JPEG dalam bentuk data URL base64, maksimal 48 KB. Hasil: base64 murni atau null. */
+export function cleanPhoto(dataUrl) {
+  const m = /^data:image\/jpeg;base64,([A-Za-z0-9+/]+={0,2})$/.exec(String(dataUrl || ''));
+  if (!m) return null;
+  let bin;
+  try { bin = atob(m[1]); } catch (e) { return null; }
+  if (bin.length < 200 || bin.length > MAX_PHOTO) return null;
+  if (bin.charCodeAt(0) !== 0xff || bin.charCodeAt(1) !== 0xd8 || bin.charCodeAt(2) !== 0xff) return null;
+  return m[1];
+}
+
+function newPid() {
+  const b = new Uint8Array(9);
+  crypto.getRandomValues(b);
+  return Array.from(b, (c) => c.toString(16).padStart(2, '0')).join('');
+}
+
+export async function getProfile(db, email) {
+  return db.prepare('SELECT pid, photo IS NOT NULL AS has_photo, ig, fb, x, li, updated_at FROM profiles WHERE email = ?1').bind(email).first();
+}
+
+/** Simpan sebagian profil. changes: { photo?: base64|null, ig?, fb?, x?, li? } (string kosong = hapus). */
+export async function saveProfile(db, email, changes, now) {
+  const cur = await db.prepare('SELECT pid, photo, ig, fb, x, li FROM profiles WHERE email = ?1').bind(email).first();
+  const next = { pid: (cur && cur.pid) || newPid(), photo: cur ? cur.photo : null, ig: cur ? cur.ig : null, fb: cur ? cur.fb : null, x: cur ? cur.x : null, li: cur ? cur.li : null };
+  if ('photo' in changes) next.photo = changes.photo || null;
+  for (const k of SOCIAL) if (k in changes) next[k] = changes[k] || null;
+  await db.prepare(
+    `INSERT INTO profiles (email, pid, photo, ig, fb, x, li, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+     ON CONFLICT(email) DO UPDATE SET photo = excluded.photo, ig = excluded.ig, fb = excluded.fb, x = excluded.x, li = excluded.li, updated_at = excluded.updated_at`,
+  ).bind(email, next.pid, next.photo, next.ig, next.fb, next.x, next.li, now).run();
+  return getProfile(db, email);
+}
+
+/** Foto untuk URL publik /api/avatar?p=pid. Hanya pemain yang tampil di Wall of Fame. */
+export async function avatar(db, pid) {
+  if (!/^[0-9a-f]{18}$/.test(String(pid || ''))) return null;
+  const r = await db.prepare('SELECT pr.photo FROM profiles pr JOIN players p ON p.email = pr.email WHERE pr.pid = ?1 AND p.show_in_fame = 1').bind(pid).first();
+  return r && r.photo ? r.photo : null;
+}
+
+/** Bentuk publik profil: URL foto bervesi dan tautan yang dibangun dari nama pengguna yang sudah divalidasi. */
+export function publicProfile(r) {
+  if (!r) return { photo: null, links: {} };
+  const links = {};
+  for (const k of SOCIAL) if (r[k]) links[k] = socialUrl(k, r[k]);
+  return { photo: r.has_photo ? `/api/avatar?p=${r.pid}&v=${r.updated_at}` : null, links };
+}
+
 /** Data Wall of Fame. Hanya pemain yang tidak menyembunyikan diri; email diganti nama publik dan penanda "me". */
 export async function fame(db, email, scns) {
   const players = await all(db.prepare(
@@ -155,16 +255,24 @@ export async function fame(db, email, scns) {
     `SELECT a.email, a.id, a.scn, a.earned_at, p.name FROM achievements a JOIN players p ON p.email = a.email
       WHERE p.show_in_fame = 1 ORDER BY a.earned_at DESC LIMIT 15`,
   ));
+  const emails = [...new Set([...players.map((p) => p.email), ...top.map((r) => r.email)])];
+  const prof = {};
+  for (let i = 0; i < emails.length; i += 50) {
+    const chunk = emails.slice(i, i + 50);
+    const rows = await all(db.prepare(`SELECT email, pid, photo IS NOT NULL AS has_photo, ig, fb, x, li, updated_at FROM profiles WHERE email IN (${chunk.map((_, j) => '?' + (j + 1)).join(',')})`).bind(...chunk));
+    for (const r of rows) prof[r.email] = publicProfile(r);
+  }
+  const pp = (e) => prof[e] || { photo: null, links: {} };
   const levels = {};
   for (const scn of scns) levels[scn] = [];
   for (const r of top) {
     const list = levels[r.scn];
     if (!list || list.length >= 3 || list.some((x) => x._e === r.email)) continue;
-    list.push({ _e: r.email, name: publicName(r.name), role: r.role, best: r.best, grade: r.grade, at: r.best_at, me: r.email === email });
+    list.push({ _e: r.email, name: publicName(r.name), photo: pp(r.email).photo, role: r.role, best: r.best, grade: r.grade, at: r.best_at, me: r.email === email });
   }
   for (const k of Object.keys(levels)) levels[k] = levels[k].map(({ _e, ...x }) => x);
   return {
-    players: players.map((p, i) => ({ rank: i + 1, name: publicName(p.name), passed: p.passed, levels: p.levels, points: p.points, badges: p.badges, me: p.email === email })),
+    players: players.map((p, i) => ({ rank: i + 1, name: publicName(p.name), ...pp(p.email), passed: p.passed, levels: p.levels, points: p.points, badges: p.badges, me: p.email === email })),
     levels,
     recent: recent.map((r) => ({ name: publicName(r.name), id: r.id, scn: r.scn, at: r.earned_at, me: r.email === email })),
   };
