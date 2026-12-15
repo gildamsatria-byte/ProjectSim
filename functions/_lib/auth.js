@@ -95,6 +95,15 @@ export function isAllowed(email, env) {
   return emails.includes(e) || domains.includes(e.split('@')[1]);
 }
 
+/**
+ * Pemilik/editor permainan (OWNER_EMAILS, dipisah koma): semua level terbuka tanpa syarat skor 80.
+ * Sengaja lewat variabel lingkungan agar email pemilik tidak tertulis di repositori publik.
+ */
+export function isOwner(email, env) {
+  const e = String(email || '').toLowerCase();
+  return !!e && list(env && env.OWNER_EMAILS).includes(e);
+}
+
 /* ---------------- verifikasi ID token Google ---------------- */
 
 let jwksCache = { at: 0, keys: null };
