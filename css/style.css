@@ -528,6 +528,10 @@ a.soc:hover { filter: brightness(1.15); }
 .mod-card { border: 1.5px solid rgba(242, 201, 138, .45); }
 .mod-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; }
 .mod-item { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; padding: 12px; border-radius: 12px; background: rgba(255, 255, 255, .04); }
+.del-confirm { border: 1.5px solid var(--red); background: rgba(240, 154, 154, .08); }
+.btn.danger { background: #D9534F; color: #fff; }
+.del-btn { padding: 4px 10px; font-size: 12.5px; }
+.del-mini { font-size: 12px; margin-left: 4px; opacity: .7; } .del-mini:hover { opacity: 1; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .fame-champ.me { color: var(--blue); }
 .ach-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }

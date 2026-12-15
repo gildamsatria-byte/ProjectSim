@@ -82,6 +82,12 @@ export function sessionCookie(value, maxAge = SESSION_TTL) {
   return COOKIE + '=' + encodeURIComponent(value) + '; Path=/; Max-Age=' + maxAge + '; HttpOnly; Secure; SameSite=Lax';
 }
 
+/** Id pemain yang tidak bisa ditebak dan tidak membuka email (HMAC). Dipakai pemilik untuk menunjuk pemain di Wall of Fame. */
+export async function playerRef(email, env) {
+  const sig = await crypto.subtle.sign('HMAC', await hmacKey(env, ['sign']), enc.encode('player-ref|' + String(email || '').toLowerCase()));
+  return Array.from(new Uint8Array(sig).slice(0, 12), (c) => c.toString(16).padStart(2, '0')).join('');
+}
+
 /* ---------------- daftar izin ---------------- */
 
 const list = (v) => String(v || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
