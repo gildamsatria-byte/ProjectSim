@@ -4,18 +4,40 @@ Game simulasi manajemen proyek konstruksi untuk Octonaut Academy (octonaut.id), 
 menyusun rencana proyek, lalu menghadapi masalah lapangan minggu demi minggu. Keputusan dinilai dengan
 indikator EVM (SPI, CPI), mutu, K3, logistik, dan kepuasan stakeholder.
 
-Saat ini ada empat skenario dalam tiga jalur: **Gedung Tinggi** (Gedung Kantor 4 Lantai), **Jalan & Jembatan**
-(Jalan Akses dan Jalan Layang), serta **Bendungan & Tanggul Air** (Bendungan Irigasi, Tanggul Laut Teluk Jakarta).
-Tiap skenario bisa dimainkan dengan tiga peran: Project Manager, Kepala Lapangan (Site Manager), dan Manajer Gudang.
+Game terdiri atas tiga jalur. Jalur **Gedung Tinggi** punya 7 level, dari Gedung Kantor 4 Lantai sampai gedung
+36 lantai dengan 4 basement metode full top-down. Tiga peran bisa dimainkan: Project Manager, Kepala Lapangan
+(Site Manager), dan Manajer Gudang.
+
+## Jalur Gedung Tinggi (7 level)
+
+| Level | Gedung | Basement | Fokus |
+|---|---|---|---|
+| 1 | 4 lantai | tanpa | Urutan kerja dasar (pondasi, struktur, MEP, finishing) |
+| 2 | 8 lantai | 1, open cut | Bored pile dan dewatering |
+| 3 | 12 lantai | 2, bottom-up | Soldier pile dan ground anchor, siklus cor per lantai |
+| 4 | 18 lantai | 2, bottom-up | Core wall jump form (siklus 7 hari), fasad dan MEP mengikuti struktur |
+| 5 | 24 lantai | 3, bottom-up | Diaphragm wall dan strutting, logistik vertikal |
+| 6 | 30 lantai | 3, semi top-down | Pelat lantai dasar dicor dulu, galian di bawahnya |
+| 7 | 36 lantai | 4, full top-down | D-wall dan king post kolom baja, atas dan bawah paralel |
+
+Level 2 sampai 7 dibangkitkan dari parameter di `js/scn-tower.js` (lantai, basement, metode, siklus lantai), lengkap
+dengan kejadian khusus per metode di `js/events-tower.js` (dewatering, anchor gagal, D-wall bocor, jump form,
+ventilasi galian, bukaan alat, king post miring, sinkronisasi atas dan bawah).
+
+**Aturan naik level**: Level N+1 baru terbuka setelah skor terbaik di Level N minimal **80** (dari peran mana pun).
+Level 1 setiap jalur selalu terbuka, percobaan ulang tidak dibatasi, dan percobaan yang lebih buruk tidak mengunci
+kembali. Uji keseimbangan memastikan pemain ahli bisa lulus di setiap level (skor 81 sampai 88), sedangkan pemain
+asal-asalan tidak (45 sampai 60). Aturan dan daftar pencapaian ada di `js/progress.js`.
 
 ## Dokumentasi
 
 Dokumentasi lengkap ada di folder [`docs/`](docs/README.md):
 
-- [Panduan pemain](docs/panduan-pemain.md): alur permainan, peran, Last Planner, BIM, skor
+- [Panduan pemain](docs/panduan-pemain.md): jalur dan level, peran, Last Planner, BIM, skor, Wall of Fame
 - [Arsitektur](docs/arsitektur.md): struktur berkas, alur modul, keadaan aplikasi, model 3D
-- [Mesin simulasi](docs/mesin-simulasi.md): rumus jadwal, progres, EVM, lean, skor
+- [Mesin simulasi](docs/mesin-simulasi.md): rumus jadwal, progres, EVM, lean, skor, rekaman tindakan
 - [Menambah skenario dan kejadian](docs/menambah-skenario.md): format data dan langkah menambah skenario
+- [Progres pemain dan Wall of Fame](docs/progres-dan-wall-of-fame.md): naik level, putar ulang, API dan tabel D1
 - [Keamanan dan deploy](docs/keamanan-dan-deploy.md): gerbang login, API, variabel lingkungan, deploy
 - [Pengujian](docs/pengujian.md): menjalankan uji dan mencoba di komputer sendiri
 
@@ -48,7 +70,23 @@ Dokumentasi lengkap ada di folder [`docs/`](docs/README.md):
 | `vendor/three-lite.min.js` | Subset three.js r187 + OrbitControls (lisensi MIT, lihat `vendor/THREE-LICENSE.txt`) |
 | `functions/` | Gerbang login di Cloudflare Pages Functions, pola yang sama dengan LiteBIM |
 
-Menambah kejadian cukup dengan menambah objek di `js/events.js`. Progres pemain disimpan di localStorage browser.
+Menambah kejadian cukup dengan menambah objek di `js/events.js`.
+
+## Simpan journey, lanjut di perangkat lain, dan Wall of Fame
+
+Setiap tindakan pemain direkam (`state.actions`). Mesin simulasi deterministik, jadi rekaman rencana + tindakan
+cukup untuk membangun ulang permainan (`js/replay.js`). Dengan begitu:
+
+- **Simpanan kecil**: satu slot per level berisi rekaman 1 sampai 5 KB, bukan seluruh keadaan permainan.
+- **Lanjut di perangkat lain**: masuk dengan akun Google yang sama, beranda menampilkan "Lanjutkan dari akun Anda".
+- **Skor tidak bisa diakali**: server memutar ulang rekaman dan menghitung skornya sendiri sebelum mencatat
+  skor terbaik, membuka level, atau memberi pencapaian. Level terkunci ditolak di server.
+- **Wall of Fame**: papan peringkat pemain (level lulus, total skor), juara tiap level, pencapaian terbaru, dan
+  21 pencapaian. Hanya nama depan dan inisial yang tampil; pemain bisa memilih tidak tampil.
+
+Penyimpanan memakai **Cloudflare D1** (binding `DB`). Tabel dibuat otomatis saat pertama dipakai
+(lihat `functions/_lib/store.js`). Bila D1 belum dipasang, game tetap jalan dan progres disimpan di browser saja;
+hasil yang tertunda karena koneksi putus dikirim ulang otomatis.
 
 ## Keamanan dan hosting (Cloudflare Pages)
 
@@ -73,10 +111,13 @@ Sama seperti LiteBIM: aplikasi harus di-host di **Cloudflare Pages** karena fold
 | `LOGIN_LOG_ENDPOINT` | Variable | Tidak | URL Apps Script pencatat pengunjung (bawaan sama dengan LiteBIM, dengan `app: ProjectSim`); `off` untuk mematikan. |
 | `CSP_REPORT_ONLY` | Variable | Tidak | `1` = CSP hanya melapor (masa uji). |
 
-4. Custom domain, misalnya `projectsim.octonaut.id`.
-5. **Google Cloud Console** → APIs & Services → Credentials → OAuth client yang dipakai LiteBIM → tambahkan domain baru
+4. **Database progres (D1)**: Workers & Pages → D1 SQL Database → Create, beri nama `projectsim`. Lalu di proyek
+   Pages: Settings → Bindings → Add → D1 database, nama variabel **`DB`**, pilih database `projectsim`
+   (Production dan Preview). Tidak perlu menjalankan migrasi; tabel dibuat otomatis.
+5. Custom domain, misalnya `projectsim.octonaut.id`.
+6. **Google Cloud Console** → APIs & Services → Credentials → OAuth client yang dipakai LiteBIM → tambahkan domain baru
    (dan `*.pages.dev` bila perlu) ke **Authorized JavaScript origins**. Tanpa ini tombol login Google menolak domain baru.
-6. Setelah mengubah variabel: Deployments → Retry deployment.
+7. Setelah mengubah variabel atau binding: Deployments → Retry deployment.
 
 ## Uji
 
@@ -84,7 +125,8 @@ Sama seperti LiteBIM: aplikasi harus di-host di **Cloudflare Pages** karena fold
 npm test
 ```
 
-Menguji backend login dan mesin simulasi (jadwal, batas kontrak, opsi terkunci, kecelakaan akibat lembur,
+Menguji backend login (45 uji), progres pemain (7 level, aturan skor 80, simpan dan lanjut, Wall of Fame dengan SQLite
+sebagai pengganti D1), dan mesin simulasi (jadwal, batas kontrak, opsi terkunci, kecelakaan akibat lembur,
 dan permainan acak untuk semua peran).
 
 Untuk mencoba tampilan tanpa login di komputer sendiri: `python3 -m http.server 8000` lalu buka `http://localhost:8000`

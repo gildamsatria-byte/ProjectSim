@@ -43,7 +43,21 @@ AC     += progres x biaya paket x (lembur ? 1,15 : 1)
 - Hambatan yang masih terbuka pada paket yang dikerjakan dibereskan mendadak satu per minggu: biaya Rp15 jt, atau
   0,4 persen nilai kontrak untuk clash tersembunyi (dicatat sebagai rework).
 - Lembur menambah kelelahan 1 per minggu, tanpa lembur berkurang 1.
-- Permainan selesai bila semua paket tuntas atau mencapai `MAX_WEEKS` (40).
+- Permainan selesai bila semua paket tuntas atau mencapai `maxWeeks(state)`, yaitu yang terbesar dari 40 dan
+  1,5 x batas waktu.
+
+## Rekaman tindakan
+
+Setiap tindakan pemain dicatat di `state.actions` agar permainan bisa diputar ulang (`js/replay.js`):
+
+| Tindakan | Dicatat oleh | Isi |
+|---|---|---|
+| `['d', i]` | `decide` | Memilih opsi ke-i |
+| `['m', cid]` | `makeReady` | Membereskan hambatan |
+| `['w', lembur, komitmen]` | `advanceWeek` | Menjalankan minggu: lembur 0/1 dan daftar paket komitmen (atau `null`) |
+
+Mesin ini deterministik (tidak ada bilangan acak), jadi rencana + rekaman yang sama selalu menghasilkan keadaan dan
+skor yang sama. Jangan menambah `Math.random()` atau waktu sistem ke mesin, karena itu merusak validasi skor di server.
 
 ## Kejadian
 
@@ -94,4 +108,6 @@ margin %      = (kontrak - total biaya) / kontrak x 100
 ```
 
 Komponen skor dijelaskan di [panduan pemain](panduan-pemain.md#5-debriefing-dan-skor). Bila ada data PPC, semua bobot
-peran dikali 0,9 dan komponen `lean` mendapat bobot 10. Momen kunci adalah entri log dengan `harm` terbesar.
+peran dikali 0,9 dan komponen `lean` mendapat bobot 10. Momen kunci adalah entri log dengan `harm` terbesar. Pada
+skenario besar, biaya di `harm` dibagi `SCENARIO.costScale` (nilai kontrak dibanding Level 1) supaya ukuran kerugian
+setara antarlevel.

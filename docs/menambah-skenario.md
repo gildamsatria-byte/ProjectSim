@@ -94,8 +94,9 @@ Ekspor `PELABUHAN_EVENTS` (sekitar 15 sampai 18 kejadian), lalu daftarkan di `js
 ```js
 import { PELABUHAN_EVENTS } from './events-pelabuhan.js';
 const SETS = { ..., pelabuhan: PELABUHAN_EVENTS };
-const ALL = [..., ...PELABUHAN_EVENTS];
 ```
+
+`ALL` dibentuk otomatis dari `SETS`.
 
 ### 3. Registri di `js/data.js`
 
@@ -105,6 +106,10 @@ export const SCENARIOS = { ..., pelabuhan: PELABUHAN };
 ```
 
 Lalu tambahkan kunci ke jalur yang sesuai di `PATHS` (`scns: [...]` menentukan urutan level), atau buat jalur baru.
+Isi `next` dengan nama level berikutnya yang "segera hadir", atau `null` bila jalur sudah lengkap.
+
+Aturan naik level, lencana "Lulus level", dan validasi server (`ALL_SCNS` di API) otomatis mengikuti `PATHS`, jadi
+tidak perlu diubah. Pencapaian khusus jalur ditambahkan di `ACHIEVEMENTS` dan `achievementsFor()` di `js/progress.js`.
 
 ### 4. Gambar
 
@@ -125,7 +130,16 @@ const kit = key === 'jalan' ? kitJalan(scene) : ... : key === 'pelabuhan' ? kitP
 Kit memetakan setiap paket pekerjaan ke objek yang tumbuh sesuai progres, serta mengisi `home`, `target`, `minD`,
 `maxD`, dan `fog` untuk kamera.
 
+### Alternatif: skenario yang dibangkitkan dari parameter
+
+Level 2 sampai 7 jalur Gedung Tinggi tidak ditulis manual. `js/scn-tower.js` berisi daftar `LEVELS` (lantai,
+basement, metode basement, nilai kontrak, siklus lantai, cadangan waktu) dan membangkitkan paket pekerjaan, biaya,
+material, risiko, hambatan, clash, dan batas waktu dari parameter itu. `js/events-tower.js` membangkitkan kejadian per
+level sesuai metode. Menambah level gedung cukup dengan menambah satu entri di `LEVELS`; skala biaya kejadian
+otomatis mengikuti `costScale`.
+
 ### 6. Uji
 
 Tambahkan uji di `tests/engine.test.mjs` seperti "skenario bendungan bisa dimainkan semua peran": panggil
-`useScenario('pelabuhan')`, mainkan dengan pilihan acak untuk tiap peran, dan pastikan permainan selesai.
+`useScenario('pelabuhan')`, mainkan dengan pilihan acak untuk tiap peran, dan pastikan permainan selesai. Untuk level yang ikut aturan naik level, tambahkan juga ke uji keseimbangan di
+`tests/progress.test.mjs` (pemain ahli harus bisa mencapai skor 80, pemain asal-asalan tidak).

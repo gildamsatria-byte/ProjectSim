@@ -13,9 +13,19 @@ Skenario dikelompokkan dalam tiga jalur. Setiap skenario adalah satu level di ja
 | Jalur | Level | Skenario | Lokasi | Kontrak | Batas waktu |
 |---|---|---|---|---|---|
 | Gedung Tinggi | 1 | Gedung Kantor 4 Lantai | Bekasi | Rp12 miliar | 24 minggu |
+| Gedung Tinggi | 2 | 8 lantai + 1 basement (open cut, dewatering) | Depok | Rp48 miliar | 42 minggu |
+| Gedung Tinggi | 3 | 12 lantai + 2 basement (bottom-up, soldier pile, ground anchor) | Jakarta Selatan | Rp96 miliar | 55 minggu |
+| Gedung Tinggi | 4 | 18 lantai + 2 basement (core wall jump form) | Jakarta Pusat | Rp165 miliar | 57 minggu |
+| Gedung Tinggi | 5 | 24 lantai + 3 basement (diaphragm wall, strutting) | TB Simatupang | Rp260 miliar | 73 minggu |
+| Gedung Tinggi | 6 | 30 lantai + 3 basement (semi top-down) | Sudirman | Rp360 miliar | 80 minggu |
+| Gedung Tinggi | 7 | 36 lantai + 4 basement (full top-down, king post) | Mega Kuningan | Rp480 miliar | 84 minggu |
 | Jalan & Jembatan | 1 | Jalan Akses dan Jalan Layang | Karawang | Rp35,4 miliar | 27 minggu |
 | Bendungan & Tanggul Air | 1 | Bendungan Irigasi | Kuningan | Rp45,9 miliar | 30 minggu |
 | Bendungan & Tanggul Air | 2 | Tanggul Laut Teluk Jakarta | Teluk Jakarta | Rp51,9 miliar | 31 minggu |
+
+**Aturan naik level**: Level 1 setiap jalur selalu terbuka. Level N+1 baru terbuka setelah skor terbaik Anda di
+Level N minimal **80**, dari peran mana pun. Percobaan ulang tidak dibatasi, dan hasil yang lebih buruk tidak mengunci
+kembali level yang sudah terbuka.
 
 Setiap skenario punya brief proyek dan gambar desain kondisi awal lahan serta rencana hasil akhir. Denda keterlambatan
 1 permil nilai kontrak per hari (dibatasi 5 persen nilai kontrak).
@@ -83,7 +93,8 @@ make-ready. BIM 4D/5D menambah look-ahead menjadi 5 minggu, kapasitas make-ready
 
 ## 5. Debriefing dan skor
 
-Permainan selesai saat semua paket tuntas atau mencapai minggu ke-40.
+Permainan selesai saat semua paket tuntas, atau dihentikan otomatis bila molor sampai minggu ke-40 atau 1,5 kali batas
+waktu (mana yang lebih besar).
 
 | Komponen | Cara hitung singkat |
 |---|---|
@@ -100,4 +111,16 @@ Skor total adalah rata-rata berbobot sesuai peran. Nilai: **A** 85 ke atas (Proy
 
 Debriefing juga menampilkan kurva S akhir, momen kunci (keputusan paling merugikan dan alternatif yang lebih baik),
 opsi yang terkunci karena kurang perencanaan, serta tautan materi belajar di octonaut.id. Skor bisa dibagikan sebagai
-gambar kartu ke Instagram, Facebook, LinkedIn, dan X. Skor terbaik per skenario dan peran disimpan di browser.
+gambar kartu ke Instagram, Facebook, LinkedIn, dan X.
+
+## 6. Simpan, lanjut di perangkat lain, dan Wall of Fame
+
+- Permainan yang sedang berjalan tersimpan otomatis di browser dan, bila penyimpanan cloud aktif, di akun Anda.
+  Masuk dengan akun Google yang sama di perangkat lain, lalu pilih **Lanjutkan dari akun Anda** di beranda.
+- Hasil permainan dikirim ke server, yang menghitung ulang skornya dari rekaman tindakan Anda. Bila koneksi putus,
+  hasil disimpan dulu di browser dan dikirim ulang otomatis.
+- **Wall of Fame** menampilkan peringkat pemain (level lulus, lalu total skor), juara tiap level, dan pencapaian
+  terbaru. Hanya nama depan dan inisial nama belakang yang tampil, tidak pernah email. Anda bisa memilih tidak tampil.
+- Ada 21 pencapaian, misalnya Lulus tiap level, Proyek Teladan (grade A), Nihil Kecelakaan, Lebih Cepat dari Jadwal,
+  Untung Sehat (margin minimal 5 persen), Last Planner (PPC minimal 90 persen), BIM Champion, Serba Bisa (lulus satu
+  level dengan ketiga peran), Master Top-Down, dan Tuntas Jalur Gedung Tinggi.

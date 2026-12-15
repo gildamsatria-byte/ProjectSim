@@ -5,10 +5,24 @@
 //   POST /api/login    tukar ID token Google dengan cookie sesi
 //   POST /api/logout   hapus cookie sesi
 //   POST /api/login-google  form dari Google (mode redirect, dipakai di HP)
+//
+// Progres pemain (butuh binding D1 bernama DB; tanpa itu dijawab 503 dan game memakai penyimpanan lokal saja):
+//   GET  /api/progress      progres level, pencapaian, dan daftar simpanan milik pemain yang masuk
+//   GET  /api/save?scn=...  rekaman permainan tersimpan untuk satu level (lanjut di perangkat lain)
+//   POST /api/save          simpan rekaman permainan yang sedang berjalan
+//   POST /api/save-delete   hapus simpanan satu level
+//   POST /api/result        kirim rekaman permainan selesai; server memutar ulang dan menghitung skor sendiri
+//   POST /api/profile       tampil atau sembunyi di Wall of Fame
+//   GET  /api/fame          Wall of Fame
 
 import { readSession, signSession, sessionCookie, verifyGoogleIdToken, isAllowed, secretReady } from '../_lib/auth.js';
 import { allow } from '../_lib/ratelimit.js';
 import { securityHeaders } from '../_lib/headers.js';
+import * as store from '../_lib/store.js';
+import { replay, recordOf, cleanPlan } from '../../js/replay.js';
+import { score } from '../../js/engine.js';
+import { PATHS } from '../../js/data.js';
+import { isUnlocked, summarizeLevels, achievementsFor, levelInfo, PASS_SCORE } from '../../js/progress.js';
 
 export const CSRF_VALUE = 'projectsim';
 const DEFAULT_LOG_ENDPOINT = 'https://script.google.com/macros/s/AKfycbyL2XdFI2n0DGYWjF5h5wM2t-OiPKqnIg6pzfW4eg4S3oFUarSuhFxQdYftr2kDbxhF/exec';
@@ -43,11 +57,13 @@ export async function handle(request, env, { fetchImpl = fetch, waitUntil = () =
     return loginRedirect(request, env, { fetchImpl, waitUntil, now });
   }
 
-  const GETS = ['me'];
-  const POSTS = ['login', 'logout'];
+  const GETS = ['me', 'progress', 'save', 'fame'];
+  const POSTS = ['login', 'logout', 'save', 'save-delete', 'result', 'profile'];
   if (!GETS.includes(route) && !POSTS.includes(route)) return fail(404, 'Rute tidak dikenal.');
-  if (GETS.includes(route) && method !== 'GET') return fail(405, 'Metode tidak diizinkan.', { allow: 'GET' });
-  if (POSTS.includes(route) && method !== 'POST') return fail(405, 'Metode tidak diizinkan.', { allow: 'POST' });
+  if (!(GETS.includes(route) && method === 'GET') && !(POSTS.includes(route) && method === 'POST')) {
+    const allowed = [GETS.includes(route) && 'GET', POSTS.includes(route) && 'POST'].filter(Boolean).join(', ');
+    return fail(405, 'Metode tidak diizinkan.', { allow: allowed });
+  }
 
   let body = {};
   if (method === 'POST') {
@@ -60,7 +76,7 @@ export async function handle(request, env, { fetchImpl = fetch, waitUntil = () =
     }
     if (request.headers.get('x-requested-with') !== CSRF_VALUE) return fail(403, 'Permintaan tidak valid.');
     const text = await request.text();
-    if (text.length > 6000) return fail(413, 'Permintaan terlalu besar.');
+    if (text.length > (route === 'save' || route === 'result' ? 96000 : 6000)) return fail(413, 'Permintaan terlalu besar.');
     if (text) { try { body = JSON.parse(text); } catch (e) { return fail(400, 'Format permintaan tidak valid.'); } }
     if (!body || typeof body !== 'object' || Array.isArray(body)) return fail(400, 'Format permintaan tidak valid.');
   }
@@ -74,6 +90,8 @@ export async function handle(request, env, { fetchImpl = fetch, waitUntil = () =
   if (route === 'logout') {
     return ok({ ok: true }, { 'set-cookie': sessionCookie('', 0) });
   }
+
+  if (route !== 'login') return data(route, request, env, url, body, { fail, ok, now });
 
   /* ----- login ----- */
   const r = await doLogin(request, env, body.credential, { fetchImpl, waitUntil, now });
@@ -144,3 +162,91 @@ async function loginRedirect(request, env, opts) {
   if (r.error) return back(r.status === 403 ? 'akun' : r.status === 429 ? 'batas' : r.status === 503 ? 'server' : 'verifikasi');
   return back('', r.cookie);
 }
+
+/* ---------------- progres pemain, simpanan, dan Wall of Fame ---------------- */
+
+const ALL_SCNS = PATHS.flatMap((p) => p.scns);
+const nowMs = (now) => (now === undefined ? Date.now() : now);
+
+async function data(route, request, env, url, body, { fail, ok, now }) {
+  const who = await readSession(request, env, now);
+  if (!who) return fail(401, 'Belum masuk.');
+  const db = env && env.DB;
+  if (!db || typeof db.prepare !== 'function') return fail(503, 'Penyimpanan cloud belum diaktifkan. Progres disimpan di perangkat ini saja.', { 'x-cloud': 'off' });
+  if (!allow('data|' + who.email, { limit: 240, windowMs: 60 * 1000, now })) return fail(429, 'Terlalu banyak permintaan. Coba lagi sebentar lagi.', { 'retry-after': '60' });
+  const t = nowMs(now);
+  const email = who.email;
+  try {
+    await store.ensureSchema(db);
+
+    if (route === 'progress') {
+      await store.upsertPlayer(db, who, t);
+      const [rows, ach, saves, me] = await Promise.all([store.progressRows(db, email), store.listAchievements(db, email), store.listSaves(db, email), store.getPlayer(db, email)]);
+      return ok({ cloud: true, passScore: PASS_SCORE, me: { name: store.publicName(who.name), showInFame: !me || me.show_in_fame === 1 }, levels: summarizeLevels(rows), achievements: ach, saves });
+    }
+
+    if (route === 'fame') {
+      return ok({ cloud: true, ...(await store.fame(db, email, ALL_SCNS)) });
+    }
+
+    if (route === 'profile') {
+      if (typeof body.showInFame !== 'boolean') return fail(400, 'Format permintaan tidak valid.');
+      await store.upsertPlayer(db, who, t);
+      await store.setShowInFame(db, email, body.showInFame);
+      return ok({ ok: true, showInFame: body.showInFame });
+    }
+
+    if (route === 'save' && request.method.toUpperCase() === 'GET') {
+      const scn = url.searchParams.get('scn') || '';
+      if (!ALL_SCNS.includes(scn)) return fail(400, 'Level tidak dikenal.');
+      const rec = await store.getSave(db, email, scn);
+      return rec ? ok({ save: rec }) : fail(404, 'Belum ada simpanan untuk level ini.');
+    }
+
+    if (route === 'save-delete') {
+      if (!ALL_SCNS.includes(body.scn)) return fail(400, 'Level tidak dikenal.');
+      await store.deleteSave(db, email, body.scn);
+      return ok({ ok: true });
+    }
+
+    // save dan result: rekaman diputar ulang di server
+    if (!ALL_SCNS.includes(body.scn)) return fail(400, 'Level tidak dikenal.');
+    const levels = summarizeLevels(await store.progressRows(db, email));
+    if (!isUnlocked(body.scn, levels)) {
+      const { level } = levelInfo(body.scn);
+      return fail(403, `Level ini masih terkunci. Raih skor ${PASS_SCORE} di Level ${level - 1} lebih dulu.`);
+    }
+    let st;
+    try {
+      st = replay({ scn: body.scn, role: body.role, plan: cleanPlan(body.scn, body.plan), actions: body.actions });
+    } catch (e) {
+      return fail(400, 'Rekaman permainan tidak valid: ' + String((e && e.message) || 'galat').slice(0, 120));
+    }
+    await store.upsertPlayer(db, who, t);
+
+    if (route === 'save') {
+      if (st.finished) return fail(409, 'Permainan sudah selesai. Kirim sebagai hasil.');
+      const rec = recordOf(st);
+      await store.putSave(db, email, { scn: st.scn, role: st.role, week: st.week, data: JSON.stringify(rec) }, t);
+      return ok({ ok: true, week: st.week, updated_at: t });
+    }
+
+    // result
+    if (!st.finished) return fail(409, 'Permainan belum selesai.');
+    const sc = score(st);
+    await store.recordResult(db, email, { scn: st.scn, role: st.role, total: sc.total, grade: sc.grade }, t);
+    await store.deleteSave(db, email, st.scn);
+    const after = summarizeLevels(await store.progressRows(db, email));
+    const fresh = await store.addAchievements(db, email, achievementsFor({ scn: st.scn, state: st, sc, levels: after }), st.scn, t);
+    const { next } = levelInfo(st.scn);
+    return ok({
+      total: sc.total, grade: sc.grade, passed: sc.total >= PASS_SCORE,
+      unlocked: next && isUnlocked(next, after) && !isUnlocked(next, levels) ? next : null,
+      levels: after, newAchievements: fresh, achievements: await store.listAchievements(db, email),
+    });
+  } catch (e) {
+    console.error('projectsim data', route, e && e.message);
+    return fail(500, 'Penyimpanan cloud sedang bermasalah. Progres tetap tersimpan di perangkat ini.');
+  }
+}
+

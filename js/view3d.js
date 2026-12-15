@@ -1,6 +1,8 @@
 // Model 3D skematik proyek. Menggambarkan progres tiap paket pekerjaan, kejadian minggu berjalan, dan lapisan BIM (clash).
 // Kanvas dibuat sekali per skenario dan dipindahkan ke slot setiap kali antarmuka digambar ulang, supaya konteks WebGL tetap hidup.
 import * as T from '../vendor/three-lite.min.js';
+import { SCENARIOS } from './data.js';
+import { TOWER_GEOM } from './scn-tower.js';
 
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
 const seq = (p, n, i) => clamp01((p || 0) * n - i); // progres bagian ke-i dari n bagian berurutan
@@ -724,6 +726,202 @@ function kitSeawall(scene) {
 }
 
 /* =====================================================================
+   Jalur Gedung Tinggi Level 2 sampai 7: gedung N lantai + B basement (open cut, bottom-up, atau top-down)
+   ===================================================================== */
+
+function kitTower(scene, t, key) {
+  const { W, D, H } = TOWER_GEOM;
+  const F = t.floors, B = t.basements, R = t.role;
+  const td = !!R.ground;
+  const height = F * H, depth = B * H;
+  const hw = W / 2 + 2.5, hd = D / 2 + 2.5; // setengah ukuran lubang galian
+  const GW = 150, GD = 120;
+  const gMat = mat('#C9CFB8'), soilMat = mat('#8C7A62'), wallSoil = mat('#6E5E49');
+  // tanah dengan lubang galian di tengah
+  const plane = (w, d, x, z) => { const m = new T.Mesh(new T.PlaneGeometry(w, d), gMat); m.rotation.x = -Math.PI / 2; m.position.set(x, -0.02, z); scene.add(m); };
+  plane((GW / 2 - hw), GD, -(hw + (GW / 2 - hw) / 2), 0);
+  plane((GW / 2 - hw), GD, hw + (GW / 2 - hw) / 2, 0);
+  plane(2 * hw, GD / 2 - hd, 0, -(hd + (GD / 2 - hd) / 2));
+  plane(2 * hw, GD / 2 - hd, 0, hd + (GD / 2 - hd) / 2);
+  const grid = new T.GridHelper(GW, 50, '#AEB59D', '#BCC2AA'); grid.position.y = 0.01; scene.add(grid);
+  // dinding tanah di sekeliling lubang (selalu ada, menutup sisi galian)
+  for (const [w, d, x, z] of [[2 * hw, 0.3, 0, -hd], [2 * hw, 0.3, 0, hd], [0.3, 2 * hd, -hw, 0], [0.3, 2 * hd, hw, 0]]) { const m = box(w, depth + 3, d, wallSoil); m.position.set(x, -depth - 3, z); scene.add(m); }
+  const pitFloor = new T.Mesh(new T.PlaneGeometry(2 * hw, 2 * hd), mat('#5E5040')); pitFloor.rotation.x = -Math.PI / 2; pitFloor.position.y = -depth - 0.4; scene.add(pitFloor);
+  const soil = tag(box(2 * hw - 0.4, depth + 0.4, 2 * hd - 0.4, soilMat), R.base); soil.position.y = -depth - 0.4; scene.add(soil);
+
+  const shed = box(9, 3.4, 6, mat('#8E99A8')); shed.position.set(-hw - 16, 0, hd + 10); scene.add(tag(shed, 'gudang'));
+  const office = box(7, 3, 3.5, mat('#F2F2EE')); office.position.set(hw + 14, 0, hd + 12); scene.add(tag(office, 'kantor'));
+  const stock = new T.Group(); stock.position.set(-hw - 6, 0, hd + 10); scene.add(stock);
+  for (let i = 0; i < 6; i++) { const b = box(1.8, 1.1, 1.8, mat(i % 2 ? '#B0753F' : '#7D8794')); b.position.set((i % 3) * 2.2, 0, Math.floor(i / 3) * 2.2); b.userData.act = 'gudang'; stock.add(b); }
+
+  // dinding penahan tanah (soldier pile, D-wall, atau lereng open cut)
+  const rwMat = mat(t.method === 'open-cut' ? '#9C8466' : '#8E99A8');
+  const rw = [[2 * hw, 0.6, 0, -hd + 0.4], [2 * hw, 0.6, 0, hd - 0.4], [0.6, 2 * hd, -hw + 0.4, 0], [0.6, 2 * hd, hw - 0.4, 0]].map(([w, d, x, z]) => { const m = tag(box(w, depth + 4, d, rwMat), R.wall); m.position.set(x, -depth - 4, z); scene.add(m); return m; });
+  // tiang bored pile di bawah dasar galian dan king post (top-down)
+  const XS = [-W / 2 + 2, -W / 6, W / 6, W / 2 - 2], ZS = [-D / 2 + 2, 0, D / 2 - 2];
+  const piles = [];
+  for (const x of XS) for (const z of ZS) { const p = tag(box(1.1, 10, 1.1, mat('#9AA0A8')), R.pile); p.position.set(x, -depth - 10.4, z); scene.add(p); piles.push(p); }
+  const kps = [];
+  if (td) for (const x of XS) for (const z of ZS) { const k = tag(box(0.55, depth + 0.4, 0.55, mat('#C9772E')), R.pile); k.position.set(x, -depth - 0.4, z); scene.add(k); kps.push(k); }
+
+  // pelat basement: index 0 = raft (paling bawah), B = pelat lantai dasar
+  const slabMat = mat('#A7ADB6');
+  const bslabs = [];
+  for (let j = 0; j <= B; j++) {
+    const act = j === 0 ? (td ? R.raft : R.base) : j === B && td ? R.ground : R.base;
+    const s = tag(box(2 * hw - 1.4, j === 0 ? 0.9 : 0.4, 2 * hd - 1.4, slabMat), act); s.position.y = -depth + j * H - (j === 0 ? 0.4 : 0.4); scene.add(s); bslabs.push(s);
+  }
+  const bcols = [];
+  for (let j = 0; j < B; j++) for (const x of XS) for (const z of ZS) { const c = tag(box(0.7, H - 0.4, 0.7, mat('#B9BEC6')), td ? R.raft : R.base); c.position.set(x, -depth + j * H, z); scene.add(c); bcols.push({ c, j }); }
+
+  // lantai atas
+  const cMat = mat('#B9BEC6'), sMat = mat('#A7ADB6'), coreMat = mat('#C3C8CF');
+  const gMat2 = mat('#6FA8DC', { transparent: true, opacity: 0.6, metalness: 0.4, roughness: 0.15 });
+  const zoneOf = []; t.zf.forEach((n, z) => { for (let j = 0; j < n; j++) zoneOf.push([z, j]); });
+  const floors = [];
+  for (let f = 0; f < F; f++) {
+    const [z] = zoneOf[f];
+    const act = R.up[z];
+    const g = new T.Group(); g.position.y = f * H + 0.4; scene.add(g);
+    const cols = [];
+    for (const x of [-W / 2 + 1, W / 2 - 1]) for (const zz of [-D / 2 + 1, D / 2 - 1]) { const c = tag(box(0.7, H, 0.7, cMat), act); c.position.set(x, 0, zz); g.add(c); cols.push(c); }
+    for (const x of [-W / 6, W / 6]) for (const zz of [-D / 2 + 1, D / 2 - 1]) { const c = tag(box(0.6, H, 0.6, cMat), act); c.position.set(x, 0, zz); g.add(c); cols.push(c); }
+    const core = tag(box(6, H, 5, coreMat), act); g.add(core);
+    const slab = tag(box(W, 0.32, D, sMat), act); slab.position.y = H - 0.32; g.add(slab);
+    const glass = [[W - 0.4, 0.12, 0, -D / 2], [W - 0.4, 0.12, 0, D / 2], [0.12, D - 0.4, -W / 2, 0], [0.12, D - 0.4, W / 2, 0]]
+      .map(([w, d, x, zz]) => { const m = tag(box(w, H - 0.4, d, gMat2), R.fas); m.position.set(x, 0, zz); g.add(m); return m; });
+    floors.push({ g, cols, core, slab, glass, z, j: zoneOf[f][1] });
+  }
+  const crown = new T.Group(); crown.position.y = height + 0.4; scene.add(crown);
+  crown.add(tag(box(10, 3.2, 8, mat('#D8CCB8')), R.up[2]));
+  const ghost = edges(10, 3.4, 8, '#B23A2E'); ghost.position.set(0, 1.7, 0); crown.add(ghost);
+  const flag = new T.Group(); flag.position.set(W / 2 - 3, 0, -D / 2 + 2); crown.add(flag);
+  flag.add(box(0.15, 6, 0.15, mat('#6B7384')));
+  const cloth = box(2.8, 1.6, 0.05, mat('#1F8A4C')); cloth.position.set(1.4, 4.3, 0); flag.add(cloth);
+  const risers = ['#D9771F', '#1F5FD1', '#C23B4A'].map((c, i) => { const r = new T.Mesh(new T.CylinderGeometry(0.3, 0.3, 1, 10).translate(0, 0.5, 0), mat(c)); r.position.set(-2 + i * 0.9, 0.4, 3); r.userData.act = R.mep; scene.add(r); return r; });
+
+  // tower crane panjat dan passenger hoist
+  const crane = new T.Group(); crane.position.set(W / 2 + 6, 0, -D / 2 - 4); scene.add(crane);
+  const yMat = mat('#E8B51E');
+  const mast = tag(box(1.3, 1, 1.3, yMat), 'crane'); crane.add(mast);
+  const jib = new T.Group(); crane.add(jib);
+  const arm = tag(box(40, 0.9, 0.9, yMat, false), 'crane'); arm.position.x = -13; jib.add(arm);
+  const cw = box(3, 1.6, 1.6, mat('#555B66'), false); cw.position.x = 6; jib.add(cw);
+  const hook = new T.Mesh(new T.CylinderGeometry(0.05, 0.05, 12, 4), new T.LineBasicMaterial({ color: '#333' })); hook.position.set(-20, -6, 0); jib.add(hook);
+  const hoist = tag(box(1.6, 1, 1.6, mat('#3E6FA8')), 'hoist'); hoist.position.set(-W / 2 - 1.6, 0, 0); scene.add(hoist);
+
+  // model BIM rencana
+  const model = new T.Group(); scene.add(model);
+  const mb = edges(W, height, D); mb.position.y = height / 2 + 0.4; model.add(mb);
+  const mbb = edges(2 * hw - 1.4, depth, 2 * hd - 1.4); mbb.position.y = -depth / 2; model.add(mbb);
+
+  let topY = 6;
+  const sv = (m, v) => { m.visible = v > 0.01; m.scale.y = Math.max(0.02, v); };
+  const pr = (p, id) => (id ? p[id] || 0 : 0);
+  return {
+    tower: true,
+    home: new T.Vector3(height * 0.95 + 45, height * 0.55 + 28, height * 1.1 + 55), target: new T.Vector3(0, Math.max(4, height * 0.42), 0),
+    minD: 20, maxD: Math.min(420, Math.max(160, height * 3)), fog: [height * 1.4 + 90, height * 3 + 220],
+    lamps: [[-hw - 4, hd + 4], [hw + 4, hd + 4], [-hw - 4, -hd - 4], [hw + 4, -hd - 4]], rainBox: [130, Math.max(50, height + 20), 110],
+    crane, jib, model,
+    names: { gudang: 'Gudang material (stok pengaman)', kantor: 'Direksi keet (kantor lapangan)', crane: 'Tower crane panjat', hoist: 'Passenger hoist' },
+    apply(p, g) {
+      const pile = pr(p, R.pile), wall = pr(p, R.wall), base = pr(p, R.base);
+      piles.forEach((m, i) => { m.visible = seq(pile, piles.length, i) > 0.5; });
+      kps.forEach((m, i) => { m.visible = seq(pile, kps.length, i) > 0.5 && pr(p, R.raft) < 0.999; });
+      rw.forEach((m) => sv(m, wall));
+      let exc, slabP;
+      if (td) {
+        exc = base;
+        bslabs.forEach((s, j) => {
+          const v = j === B ? pr(p, R.ground) : j === 0 ? pr(p, R.raft) : (base * B >= B - j ? 1 : 0);
+          s.visible = v > 0.01; s.scale.set(Math.max(0.02, Math.min(1, v * 1.2)), 1, 1);
+        });
+        bcols.forEach(({ c, j }) => { const v = seq(pr(p, R.raft), B, j); sv(c, v); });
+      } else {
+        exc = clamp01(base / 0.45);
+        slabP = clamp01((base - 0.45) / 0.55);
+        bslabs.forEach((s, j) => { const v = seq(slabP, B + 1, j); s.visible = v > 0.01; s.scale.set(Math.max(0.02, v), 1, 1); });
+        bcols.forEach(({ c, j }) => sv(c, seq(slabP, B + 1, j + 0.5)));
+      }
+      soil.scale.y = Math.max(0.001, 1 - exc); soil.visible = exc < 0.999;
+      let top = 0;
+      floors.forEach((fl) => {
+        const fp = seq(pr(p, R.up[fl.z]), t.zf[fl.z], fl.j);
+        fl.g.visible = fp > 0.01;
+        if (fl.g.visible) top = Math.max(top, fl.g.position.y + H);
+        const cp = clamp01(fp / 0.6);
+        fl.cols.forEach((c) => { c.scale.y = Math.max(0.02, cp); });
+        fl.core.scale.y = Math.max(0.02, clamp01(fp / 0.4));
+        const sp = clamp01((fp - 0.6) / 0.4);
+        fl.slab.visible = sp > 0.01; fl.slab.scale.set(Math.max(0.02, sp), 1, 1);
+        const gp = seq(pr(p, R.fas), F, Math.floor(fl.g.position.y / H));
+        fl.glass.forEach((m) => { m.visible = gp > 0.01; m.scale.x = Math.max(0.02, gp); });
+      });
+      topY = Math.max(6, top) + 4;
+      crown.visible = pr(p, R.up[2]) >= 0.999;
+      const co = g && g.log.some((l) => l.eventId === key + '_change' && !/^Tolak/.test(l.choice));
+      ghost.visible = false;
+      crown.children[0].visible = true;
+      crown.children[0].scale.y = co ? 1.4 : 1;
+      flag.visible = pr(p, R.test) >= 0.999;
+      risers.forEach((r) => { r.visible = pr(p, R.mep) > 0.01; r.scale.y = Math.max(0.05, height * pr(p, R.mep)); });
+      const mastH = Math.max(28, top + 14);
+      mast.scale.y = mastH; jib.position.y = mastH;
+      crane.visible = pile > 0.01 && pr(p, R.up[2]) < 0.999;
+      hoist.visible = top > H * 4 && pr(p, R.fin) < 0.999; hoist.scale.y = Math.max(1, top);
+    },
+    workerPos(id, s, g) {
+      const r = (n) => ((s * n) % 100) / 100;
+      const x = -W / 2 + 2 + r(37) * (W - 4), z = -D / 2 + 2 + r(53) * (D - 4);
+      const a = g.acts.find((q) => q.id === id) || { progress: 0 };
+      if (id === R.pile || id === R.wall) return [x, td && id === R.pile ? 0.2 : 0.2, id === R.wall ? (r(11) > 0.5 ? hd - 1 : -hd + 1) : z];
+      if (id === R.base) return [x, -depth * (td ? a.progress : clamp01(a.progress / 0.45)) - 0.2, z];
+      if (id === R.raft) return [x, -depth + 0.6, z];
+      if (id === R.ground) return [x, 0.6, z];
+      const zi = R.up.indexOf(id);
+      if (zi >= 0) { const below = t.zf.slice(0, zi).reduce((q, n) => q + n, 0); return [x, (below + Math.min(t.zf[zi], a.progress * t.zf[zi])) * H + 0.4, z]; }
+      return [x, Math.floor(r(71) * Math.max(1, (topY - 4) / H)) * H + 0.4, z];
+    },
+    marker(id, M) {
+      const k = String(id || '').replace(key + '_', '');
+      const midY = Math.min(topY, height * 0.5);
+      switch (k) {
+        case 'tanah': M.ring(-W / 6, -depth - 2, 0); M.sign('Lensa pasir di titik bor', -W / 6, 6, 0); break;
+        case 'dewatering': M.pulse(M.add(box(2 * hw - 2, 0.3, 2 * hd - 2, mat('#4F8FD0', { transparent: true, opacity: 0.7 })), 0, -depth * 0.6, 0)); M.sign('Air tanah naik', 0, 6, 0); break;
+        case 'longsor': M.ring(hw - 1, -depth / 2, 0, 1.6); M.sign(t.method === 'open-cut' ? 'Lereng longsor' : 'Defleksi dinding', hw, 6, 0); break;
+        case 'anchor': M.ring(-hw + 1, -depth / 2, 0); M.sign('Anchor gagal uji', -hw, 6, 0); break;
+        case 'bocor': M.ring(hw - 1, -depth * 0.7, hd / 2, 1.4); M.sign('Sambungan D-wall bocor', hw, 6, hd / 2); break;
+        case 'ambles': M.ring(hw + 6, 0.5, 0, 1.6); M.sign('Trotoar amblas', hw + 6, 6, 0); break;
+        case 'kingpost': M.ring(XS[1], -depth / 2, ZS[1]); M.sign('King post miring', XS[1], 6, ZS[1]); break;
+        case 'ventilasi': M.pulse(M.add(box(8, 2, 6, mat('#9AA0A8', { transparent: true, opacity: 0.5 })), 0, -depth * 0.6, 0)); M.sign('Gas CO di galian', 0, 6, 0); break;
+        case 'bukaan': M.ring(W / 4, 0.6, 0); M.sign('Bukaan alat sempit', W / 4, 6, 0); break;
+        case 'sinkron': M.ring(0, 0.6, 0); M.ring(0, topY - 3, 0); M.sign('Pump diperebutkan atas-bawah', 0, topY + 2, 0); break;
+        case 'crane': M.ring(crane.position.x, jib.position.y, crane.position.z, 1.6); M.sign('Crane rusak', crane.position.x, jib.position.y + 5, crane.position.z); break;
+        case 'besi': M.ring(-hw - 6, 1.5, hd + 10); M.sign('Besi D25 telat', -hw - 6, 6, hd + 10); break;
+        case 'mandor': M.ring(-hw - 10, 1.2, hd + 6, 0.9); M.sign('Mandor protes', -hw - 10, 5, hd + 6); break;
+        case 'jumpform': M.ring(0, topY - 3, 0); M.sign('Jump form melambat', 0, topY + 2, 0); break;
+        case 'angin': M.sign('Angin 20 m/s', 0, topY + 4, 0); break;
+        case 'tukang': M.sign('Tukang kurang 30%', 0, midY + 4, 0); break;
+        case 'hujan': M.sign('Hujan deras', 0, topY + 3, 0); break;
+        case 'beton': { const s = M.add(box(W + 0.5, 0.5, D + 0.5, M.red), 0, Math.max(H, topY - 2 * H), 0); M.pulse(s); M.sign('Uji beton gagal', 0, topY + 2, 0); break; }
+        case 'penurunan': M.ring(-W / 6, 1, 0); M.sign('Penurunan 25 mm', -W / 6, 6, 0); break;
+        case 'fasad': M.ring(0, midY, D / 2 + 0.5, 1.4); M.sign('Panel fasad telat', 0, midY + 4, D / 2); break;
+        case 'clash': M.ring(W / 4, midY, 0); M.sign('Clash ducting vs balok', W / 4, midY + 4, 0); break;
+        case 'change': ghost.visible = true; M.sign('Change order lantai atas', 0, topY + 5, 0); break;
+        case 'kecelakaan': M.ring(W / 2, midY, D / 2); M.sign('Pekerja terjatuh', W / 2, midY + 4, D / 2); break;
+        case 'termin': M.ring(hw + 14, 3.4, hd + 12, 0.9); M.sign('Termin telat', hw + 14, 6.5, hd + 12); break;
+        case 'slf': M.ring(0, 2, 0); M.sign('Uji fire system gagal', 0, 7, 0); break;
+        default: break;
+      }
+      if (k !== 'change') ghost.visible = false;
+    },
+    rainEvent: (id) => /_(hujan|angin|dewatering)$/.test(String(id || '')),
+    topY: () => topY,
+  };
+}
+
+/* =====================================================================
    Kerangka bersama: kamera, cahaya, pekerja, lampu, hujan, penanda, lapisan BIM
    ===================================================================== */
 
@@ -746,9 +944,10 @@ function build(container, key) {
   scene.add(new T.HemisphereLight('#ffffff', '#8a8f80', 1.2));
   const sun = new T.DirectionalLight('#ffffff', 1.6); sun.position.set(30, 50, 20); scene.add(sun);
 
-  const kit = key === 'jalan' ? kitJalan(scene) : key === 'bendungan' ? kitBendungan(scene) : key === 'seawall' ? kitSeawall(scene) : kitGedung(scene);
+  const tw = SCENARIOS[key] && SCENARIOS[key].tower;
+  const kit = tw ? kitTower(scene, tw, key) : key === 'jalan' ? kitJalan(scene) : key === 'bendungan' ? kitBendungan(scene) : key === 'seawall' ? kitSeawall(scene) : kitGedung(scene);
   scene.fog = new T.Fog(scene.background, kit.fog[0], kit.fog[1]);
-  const camera = new T.PerspectiveCamera(42, 2, 0.5, 500);
+  const camera = new T.PerspectiveCamera(42, 2, 0.5, 900);
   camera.position.copy(kit.home);
   const controls = new T.OrbitControls(camera, canvas);
   controls.target.copy(kit.target);
@@ -894,8 +1093,8 @@ function loop(t) {
   }
   V.kit.apply(V.shown, V.game);
   if (V.kit.tick) V.kit.tick(dt);
-  if (V.kit.crane.visible && V.key === 'gedung') V.kit.jib.rotation.y += dt * (moving ? 0.9 : 0.15);
-  if (V.kit.crane.visible && V.key !== 'gedung') V.kit.jib.rotation.y = Math.sin(t / 1600) * 0.35;
+  if (V.kit.crane.visible && (V.key === 'gedung' || V.kit.tower)) V.kit.jib.rotation.y += dt * (moving ? 0.9 : 0.15);
+  if (V.kit.crane.visible && V.key !== 'gedung' && !V.kit.tower) V.kit.jib.rotation.y = Math.sin(t / 1600) * 0.35;
   const s = 1 + Math.sin(t / 220) * 0.18;
   V.pulse.forEach((m) => m.scale.setScalar(s));
   if (V.bim) V.bimLayer.children.forEach((m) => { if (m.isMesh) m.scale.setScalar(1 + Math.sin(t / 300) * 0.12); });
