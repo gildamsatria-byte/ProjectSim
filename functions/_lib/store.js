@@ -42,13 +42,20 @@ export const SCHEMA = [
   'CREATE INDEX IF NOT EXISTS idx_achievements_time ON achievements (earned_at DESC)',
   // Profil publik Wall of Fame: foto kecil (JPEG 160 px, maks. ~48 KB) dan nama pengguna media sosial.
   // pid adalah id publik acak untuk URL foto, supaya email tidak pernah muncul di URL.
+  // Moderasi: foto baru masuk ke pending dan baru tampil (photo) setelah disetujui pemilik.
+  // photo_status: 'pending' | 'rejected' | NULL (tidak ada yang menunggu).
   `CREATE TABLE IF NOT EXISTS profiles (
     email TEXT PRIMARY KEY,
     pid TEXT NOT NULL UNIQUE,
     photo TEXT,
+    photo_v INTEGER,
+    pending TEXT,
+    pending_at INTEGER,
+    photo_status TEXT,
     ig TEXT, fb TEXT, x TEXT, li TEXT,
     updated_at INTEGER NOT NULL
   )`,
+  'CREATE INDEX IF NOT EXISTS idx_profiles_pending ON profiles (pending_at) WHERE pending IS NOT NULL',
 ];
 
 export const PASS = 80;
@@ -198,28 +205,66 @@ function newPid() {
   return Array.from(b, (c) => c.toString(16).padStart(2, '0')).join('');
 }
 
+const PROFILE_COLS = 'pid, photo IS NOT NULL AS has_photo, photo_v, pending IS NOT NULL AS has_pending, pending_at, photo_status, ig, fb, x, li';
+
 export async function getProfile(db, email) {
-  return db.prepare('SELECT pid, photo IS NOT NULL AS has_photo, ig, fb, x, li, updated_at FROM profiles WHERE email = ?1').bind(email).first();
+  return db.prepare(`SELECT ${PROFILE_COLS} FROM profiles WHERE email = ?1`).bind(email).first();
 }
 
-/** Simpan sebagian profil. changes: { photo?: base64|null, ig?, fb?, x?, li? } (string kosong = hapus). */
-export async function saveProfile(db, email, changes, now) {
-  const cur = await db.prepare('SELECT pid, photo, ig, fb, x, li FROM profiles WHERE email = ?1').bind(email).first();
-  const next = { pid: (cur && cur.pid) || newPid(), photo: cur ? cur.photo : null, ig: cur ? cur.ig : null, fb: cur ? cur.fb : null, x: cur ? cur.x : null, li: cur ? cur.li : null };
-  if ('photo' in changes) next.photo = changes.photo || null;
-  for (const k of SOCIAL) if (k in changes) next[k] = changes[k] || null;
+/**
+ * Simpan sebagian profil. changes: { photo?: base64|null, ig?, fb?, x?, li? } (string kosong = hapus).
+ * Foto baru menunggu moderasi, kecuali approve = true (unggahan pemilik). Foto lama tetap tampil selama menunggu.
+ * photo: null menghapus foto yang tampil dan yang menunggu.
+ */
+export async function saveProfile(db, email, changes, now, { approve = false } = {}) {
+  const cur = await db.prepare('SELECT pid, photo, photo_v, pending, pending_at, photo_status, ig, fb, x, li FROM profiles WHERE email = ?1').bind(email).first();
+  const n = cur ? { ...cur } : { pid: newPid(), photo: null, photo_v: null, pending: null, pending_at: null, photo_status: null, ig: null, fb: null, x: null, li: null };
+  if ('photo' in changes) {
+    if (!changes.photo) Object.assign(n, { photo: null, photo_v: null, pending: null, pending_at: null, photo_status: null });
+    else if (approve) Object.assign(n, { photo: changes.photo, photo_v: now, pending: null, pending_at: null, photo_status: null });
+    else Object.assign(n, { pending: changes.photo, pending_at: now, photo_status: 'pending' });
+  }
+  for (const k of SOCIAL) if (k in changes) n[k] = changes[k] || null;
   await db.prepare(
-    `INSERT INTO profiles (email, pid, photo, ig, fb, x, li, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
-     ON CONFLICT(email) DO UPDATE SET photo = excluded.photo, ig = excluded.ig, fb = excluded.fb, x = excluded.x, li = excluded.li, updated_at = excluded.updated_at`,
-  ).bind(email, next.pid, next.photo, next.ig, next.fb, next.x, next.li, now).run();
+    `INSERT INTO profiles (email, pid, photo, photo_v, pending, pending_at, photo_status, ig, fb, x, li, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
+     ON CONFLICT(email) DO UPDATE SET photo = excluded.photo, photo_v = excluded.photo_v, pending = excluded.pending, pending_at = excluded.pending_at,
+       photo_status = excluded.photo_status, ig = excluded.ig, fb = excluded.fb, x = excluded.x, li = excluded.li, updated_at = excluded.updated_at`,
+  ).bind(email, n.pid, n.photo, n.photo_v, n.pending, n.pending_at, n.photo_status, n.ig, n.fb, n.x, n.li, now).run();
   return getProfile(db, email);
 }
 
-/** Foto untuk URL publik /api/avatar?p=pid. Hanya pemain yang tampil di Wall of Fame. */
+/** Foto yang sudah disetujui, untuk URL /api/avatar?p=pid. Hanya pemain yang tampil di Wall of Fame. */
 export async function avatar(db, pid) {
   if (!/^[0-9a-f]{18}$/.test(String(pid || ''))) return null;
   const r = await db.prepare('SELECT pr.photo FROM profiles pr JOIN players p ON p.email = pr.email WHERE pr.pid = ?1 AND p.show_in_fame = 1').bind(pid).first();
   return r && r.photo ? r.photo : null;
+}
+
+/** Foto yang menunggu moderasi: hanya untuk pemiliknya sendiri (email cocok) atau moderator (anyone = true). */
+export async function pendingPhoto(db, pid, email, anyone) {
+  if (!/^[0-9a-f]{18}$/.test(String(pid || ''))) return null;
+  const r = await db.prepare('SELECT email, pending FROM profiles WHERE pid = ?1').bind(pid).first();
+  if (!r || !r.pending || (!anyone && r.email !== email)) return null;
+  return r.pending;
+}
+
+/** Antrean moderasi foto, yang terlama dulu. */
+export async function moderationQueue(db) {
+  const rows = await all(db.prepare(
+    `SELECT pr.pid, pr.pending_at, p.name, pr.photo IS NOT NULL AS has_photo FROM profiles pr JOIN players p ON p.email = pr.email
+      WHERE pr.pending IS NOT NULL ORDER BY pr.pending_at ASC LIMIT 50`,
+  ));
+  return rows.map((r) => ({ pid: r.pid, name: publicName(r.name), at: r.pending_at, replaces: !!r.has_photo, url: `/api/avatar?p=${r.pid}&pending=1&v=${r.pending_at}` }));
+}
+
+/** Setujui (pending menjadi foto yang tampil) atau tolak (pending dibuang, pemain diberi tahu). */
+export async function moderate(db, pid, approve, now) {
+  if (!/^[0-9a-f]{18}$/.test(String(pid || ''))) return false;
+  const q = approve
+    ? 'UPDATE profiles SET photo = pending, photo_v = ?2, pending = NULL, pending_at = NULL, photo_status = NULL, updated_at = ?2 WHERE pid = ?1 AND pending IS NOT NULL'
+    : "UPDATE profiles SET pending = NULL, pending_at = NULL, photo_status = 'rejected', updated_at = ?2 WHERE pid = ?1 AND pending IS NOT NULL";
+  const r = await db.prepare(q).bind(pid, now).run();
+  return !!(r && r.meta && r.meta.changes);
 }
 
 /** Bentuk publik profil: URL foto bervesi dan tautan yang dibangun dari nama pengguna yang sudah divalidasi. */
@@ -227,7 +272,19 @@ export function publicProfile(r) {
   if (!r) return { photo: null, links: {} };
   const links = {};
   for (const k of SOCIAL) if (r[k]) links[k] = socialUrl(k, r[k]);
-  return { photo: r.has_photo ? `/api/avatar?p=${r.pid}&v=${r.updated_at}` : null, links };
+  return { photo: r.has_photo ? `/api/avatar?p=${r.pid}&v=${r.photo_v}` : null, links };
+}
+
+/** Profil untuk pemiliknya sendiri: ditambah status moderasi foto dan nama pengguna mentah untuk formulir. */
+export function ownProfile(r) {
+  const handles = {};
+  for (const k of SOCIAL) handles[k] = (r && r[k]) || '';
+  return {
+    ...publicProfile(r),
+    handles,
+    photoStatus: (r && r.photo_status) || null,
+    pendingPhoto: r && r.has_pending ? `/api/avatar?p=${r.pid}&pending=1&v=${r.pending_at}` : null,
+  };
 }
 
 /** Data Wall of Fame. Hanya pemain yang tidak menyembunyikan diri; email diganti nama publik dan penanda "me". */
@@ -259,7 +316,7 @@ export async function fame(db, email, scns) {
   const prof = {};
   for (let i = 0; i < emails.length; i += 50) {
     const chunk = emails.slice(i, i + 50);
-    const rows = await all(db.prepare(`SELECT email, pid, photo IS NOT NULL AS has_photo, ig, fb, x, li, updated_at FROM profiles WHERE email IN (${chunk.map((_, j) => '?' + (j + 1)).join(',')})`).bind(...chunk));
+    const rows = await all(db.prepare(`SELECT email, ${PROFILE_COLS} FROM profiles WHERE email IN (${chunk.map((_, j) => '?' + (j + 1)).join(',')})`).bind(...chunk));
     for (const r of rows) prof[r.email] = publicProfile(r);
   }
   const pp = (e) => prof[e] || { photo: null, links: {} };

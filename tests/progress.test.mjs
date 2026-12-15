@@ -412,8 +412,50 @@ test('API profil: foto JPEG kecil, tautan media sosial dinormalisasi, tampil di 
   assert.equal(r.status, 200, JSON.stringify(r.json));
   assert.deepEqual(r.json.handles, { ig: 'sari.w', fb: 'sari.wulandari', x: 'sari_w', li: 'sari-wulandari' });
   assert.equal(r.json.links.x, 'https://x.com/sari_w');
-  assert.match(r.json.photo, /^\/api\/avatar\?p=[0-9a-f]{18}&v=\d+$/);
-  const photoUrl = r.json.photo;
+  // foto pemain menunggu moderasi: belum tampil, tetapi bisa dilihat pemiliknya sendiri
+  assert.equal(r.json.photo, null);
+  assert.equal(r.json.photoStatus, 'pending');
+  const pendUrl = r.json.pendingPhoto;
+  assert.match(pendUrl, /^\/api\/avatar\?p=[0-9a-f]{18}&pending=1&v=\d+$/);
+  const pid = /p=([0-9a-f]+)/.exec(pendUrl)[1];
+  const get = (u, c) => handle(new Request('https://projectsim.test' + u, { headers: { cookie: c } }), env, { now: clock });
+  assert.equal((await get(pendUrl, sari)).status, 200);
+  assert.equal((await get(pendUrl, budi)).status, 404);
+
+  // hanya pemilik yang bisa memoderasi
+  r = await api(env, budi, 'moderation');
+  assert.equal(r.status, 403);
+  r = await api(env, budi, 'moderate', { pid, approve: true });
+  assert.equal(r.status, 403);
+  const owner = await session('pemilik@example.com', 'Pemilik Game');
+  env.OWNER_EMAILS = 'pemilik@example.com';
+  r = await api(env, owner, 'moderation');
+  assert.equal(r.json.queue.length, 1);
+  assert.equal(r.json.queue[0].name, 'Sari W.');
+  assert.equal((await get(r.json.queue[0].url, owner)).status, 200);
+
+  // ditolak: pemain diberi tahu
+  r = await api(env, owner, 'moderate', { pid, approve: false });
+  assert.equal(r.status, 200);
+  assert.equal(r.json.queue.length, 0);
+  r = await api(env, sari, 'progress');
+  assert.equal(r.json.me.photoStatus, 'rejected');
+  assert.equal(r.json.me.pendingPhoto, null);
+
+  // unggah lagi lalu disetujui
+  r = await api(env, sari, 'profile', { photo: jpeg(4000) });
+  assert.equal(r.json.photoStatus, 'pending');
+  r = await api(env, owner, 'moderate', { pid, approve: true });
+  assert.equal(r.status, 200);
+  r = await api(env, sari, 'progress');
+  assert.equal(r.json.me.photoStatus, null);
+  assert.match(r.json.me.photo, /^\/api\/avatar\?p=[0-9a-f]{18}&v=\d+$/);
+  const photoUrl = r.json.me.photo;
+
+  // foto pemilik langsung tampil tanpa moderasi
+  r = await api(env, owner, 'profile', { photo: jpeg(3000) });
+  assert.ok(r.json.photo);
+  assert.equal(r.json.photoStatus, null);
 
   // progres memuat profil sendiri
   r = await api(env, sari, 'progress');

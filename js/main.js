@@ -64,7 +64,7 @@ async function initCloud() {
       C.state = 'on';
       applyProgress(r.json);
       await flushPending();
-      if (S.screen === 'fame') loadFame();
+      if (S.screen === 'fame') { loadFame(); loadModeration(); }
     } else C.state = 'off';
   } catch (e) { C.state = 'off'; }
   render();
@@ -497,17 +497,52 @@ function profileCard() {
   const h = C.linkDraft || C.me.handles || {};
   const P = C.profMsg;
   return `<section class="card prof-card"><h3>Profil Wall of Fame saya</h3>
-    <p class="muted small" style="margin-top:0">Foto dan tautan ini tampil di papan peringkat untuk semua pemain yang masuk. Kosongkan kolom untuk menghapus tautan.</p>
+    <p class="muted small" style="margin-top:0">Foto dan tautan ini tampil di papan peringkat untuk semua pemain yang masuk. ${C.me.owner ? 'Sebagai pemilik, foto Anda langsung tampil.' : 'Foto baru ditinjau dulu oleh pengelola sebelum tampil.'} Kosongkan kolom untuk menghapus tautan.</p>
+    ${C.me.pendingPhoto ? `<div class="mod-note pending" role="status"><b>⏳ Foto Anda sedang menunggu persetujuan.</b> Pengelola akan meninjaunya lebih dulu. Setelah disetujui, foto akan tampil di Wall of Fame. ${C.me.photo ? 'Sementara itu, foto lama Anda yang tetap tampil.' : 'Sementara itu, papan peringkat menampilkan inisial nama Anda.'}</div>` : ''}
+    ${!C.me.pendingPhoto && C.me.photoStatus === 'rejected' ? '<div class="mod-note rejected" role="status"><b>Foto terakhir Anda tidak disetujui.</b> Silakan unggah foto lain yang sopan dan menampilkan diri Anda.</div>' : ''}
     <div class="prof-row">
-      <div class="prof-photo">${C.me.photo ? `<img class="ava-l" src="${esc(C.me.photo)}" alt="Foto profil Anda" width="96" height="96">` : `<span class="ava-l ava-i" aria-hidden="true">${initials(C.me.name)}</span>`}
-        <label class="btn ghost small-btn">${C.me.photo ? 'Ganti foto' : 'Tambah foto'}<input type="file" accept="image/*" data-action="photo-file" class="sr-only"></label>
-        ${C.me.photo ? '<button class="linkbtn" data-action="photo-del">Hapus foto</button>' : ''}
+      <div class="prof-photo">${C.me.pendingPhoto
+        ? `<span class="ava-wrap"><img class="ava-l is-pending" src="${esc(C.me.pendingPhoto)}" alt="Foto baru Anda, menunggu persetujuan" width="96" height="96"><span class="ava-badge" title="Menunggu persetujuan">⏳</span></span>`
+        : C.me.photo ? `<img class="ava-l" src="${esc(C.me.photo)}" alt="Foto profil Anda" width="96" height="96">` : `<span class="ava-l ava-i" aria-hidden="true">${initials(C.me.name)}</span>`}
+        <label class="btn ghost small-btn">${C.me.photo || C.me.pendingPhoto ? 'Ganti foto' : 'Tambah foto'}<input type="file" accept="image/*" data-action="photo-file" class="sr-only"></label>
+        ${C.me.photo || C.me.pendingPhoto ? '<button class="linkbtn" data-action="photo-del">Hapus foto</button>' : ''}
       </div>
       <div class="prof-links">${SOCIALS.map((x) => `<label class="prof-f"><span class="soc soc-${x.k}" aria-hidden="true">${x.short}</span><span class="sr-only">${x.name}</span><input type="text" data-link="${x.k}" value="${esc(h[x.k] || '')}" placeholder="${esc(x.ph)}" maxlength="200" autocomplete="off" spellcheck="false"></label>`).join('')}
         <div class="row"><button class="btn" data-action="links-save" ${C.profBusy ? 'disabled' : ''}>${C.profBusy ? 'Menyimpan…' : 'Simpan tautan'}</button>${P ? `<span class="small ${P.err ? 'neg' : 'pos'}" role="status">${esc(P.text)}</span>` : ''}</div>
       </div>
     </div>
   </section>`;
+}
+
+function moderationCard() {
+  if (C.state !== 'on' || !C.me || !C.me.owner) return '';
+  const q = C.modQueue;
+  const list = !q ? '<p class="muted small">Memuat antrean…</p>' : !q.length ? '<p class="muted small">Tidak ada foto yang menunggu persetujuan.</p>'
+    : `<div class="mod-grid">${q.map((x) => `<div class="mod-item"><img class="ava-l" src="${esc(x.url)}" alt="Foto dari ${esc(x.name)}" width="96" height="96" loading="lazy">
+        <div class="small"><b>${esc(x.name)}</b><br><span class="muted">${esc(when(x.at))}${x.replaces ? ' · mengganti foto lama' : ''}</span></div>
+        <div class="row"><button class="btn small-btn" data-action="mod-ok" data-pid="${esc(x.pid)}" ${C.modBusy ? 'disabled' : ''}>Setujui</button><button class="btn ghost small-btn" data-action="mod-no" data-pid="${esc(x.pid)}" ${C.modBusy ? 'disabled' : ''}>Tolak</button></div></div>`).join('')}</div>`;
+  return `<section class="card mod-card"><h3>🛡 Moderasi foto${q && q.length ? ` (${q.length} menunggu)` : ''}</h3><p class="muted small" style="margin-top:0">Hanya terlihat oleh pemilik. Foto pemain baru tampil di Wall of Fame setelah Anda setujui. Pemain yang fotonya ditolak akan diberi tahu untuk mengunggah foto lain.</p>${list}</section>`;
+}
+
+async function loadModeration() {
+  if (C.state !== 'on' || !C.me || !C.me.owner) return;
+  try {
+    const r = await cloud.api('/api/moderation');
+    if (r.status === 200 && r.json) C.modQueue = r.json.queue || [];
+  } catch (e) { /* coba lagi saat halaman dibuka ulang */ }
+  if (S.screen === 'fame') render();
+}
+
+async function moderatePhoto(pid, approve) {
+  C.modBusy = true; render();
+  try {
+    const r = await cloud.api('/api/moderate', { pid, approve });
+    if (r.status === 200 && r.json) C.modQueue = r.json.queue || [];
+    else await loadModeration();
+    if (approve) { C.fame = null; loadFame(); }
+  } catch (e) { /* biarkan antrean apa adanya */ }
+  C.modBusy = false;
+  render();
 }
 
 function readLinkDraft() {
@@ -521,7 +556,7 @@ async function saveProfile(body, okText) {
   try {
     const r = await cloud.api('/api/profile', body);
     if (r.status === 200 && r.json) {
-      Object.assign(C.me, { photo: r.json.photo, links: r.json.links, handles: r.json.handles, showInFame: r.json.showInFame });
+      Object.assign(C.me, { photo: r.json.photo, links: r.json.links, handles: r.json.handles, showInFame: r.json.showInFame, photoStatus: r.json.photoStatus, pendingPhoto: r.json.pendingPhoto });
       if ('links' in body) C.linkDraft = null;
       C.profMsg = { text: okText };
       C.fame = null; loadFame();
@@ -552,6 +587,7 @@ function viewFame() {
   return `<div class="stack">
     <section class="card row fame-head"><div><div class="kicker">OCTONAUT PROJECT SIM</div><h1 style="margin:2px 0">🏆 Wall of Fame</h1><p class="muted" style="margin:0">Pemain terbaik, juara tiap level, dan pencapaian terbaru. Yang tampil hanya nama depan dan inisial, ditambah foto dan tautan media sosial bila Anda mengisinya. Email tidak pernah ditampilkan.</p></div><span class="spacer"></span><button class="btn ghost" data-action="home">Kembali ke menu</button></section>
     ${C.state === 'on' ? `<label class="toggle fame-opt"><input type="checkbox" data-action="show-fame" ${show ? 'checked' : ''}><span><b>Tampilkan saya di Wall of Fame</b><br><span class="small muted">${show ? `Tampil sebagai "${esc((C.me && C.me.name) || 'Anda')}".` : 'Anda disembunyikan dari papan peringkat publik. Progres tetap tersimpan.'}</span></span></label>` : ''}
+    ${moderationCard()}
     ${profileCard()}
     ${board}
     <section class="card"><h3>Pencapaian saya (${mine.size} dari ${ACHIEVEMENTS.length})</h3>
@@ -1029,6 +1065,10 @@ app.addEventListener('click', (e) => {
     C.linkDraft = links;
     saveProfile({ links }, 'Tautan tersimpan.');
     return;
+  } else if (a === 'mod-ok' || a === 'mod-no') {
+    play(a === 'mod-ok' ? 'select' : 'click');
+    moderatePhoto(t.dataset.pid, a === 'mod-ok');
+    return;
   } else if (a === 'photo-del') {
     play('click');
     C.linkDraft = readLinkDraft();
@@ -1054,7 +1094,7 @@ app.addEventListener('click', (e) => {
   } else if (a === 'fame') {
     play('click');
     S.screen = 'fame';
-    loadFame();
+    loadFame(); loadModeration();
     window.scrollTo({ top: 0 });
   } else if (a === 'next-level') {
     play('select');
@@ -1194,7 +1234,7 @@ app.addEventListener('change', (e) => {
     const f = t.files && t.files[0];
     if (!f) return;
     C.linkDraft = readLinkDraft();
-    shrinkPhoto(f).then((url) => saveProfile({ photo: url }, 'Foto tersimpan.')).catch((err) => { C.profMsg = { err: true, text: err.message }; render(); });
+    shrinkPhoto(f).then((url) => saveProfile({ photo: url }, C.me && C.me.owner ? 'Foto tersimpan.' : 'Foto terkirim dan menunggu persetujuan pengelola.')).catch((err) => { C.profMsg = { err: true, text: err.message }; render(); });
     return;
   } else return;
   render();
@@ -1208,7 +1248,7 @@ top.addEventListener('click', (e) => {
   const gm = e.target.closest('[data-action=gm-restart],[data-action=gm-quit]');
   if (gm && S.game && !S.game.finished) { play('warn'); S.menu = gm.dataset.action === 'gm-restart' ? 'restart' : 'stop'; render(); return; }
   if (e.target.closest('[data-action=sound]')) { setSound(!soundOn()); play('select'); renderTop(); return; }
-  if (e.target.closest('[data-action=fame]')) { play('click'); S.screen = 'fame'; loadFame(); render(); window.scrollTo({ top: 0 }); return; }
+  if (e.target.closest('[data-action=fame]')) { play('click'); S.screen = 'fame'; loadFame(); loadModeration(); render(); window.scrollTo({ top: 0 }); return; }
   if (e.target.closest('[data-action=home]')) { play('click'); S.screen = 'home'; render(); }
 });
 
