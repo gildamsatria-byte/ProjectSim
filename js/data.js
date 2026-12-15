@@ -2,6 +2,8 @@ import { JALAN } from './scn-jalan.js';
 import { BENDUNGAN } from './scn-bendungan.js';
 import { SEAWALL } from './scn-seawall.js';
 import { TOWERS, TOWER_LEVELS } from './scn-tower.js';
+import { BRIDGES, BRIDGE_LEVELS } from './scn-jembatan.js';
+import { DAMS, DAM_LEVELS } from './scn-air.js';
 
 // Data skenario "Gedung Kantor 4 Lantai". Semua angka biaya dalam juta rupiah (Rp jt), waktu dalam minggu.
 // Angka ini usulan awal untuk prototipe dan akan diseimbangkan setelah uji main.
@@ -164,13 +166,15 @@ export const SCENARIOS = {
   bendungan: BENDUNGAN,
   seawall: SEAWALL,
   ...TOWERS,
+  ...BRIDGES,
+  ...DAMS,
 };
 
 /** Jalur Project Sim berdasarkan tipe proyek. Tiap jalur berisi skenario berurutan sebagai level. */
 export const PATHS = [
   { id: 'gedung', name: 'Gedung Tinggi', desc: 'Dari gedung 4 lantai sampai menara 36 lantai dengan 4 basement metode top-down. Naik level dengan skor minimal 80.', scns: ['gedung', ...TOWER_LEVELS], next: null },
-  { id: 'jalan', name: 'Jalan & Jembatan', desc: 'Infrastruktur transportasi: jalan, jembatan, dan jalan layang di atas lalu lintas yang tetap berjalan.', scns: ['jalan'], next: 'Jembatan bentang panjang' },
-  { id: 'air', name: 'Bendungan & Tanggul Air', desc: 'Infrastruktur sumber daya air: bendungan, tanggul laut, dan pengendalian banjir yang bergantung pada cuaca dan air.', scns: ['bendungan', 'seawall'], next: 'Bendung dan jaringan irigasi' },
+  { id: 'jalan', name: 'Jalan & Jembatan', desc: 'Dari jalan layang sederhana sampai jembatan cable-stayed bentang 450 m di atas laut. Naik level dengan skor minimal 80.', scns: ['jalan', ...BRIDGE_LEVELS], next: null },
+  { id: 'air', name: 'Bendungan & Tanggul Air', desc: 'Dari bendungan irigasi dan tanggul laut sampai bendungan beton RCC 120 m dengan PLTA. Naik level dengan skor minimal 80.', scns: ['bendungan', 'seawall', ...DAM_LEVELS], next: null },
 ];
 export const pathOf = (key) => {
   const p = PATHS.find((x) => x.scns.includes(key)) || PATHS[0];

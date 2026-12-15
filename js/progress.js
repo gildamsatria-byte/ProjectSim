@@ -63,6 +63,10 @@ export const ACHIEVEMENTS = [
   { id: 'master_topdown', icon: '⬇️', name: 'Master Top-Down', desc: 'Lulus Level 6 dan Level 7 jalur Gedung Tinggi.' },
   { id: 'puncak_sempurna', icon: '🏆', name: 'Puncak Sempurna', desc: 'Skor 90 ke atas di gedung 36 lantai + 4 basement top-down.' },
   { id: 'tuntas_gedung', icon: '🌆', name: 'Tuntas Jalur Gedung Tinggi', desc: 'Lulus ketujuh level jalur Gedung Tinggi.' },
+  { id: 'bentang_sempurna', icon: '🌉', name: 'Bentang Sempurna', desc: 'Skor 90 ke atas di jembatan cable-stayed bentang 450 m.' },
+  { id: 'tuntas_jalan', icon: '🛣️', name: 'Tuntas Jalur Jalan & Jembatan', desc: 'Lulus ketujuh level jalur Jalan & Jembatan.' },
+  { id: 'bendungan_sempurna', icon: '💧', name: 'Bendungan Sempurna', desc: 'Skor 90 ke atas di bendungan RCC 120 m dan PLTA.' },
+  { id: 'tuntas_air', icon: '🌊', name: 'Tuntas Jalur Bendungan & Tanggul Air', desc: 'Lulus ketujuh level jalur Bendungan & Tanggul Air.' },
 ];
 export const achievementById = (id) => ACHIEVEMENTS.find((a) => a.id === id);
 
@@ -87,7 +91,8 @@ export function achievementsFor({ scn, state, sc, levels }) {
   if (passed && lv.attempts >= 3) got.push('pantang_menyerah');
   if (isPassed('gedung30', levels) && isPassed('gedung36', levels)) got.push('master_topdown');
   if (scn === 'gedung36' && sc.total >= 90 && !sc.unfinished) got.push('puncak_sempurna');
-  const gp = PATHS.find((x) => x.id === 'gedung');
-  if (gp && gp.scns.every((k) => isPassed(k, levels))) got.push('tuntas_gedung');
+  for (const p of PATHS) if (p.scns.every((k) => isPassed(k, levels))) got.push(`tuntas_${p.id}`);
+  if (scn === 'jembatan7' && sc.total >= 90 && !sc.unfinished) got.push('bentang_sempurna');
+  if (scn === 'bendungan7' && sc.total >= 90 && !sc.unfinished) got.push('bendungan_sempurna');
   return got;
 }
