@@ -487,3 +487,49 @@ test('API profil: foto JPEG kecil, tautan media sosial dinormalisasi, tampil di 
   assert.equal(r.json.photo, null);
   assert.deepEqual(r.json.links, {});
 });
+
+test('API admin: pemilik bisa menghapus data peringkat pemain, pemain biasa tidak', async () => {
+  resetRateLimit();
+  const env = { SESSION_SECRET: SECRET, LOGIN_LOG_ENDPOINT: 'off', DB: d1(), OWNER_EMAILS: 'pemilik@example.com' };
+  const owner = await session('pemilik@example.com', 'Pemilik Game');
+  const sari = await session('sari@example.com', 'Sari Wulandari');
+  const budi = await session('budi@example.com', 'Budi Santoso');
+
+  for (const c of [sari, budi]) {
+    const r = await api(env, c, 'result', finishedRecord('gedung', 'pm'));
+    assert.equal(r.status, 200);
+  }
+  await api(env, sari, 'profile', { links: { ig: '@sari.w' } });
+
+  // pemain biasa: tidak ada ref dan tidak boleh menghapus
+  let r = await api(env, budi, 'fame');
+  assert.equal(r.json.admin, false);
+  assert.ok(r.json.players.every((p) => p.ref === undefined));
+  r = await api(env, budi, 'player-delete', { ref: '0'.repeat(24) });
+  assert.equal(r.status, 403);
+
+  // pemilik: ref tersedia, tanpa email
+  r = await api(env, owner, 'fame');
+  assert.equal(r.json.admin, true);
+  const row = r.json.players.find((p) => p.name === 'Sari W.');
+  assert.match(row.ref, /^[0-9a-f]{24}$/);
+  assert.ok(!JSON.stringify(r.json).includes('@example.com'));
+  assert.equal(r.json.levels.gedung.find((x) => x.name === 'Sari W.').ref, row.ref);
+
+  r = await api(env, owner, 'player-delete', { ref: 'f'.repeat(24) });
+  assert.equal(r.status, 404);
+  r = await api(env, owner, 'player-delete', { ref: row.ref });
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  assert.equal(r.json.name, 'Sari W.');
+
+  r = await api(env, budi, 'fame');
+  assert.ok(!r.json.players.some((p) => p.name === 'Sari W.'));
+  assert.ok(r.json.players.some((p) => p.name === 'Budi S.'));
+  r = await api(env, sari, 'progress');
+  assert.deepEqual(r.json.levels, {});
+  assert.deepEqual(r.json.achievements, []);
+  assert.deepEqual(r.json.me.handles, { ig: '', fb: '', x: '', li: '' });
+  // level 2 terkunci lagi untuk pemain itu
+  r = await api(env, sari, 'result', finishedRecord('gedung8', 'pm'));
+  assert.equal(r.status, 403);
+});

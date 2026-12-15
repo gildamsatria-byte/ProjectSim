@@ -15,7 +15,7 @@
 //   POST /api/profile       tampil atau sembunyi di Wall of Fame
 //   GET  /api/fame          Wall of Fame
 
-import { readSession, signSession, sessionCookie, verifyGoogleIdToken, isAllowed, isOwner, secretReady } from '../_lib/auth.js';
+import { readSession, signSession, sessionCookie, verifyGoogleIdToken, isAllowed, isOwner, playerRef, secretReady } from '../_lib/auth.js';
 import { allow } from '../_lib/ratelimit.js';
 import { securityHeaders } from '../_lib/headers.js';
 import * as store from '../_lib/store.js';
@@ -58,7 +58,7 @@ export async function handle(request, env, { fetchImpl = fetch, waitUntil = () =
   }
 
   const GETS = ['me', 'progress', 'save', 'fame', 'avatar', 'moderation'];
-  const POSTS = ['login', 'logout', 'save', 'save-delete', 'result', 'profile', 'moderate'];
+  const POSTS = ['login', 'logout', 'save', 'save-delete', 'result', 'profile', 'moderate', 'player-delete'];
   if (!GETS.includes(route) && !POSTS.includes(route)) return fail(404, 'Rute tidak dikenal.');
   if (!(GETS.includes(route) && method === 'GET') && !(POSTS.includes(route) && method === 'POST')) {
     const allowed = [GETS.includes(route) && 'GET', POSTS.includes(route) && 'POST'].filter(Boolean).join(', ');
@@ -189,7 +189,17 @@ async function data(route, request, env, url, body, { fail, ok, now }) {
     }
 
     if (route === 'fame') {
-      return ok({ cloud: true, ...(await store.fame(db, email, ALL_SCNS)) });
+      return ok({ cloud: true, admin: owner, ...(await store.fame(db, email, ALL_SCNS, owner ? { refOf: (e) => playerRef(e, env) } : {})) });
+    }
+
+    if (route === 'player-delete') {
+      // hanya pemilik/editor: hapus data peringkat seorang pemain (skor, pencapaian, simpanan, foto, tautan)
+      if (!owner) return fail(403, 'Hanya pemilik yang bisa menghapus data peringkat pemain.');
+      if (typeof body.ref !== 'string') return fail(400, 'Format permintaan tidak valid.');
+      const target = await store.emailByRef(db, body.ref, (e) => playerRef(e, env));
+      if (!target) return fail(404, 'Pemain tidak ditemukan atau datanya sudah dihapus.');
+      await store.deletePlayerData(db, target.email);
+      return ok({ ok: true, name: store.publicName(target.name) });
     }
 
     if (route === 'profile') {

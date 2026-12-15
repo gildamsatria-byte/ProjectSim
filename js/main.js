@@ -673,6 +673,37 @@ async function moderatePhoto(pid, approve) {
   render();
 }
 
+/* ---------------- admin: hapus data peringkat pemain ---------------- */
+
+const delBtn = (p, mini) => (p.ref ? `<button class="${mini ? 'linkbtn del-mini' : 'btn ghost small-btn del-btn'}" data-action="del-ask" data-ref="${esc(p.ref)}" data-name="${esc(p.name)}" title="Hapus data peringkat ${esc(p.name)}" aria-label="Hapus data peringkat ${esc(p.name)}">${mini ? '🗑' : '🗑 Hapus'}</button>` : '');
+
+function delConfirm() {
+  const d = C.delAsk;
+  if (d) {
+    return `<section class="card del-confirm" role="alertdialog" aria-labelledby="del-t"><h3 id="del-t">Hapus data peringkat ${esc(d.name)}?</h3>
+      <p class="small" style="margin-top:0">Semua skor, level yang sudah dibuka, pencapaian, permainan tersimpan, serta foto dan tautan profil pemain ini akan dihapus permanen dan tidak bisa dikembalikan. Akunnya tetap ada, jadi pemain bisa bermain lagi dari Level 1.</p>
+      ${C.delMsg && C.delMsg.err ? `<p class="small neg">${esc(C.delMsg.text)}</p>` : ''}
+      <div class="row"><button class="btn danger" data-action="del-yes" ${C.delBusy ? 'disabled' : ''}>${C.delBusy ? 'Menghapus…' : 'Ya, hapus permanen'}</button><button class="btn ghost" data-action="del-no" ${C.delBusy ? 'disabled' : ''}>Batal</button></div></section>`;
+  }
+  return C.delMsg && !C.delMsg.err ? `<div class="card mod-note pending small" role="status">${esc(C.delMsg.text)}</div>` : '';
+}
+
+async function deletePlayer() {
+  const d = C.delAsk;
+  if (!d) return;
+  C.delBusy = true; C.delMsg = null; render();
+  try {
+    const r = await cloud.api('/api/player-delete', { ref: d.ref });
+    if (r.status === 200) {
+      C.delAsk = null;
+      C.delMsg = { text: `Data peringkat ${d.name} sudah dihapus.` };
+      C.fame = null; loadFame(); loadModeration();
+    } else C.delMsg = { err: true, text: (r.json && r.json.error) || 'Data tidak bisa dihapus. Coba lagi.' };
+  } catch (e) { C.delMsg = { err: true, text: 'Tidak bisa terhubung ke server. Coba lagi.' }; }
+  C.delBusy = false;
+  render();
+}
+
 function readLinkDraft() {
   const d = {};
   app.querySelectorAll('[data-link]').forEach((el) => { d[el.dataset.link] = el.value; });
@@ -703,12 +734,12 @@ function viewFame() {
   if (C.state !== 'on') board = '<section class="card"><h3>Papan peringkat</h3><p class="muted small">Wall of Fame membutuhkan penyimpanan akun (database aplikasi). Saat ini progres hanya tersimpan di perangkat ini, jadi papan peringkat bersama belum bisa ditampilkan.</p></section>';
   else if (!F) board = `<section class="card"><h3>Papan peringkat</h3><p class="muted small">${C.fameState === 'error' ? 'Wall of Fame tidak bisa dimuat. Coba lagi nanti.' : 'Memuat Wall of Fame…'}</p></section>`;
   else {
-    const players = F.players.length ? `<table class="fame-table"><thead><tr><th>#</th><th>Pemain</th><th class="num">Level lulus</th><th class="num">Total poin</th><th class="num">Lencana</th></tr></thead><tbody>
-      ${F.players.map((p) => `<tr class="${p.me ? 'me' : ''}"><td>${p.rank <= 3 ? ['🥇', '🥈', '🥉'][p.rank - 1] : p.rank}</td><td><span class="fame-who">${avatarHtml(p.photo, p.name)}<span>${esc(p.name)}${p.me ? ' <span class="pill">Anda</span>' : ''}</span>${socialLinks(p.links)}</span></td><td class="num">${p.passed}</td><td class="num">${fmt(p.points)}</td><td class="num">${p.badges}</td></tr>`).join('')}
+    const players = F.players.length ? `<table class="fame-table"><thead><tr><th>#</th><th>Pemain</th><th class="num">Level lulus</th><th class="num">Total poin</th><th class="num">Lencana</th>${F.admin ? '<th class="num">Admin</th>' : ''}</tr></thead><tbody>
+      ${F.players.map((p) => `<tr class="${p.me ? 'me' : ''}"><td>${p.rank <= 3 ? ['🥇', '🥈', '🥉'][p.rank - 1] : p.rank}</td><td><span class="fame-who">${avatarHtml(p.photo, p.name)}<span>${esc(p.name)}${p.me ? ' <span class="pill">Anda</span>' : ''}</span>${socialLinks(p.links)}</span></td><td class="num">${p.passed}</td><td class="num">${fmt(p.points)}</td><td class="num">${p.badges}</td>${F.admin ? `<td class="num">${delBtn(p)}</td>` : ''}</tr>`).join('')}
     </tbody></table>` : '<p class="muted small">Belum ada pemain di papan peringkat. Jadilah yang pertama.</p>';
-    const champs = PATHS.map((p) => `<div class="fame-path"><h4>${esc(p.name)}</h4>${p.scns.map((k, i) => { const list = F.levels[k] || []; return `<div class="fame-lv"><span class="fame-lvn">Level ${i + 1} · ${esc(SCENARIOS[k].scenario.short)}</span>${list.length ? list.map((x, j) => `<span class="fame-champ ${x.me ? 'me' : ''}">${['🥇', '🥈', '🥉'][j]} ${avatarHtml(x.photo, x.name, 'xs')} ${esc(x.name)} <b>${x.best}</b> <span class="muted small">${esc(roleName(x.role))}</span></span>`).join('') : '<span class="muted small">belum ada</span>'}</div>`; }).join('')}</div>`).join('');
+    const champs = PATHS.map((p) => `<div class="fame-path"><h4>${esc(p.name)}</h4>${p.scns.map((k, i) => { const list = F.levels[k] || []; return `<div class="fame-lv"><span class="fame-lvn">Level ${i + 1} · ${esc(SCENARIOS[k].scenario.short)}</span>${list.length ? list.map((x, j) => `<span class="fame-champ ${x.me ? 'me' : ''}">${['🥇', '🥈', '🥉'][j]} ${avatarHtml(x.photo, x.name, 'xs')} ${esc(x.name)} <b>${x.best}</b> <span class="muted small">${esc(roleName(x.role))}</span>${F.admin ? delBtn(x, true) : ''}</span>`).join('') : '<span class="muted small">belum ada</span>'}</div>`; }).join('')}</div>`).join('');
     const recent = F.recent.length ? `<ul class="log">${F.recent.map((r) => { const a = achievementById(r.id); return a ? `<li><span class="wk">${a.icon}</span><b>${esc(r.name)}</b> meraih <b>${esc(a.name)}</b> <span class="muted small">${esc(when(r.at))}</span></li>` : ''; }).join('')}</ul>` : '<p class="muted small">Belum ada pencapaian.</p>';
-    board = `<section class="card"><h3>Papan peringkat pemain</h3><p class="muted small" style="margin-top:0">Diurutkan menurut jumlah level lulus (skor minimal ${PASS_SCORE}), lalu total skor terbaik di semua level.</p>${players}</section>
+    board = `${delConfirm()}<section class="card"><h3>Papan peringkat pemain</h3><p class="muted small" style="margin-top:0">Diurutkan menurut jumlah level lulus (skor minimal ${PASS_SCORE}), lalu total skor terbaik di semua level.</p>${players}</section>
       <div class="grid2"><section class="card"><h3>Juara per level</h3>${champs}</section><section class="card"><h3>Pencapaian terbaru</h3>${recent}</section></div>`;
   }
   const show = !C.me || C.me.showInFame;
@@ -1202,6 +1233,21 @@ app.addEventListener('click', (e) => {
     const links = readLinkDraft() || {};
     C.linkDraft = links;
     saveProfile({ links }, 'Tautan tersimpan.');
+    return;
+  } else if (a === 'del-ask') {
+    play('warn');
+    C.delAsk = { ref: t.dataset.ref, name: t.dataset.name };
+    C.delMsg = null;
+    render();
+    const box = app.querySelector('.del-confirm');
+    if (box) box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    return;
+  } else if (a === 'del-no') {
+    play('click');
+    C.delAsk = null; C.delMsg = null;
+  } else if (a === 'del-yes') {
+    play('click');
+    deletePlayer();
     return;
   } else if (a === 'mod-ok' || a === 'mod-no') {
     play(a === 'mod-ok' ? 'select' : 'click');

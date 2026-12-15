@@ -287,8 +287,22 @@ export function ownProfile(r) {
   };
 }
 
+/** Cari email pemain dari ref (HMAC). Dibandingkan dengan semua pemain; jumlah pemain kecil, jadi cukup cepat. */
+export async function emailByRef(db, ref, refOf) {
+  if (!/^[0-9a-f]{24}$/.test(String(ref || ''))) return null;
+  const rows = await all(db.prepare('SELECT email, name FROM players'));
+  for (const r of rows) if ((await refOf(r.email)) === ref) return r;
+  return null;
+}
+
+/** Hapus data peringkat pemain: skor, pencapaian, simpanan, serta foto dan tautan profil. Akun dan preferensinya tetap. */
+export async function deletePlayerData(db, email) {
+  const del = (t) => db.prepare(`DELETE FROM ${t} WHERE email = ?1`).bind(email);
+  await db.batch([del('level_progress'), del('achievements'), del('saves'), del('profiles')]);
+}
+
 /** Data Wall of Fame. Hanya pemain yang tidak menyembunyikan diri; email diganti nama publik dan penanda "me". */
-export async function fame(db, email, scns) {
+export async function fame(db, email, scns, { refOf } = {}) {
   const players = await all(db.prepare(
     `SELECT p.email, p.name, COUNT(*) AS levels, SUM(CASE WHEN b.best >= ${PASS} THEN 1 ELSE 0 END) AS passed, SUM(b.best) AS points,
             MAX(b.last_at) AS last_at,
@@ -327,9 +341,13 @@ export async function fame(db, email, scns) {
     if (!list || list.length >= 3 || list.some((x) => x._e === r.email)) continue;
     list.push({ _e: r.email, name: publicName(r.name), photo: pp(r.email).photo, role: r.role, best: r.best, grade: r.grade, at: r.best_at, me: r.email === email });
   }
-  for (const k of Object.keys(levels)) levels[k] = levels[k].map(({ _e, ...x }) => x);
+  // ref hanya untuk pemilik (refOf diisi): penunjuk pemain untuk menghapus data peringkat, tanpa membuka email
+  const refs = {};
+  if (refOf) for (const e of emails) refs[e] = await refOf(e);
+  const withRef = (e) => (refOf ? { ref: refs[e] } : {});
+  for (const k of Object.keys(levels)) levels[k] = levels[k].map(({ _e, ...x }) => ({ ...x, ...withRef(_e) }));
   return {
-    players: players.map((p, i) => ({ rank: i + 1, name: publicName(p.name), ...pp(p.email), passed: p.passed, levels: p.levels, points: p.points, badges: p.badges, me: p.email === email })),
+    players: players.map((p, i) => ({ rank: i + 1, name: publicName(p.name), ...pp(p.email), ...withRef(p.email), passed: p.passed, levels: p.levels, points: p.points, badges: p.badges, me: p.email === email })),
     levels,
     recent: recent.map((r) => ({ name: publicName(r.name), id: r.id, scn: r.scn, at: r.earned_at, me: r.email === email })),
   };
