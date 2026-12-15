@@ -57,8 +57,8 @@ export async function handle(request, env, { fetchImpl = fetch, waitUntil = () =
     return loginRedirect(request, env, { fetchImpl, waitUntil, now });
   }
 
-  const GETS = ['me', 'progress', 'save', 'fame'];
-  const POSTS = ['login', 'logout', 'save', 'save-delete', 'result', 'profile'];
+  const GETS = ['me', 'progress', 'save', 'fame', 'avatar', 'moderation'];
+  const POSTS = ['login', 'logout', 'save', 'save-delete', 'result', 'profile', 'moderate'];
   if (!GETS.includes(route) && !POSTS.includes(route)) return fail(404, 'Rute tidak dikenal.');
   if (!(GETS.includes(route) && method === 'GET') && !(POSTS.includes(route) && method === 'POST')) {
     const allowed = [GETS.includes(route) && 'GET', POSTS.includes(route) && 'POST'].filter(Boolean).join(', ');
@@ -76,7 +76,7 @@ export async function handle(request, env, { fetchImpl = fetch, waitUntil = () =
     }
     if (request.headers.get('x-requested-with') !== CSRF_VALUE) return fail(403, 'Permintaan tidak valid.');
     const text = await request.text();
-    if (text.length > (route === 'save' || route === 'result' ? 96000 : 6000)) return fail(413, 'Permintaan terlalu besar.');
+    if (text.length > (route === 'save' || route === 'result' || route === 'profile' ? 96000 : 6000)) return fail(413, 'Permintaan terlalu besar.');
     if (text) { try { body = JSON.parse(text); } catch (e) { return fail(400, 'Format permintaan tidak valid.'); } }
     if (!body || typeof body !== 'object' || Array.isArray(body)) return fail(400, 'Format permintaan tidak valid.');
   }
@@ -173,6 +173,7 @@ async function data(route, request, env, url, body, { fail, ok, now }) {
   if (!who) return fail(401, 'Belum masuk.');
   const db = env && env.DB;
   if (!db || typeof db.prepare !== 'function') return fail(503, 'Penyimpanan cloud belum diaktifkan. Progres disimpan di perangkat ini saja.', { 'x-cloud': 'off' });
+  if (route === 'avatar') return avatarResponse(db, url, env, fail, now, who.email, isOwner(who.email, env));
   if (!allow('data|' + who.email, { limit: 240, windowMs: 60 * 1000, now })) return fail(429, 'Terlalu banyak permintaan. Coba lagi sebentar lagi.', { 'retry-after': '60' });
   const t = nowMs(now);
   const email = who.email;
@@ -182,8 +183,9 @@ async function data(route, request, env, url, body, { fail, ok, now }) {
 
     if (route === 'progress') {
       await store.upsertPlayer(db, who, t);
-      const [rows, ach, saves, me] = await Promise.all([store.progressRows(db, email), store.listAchievements(db, email), store.listSaves(db, email), store.getPlayer(db, email)]);
-      return ok({ cloud: true, passScore: PASS_SCORE, me: { name: store.publicName(who.name), showInFame: !me || me.show_in_fame === 1, owner }, levels: summarizeLevels(rows), achievements: ach, saves });
+      const [rows, ach, saves, me, prof] = await Promise.all([store.progressRows(db, email), store.listAchievements(db, email), store.listSaves(db, email), store.getPlayer(db, email), store.getProfile(db, email)]);
+      const pendingCount = owner ? (await store.moderationQueue(db)).length : 0;
+      return ok({ cloud: true, passScore: PASS_SCORE, me: { name: store.publicName(who.name), showInFame: !me || me.show_in_fame === 1, owner, ...store.ownProfile(prof), pendingCount }, levels: summarizeLevels(rows), achievements: ach, saves });
     }
 
     if (route === 'fame') {
@@ -191,10 +193,49 @@ async function data(route, request, env, url, body, { fail, ok, now }) {
     }
 
     if (route === 'profile') {
-      if (typeof body.showInFame !== 'boolean') return fail(400, 'Format permintaan tidak valid.');
+      // showInFame (boolean), photo (data URL JPEG, atau null untuk menghapus), links { ig, fb, x, li }
+      const changes = {};
+      if ('showInFame' in body && typeof body.showInFame !== 'boolean') return fail(400, 'Format permintaan tidak valid.');
+      if ('photo' in body) {
+        if (body.photo === null) changes.photo = null;
+        else {
+          const ph = store.cleanPhoto(body.photo);
+          if (!ph) return fail(400, 'Foto harus berupa gambar JPEG kecil (maksimal 48 KB).');
+          changes.photo = ph;
+        }
+      }
+      if ('links' in body) {
+        if (!body.links || typeof body.links !== 'object' || Array.isArray(body.links)) return fail(400, 'Format permintaan tidak valid.');
+        const NAMES = { ig: 'Instagram', fb: 'Facebook', x: 'X', li: 'LinkedIn' };
+        for (const k of store.SOCIAL) {
+          if (!(k in body.links)) continue;
+          const v = store.normalizeSocial(k, body.links[k]);
+          if (v === null) return fail(400, `Tautan ${NAMES[k]} tidak valid. Isi nama pengguna atau URL profil ${NAMES[k]}.`);
+          changes[k] = v;
+        }
+      }
+      if (!('showInFame' in body) && !Object.keys(changes).length) return fail(400, 'Format permintaan tidak valid.');
       await store.upsertPlayer(db, who, t);
-      await store.setShowInFame(db, email, body.showInFame);
-      return ok({ ok: true, showInFame: body.showInFame });
+      if (typeof body.showInFame === 'boolean') await store.setShowInFame(db, email, body.showInFame);
+      let prof = null;
+      // foto dari pemain menunggu moderasi; foto dari pemilik/editor langsung tampil
+      if (Object.keys(changes).length) prof = await store.saveProfile(db, email, changes, t, { approve: owner });
+      else prof = await store.getProfile(db, email);
+      const me = await store.getPlayer(db, email);
+      return ok({ ok: true, showInFame: !me || me.show_in_fame === 1, ...store.ownProfile(prof) });
+    }
+
+    if (route === 'moderation') {
+      if (!owner) return fail(403, 'Hanya pemilik yang bisa memoderasi foto.');
+      return ok({ queue: await store.moderationQueue(db) });
+    }
+
+    if (route === 'moderate') {
+      if (!owner) return fail(403, 'Hanya pemilik yang bisa memoderasi foto.');
+      if (typeof body.pid !== 'string' || typeof body.approve !== 'boolean') return fail(400, 'Format permintaan tidak valid.');
+      const done = await store.moderate(db, body.pid, body.approve, t);
+      if (!done) return fail(404, 'Foto ini sudah tidak menunggu moderasi.');
+      return ok({ ok: true, queue: await store.moderationQueue(db) });
     }
 
     if (route === 'save' && request.method.toUpperCase() === 'GET') {
@@ -251,3 +292,29 @@ async function data(route, request, env, url, body, { fail, ok, now }) {
   }
 }
 
+
+/** Foto profil Wall of Fame sebagai image/jpeg. URL memuat versi (v), jadi aman di-cache. */
+async function avatarResponse(db, url, env, fail, now, email, owner) {
+  if (!allow('avatar|' + email, { limit: 600, windowMs: 60 * 1000, now })) return fail(429, 'Terlalu banyak permintaan.', { 'retry-after': '60' });
+  try {
+    await store.ensureSchema(db);
+    const pid = url.searchParams.get('p');
+    const pending = url.searchParams.get('pending') === '1';
+    const b64 = pending ? await store.pendingPhoto(db, pid, email, owner) : await store.avatar(db, pid);
+    if (!b64) return fail(404, 'Foto tidak ditemukan.');
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new Response(bytes, {
+      status: 200,
+      headers: {
+        'content-type': 'image/jpeg',
+        'cache-control': pending ? 'private, no-store' : 'private, max-age=86400',
+        'content-security-policy': "default-src 'none'; sandbox",
+        ...securityHeaders({ csp: false, env }),
+      },
+    });
+  } catch (e) {
+    return fail(500, 'Foto tidak bisa dimuat.');
+  }
+}

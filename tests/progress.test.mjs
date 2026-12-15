@@ -388,3 +388,102 @@ test('API progres: akun pemilik (OWNER_EMAILS) boleh memainkan semua level', asy
   r = await api(env, biasa, 'result', finishedRecord('gedung8', 'pm'));
   assert.equal(r.status, 403);
 });
+
+test('API profil: foto JPEG kecil, tautan media sosial dinormalisasi, tampil di Wall of Fame', async () => {
+  resetRateLimit();
+  const env = { SESSION_SECRET: SECRET, LOGIN_LOG_ENDPOINT: 'off', DB: d1() };
+  const sari = await session('sari@example.com', 'Sari Wulandari');
+  const budi = await session('budi@example.com', 'Budi Santoso');
+
+  // foto bukan JPEG atau terlalu besar ditolak
+  let r = await api(env, sari, 'profile', { photo: 'data:image/png;base64,iVBORw0KGgo=' });
+  assert.equal(r.status, 400);
+  const jpeg = (n) => 'data:image/jpeg;base64,' + Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(n)]).toString('base64');
+  r = await api(env, sari, 'profile', { photo: jpeg(60 * 1024) });
+  assert.equal(r.status, 400);
+
+  // tautan dari domain lain ditolak
+  r = await api(env, sari, 'profile', { links: { ig: 'https://evil.example/sari' } });
+  assert.equal(r.status, 400);
+  r = await api(env, sari, 'profile', { links: { li: 'javascript:alert(1)' } });
+  assert.equal(r.status, 400);
+
+  r = await api(env, sari, 'profile', { photo: jpeg(4000), links: { ig: '@sari.w', fb: 'https://m.facebook.com/sari.wulandari', x: 'twitter.com/sari_w', li: 'https://www.linkedin.com/in/sari-wulandari/' } });
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  assert.deepEqual(r.json.handles, { ig: 'sari.w', fb: 'sari.wulandari', x: 'sari_w', li: 'sari-wulandari' });
+  assert.equal(r.json.links.x, 'https://x.com/sari_w');
+  // foto pemain menunggu moderasi: belum tampil, tetapi bisa dilihat pemiliknya sendiri
+  assert.equal(r.json.photo, null);
+  assert.equal(r.json.photoStatus, 'pending');
+  const pendUrl = r.json.pendingPhoto;
+  assert.match(pendUrl, /^\/api\/avatar\?p=[0-9a-f]{18}&pending=1&v=\d+$/);
+  const pid = /p=([0-9a-f]+)/.exec(pendUrl)[1];
+  const get = (u, c) => handle(new Request('https://projectsim.test' + u, { headers: { cookie: c } }), env, { now: clock });
+  assert.equal((await get(pendUrl, sari)).status, 200);
+  assert.equal((await get(pendUrl, budi)).status, 404);
+
+  // hanya pemilik yang bisa memoderasi
+  r = await api(env, budi, 'moderation');
+  assert.equal(r.status, 403);
+  r = await api(env, budi, 'moderate', { pid, approve: true });
+  assert.equal(r.status, 403);
+  const owner = await session('pemilik@example.com', 'Pemilik Game');
+  env.OWNER_EMAILS = 'pemilik@example.com';
+  r = await api(env, owner, 'moderation');
+  assert.equal(r.json.queue.length, 1);
+  assert.equal(r.json.queue[0].name, 'Sari W.');
+  assert.equal((await get(r.json.queue[0].url, owner)).status, 200);
+
+  // ditolak: pemain diberi tahu
+  r = await api(env, owner, 'moderate', { pid, approve: false });
+  assert.equal(r.status, 200);
+  assert.equal(r.json.queue.length, 0);
+  r = await api(env, sari, 'progress');
+  assert.equal(r.json.me.photoStatus, 'rejected');
+  assert.equal(r.json.me.pendingPhoto, null);
+
+  // unggah lagi lalu disetujui
+  r = await api(env, sari, 'profile', { photo: jpeg(4000) });
+  assert.equal(r.json.photoStatus, 'pending');
+  r = await api(env, owner, 'moderate', { pid, approve: true });
+  assert.equal(r.status, 200);
+  r = await api(env, sari, 'progress');
+  assert.equal(r.json.me.photoStatus, null);
+  assert.match(r.json.me.photo, /^\/api\/avatar\?p=[0-9a-f]{18}&v=\d+$/);
+  const photoUrl = r.json.me.photo;
+
+  // foto pemilik langsung tampil tanpa moderasi
+  r = await api(env, owner, 'profile', { photo: jpeg(3000) });
+  assert.ok(r.json.photo);
+  assert.equal(r.json.photoStatus, null);
+
+  // progres memuat profil sendiri
+  r = await api(env, sari, 'progress');
+  assert.equal(r.json.me.handles.ig, 'sari.w');
+
+  // muncul di Wall of Fame setelah menyelesaikan level
+  r = await api(env, sari, 'result', finishedRecord('gedung', 'pm'));
+  assert.equal(r.status, 200);
+  r = await api(env, budi, 'fame');
+  const row = r.json.players.find((p) => p.name === 'Sari W.');
+  assert.equal(row.photo, photoUrl);
+  assert.equal(row.links.li, 'https://www.linkedin.com/in/sari-wulandari');
+  assert.equal(r.json.levels.gedung[0].photo, photoUrl);
+
+  // foto bisa diambil pemain lain sebagai image/jpeg
+  const res = await handle(new Request('https://projectsim.test' + photoUrl, { headers: { cookie: budi } }), env, { now: clock });
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get('content-type'), 'image/jpeg');
+  assert.equal((await res.arrayBuffer()).byteLength, 4004);
+
+  // pemain yang disembunyikan: foto tidak bisa diambil
+  r = await api(env, sari, 'profile', { showInFame: false });
+  assert.equal(r.status, 200);
+  const hidden = await handle(new Request('https://projectsim.test' + photoUrl, { headers: { cookie: budi } }), env, { now: clock });
+  assert.equal(hidden.status, 404);
+
+  // hapus foto dan tautan
+  r = await api(env, sari, 'profile', { photo: null, links: { ig: '', fb: '', x: '', li: '' } });
+  assert.equal(r.json.photo, null);
+  assert.deepEqual(r.json.links, {});
+});
