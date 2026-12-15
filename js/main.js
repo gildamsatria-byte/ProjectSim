@@ -225,9 +225,11 @@ function viewHome() {
     const ok = unlocked(k);
     const l = lv[k];
     const pass = isPassed(k, lv);
-    const stat = !ok ? `<span class="tile-lock">🔒 ${esc(lockText(k))}</span>` : l && l.best >= 0 ? `<span class="tile-score ${pass ? 'pass' : ''}">${pass ? '✓ Lulus' : 'Belum lulus'} · terbaik ${l.best}</span>` : '<span class="tile-score">Belum dimainkan</span>';
-    return `<button class="tile ${SCENARIOS[k].tower ? 'gedung tower' : k} ${S.scn === k ? 'on' : ''} ${ok ? '' : 'is-locked'}" data-action="scn" data-scn="${k}" aria-pressed="${S.scn === k}" aria-label="${ok ? 'Pilih' : 'Terkunci:'} Level ${n} ${esc(sc.title)}">
+    const stat = !ok ? `<span class="tile-lock" title="${esc(lockText(k))}">🔒 Skor ${PASS_SCORE} di Level ${n - 1}</span>` : l && l.best >= 0 ? `<span class="tile-score ${pass ? 'pass' : ''}">${pass ? '✓ Lulus' : 'Belum lulus'} · terbaik ${l.best}</span>` : '<span class="tile-score">Belum dimainkan</span>';
+    const simple = pathOf(k).path.scns.length > 3;
+    return `<button class="tile ${simple ? 'simple' : k} ${S.scn === k ? 'on' : ''} ${ok ? '' : 'is-locked'}" data-action="scn" data-scn="${k}" aria-pressed="${S.scn === k}" aria-label="${ok ? 'Pilih' : 'Terkunci:'} Level ${n} ${esc(sc.title)}">
       <span class="tile-badge">${S.scn === k ? `✓ Level ${n}` : `Level ${n}`}</span>
+      ${simple ? `<span class="tile-ico">${levelIcon(k)}</span>` : ''}
       <span class="tile-in"><span class="tile-t">${esc(sc.short)}</span><span class="tile-s">Rp${fmt(sc.contract / 1000)} miliar · ${sc.deadline} minggu</span>${stat}</span></button>`;
   };
   const pathCard = (p) => {
@@ -281,6 +283,24 @@ function viewHome() {
 }
 
 /** Potongan skematik gedung tinggi (dibangkitkan dari jumlah lantai dan basement): kondisi awal dan rencana akhir. */
+// ikon gedung sederhana: tinggi mengikuti jumlah lantai, basement di bawah garis tanah
+function levelIcon(k) {
+  const t = SCENARIOS[k].tower;
+  const F = t ? t.floors : 4, B = t ? t.basements : 0;
+  const W = 64, H = 64, g = 50, bw = 22, x = (W - bw) / 2;
+  const h = Math.round(8 + (F / 36) * 38);
+  const top = g - h;
+  const bands = Math.min(6, Math.max(2, Math.round(F / 6)));
+  let lines = '';
+  for (let i = 1; i < bands; i++) { const y = top + (h * i) / bands; lines += `<line x1="${x + 4}" y1="${y.toFixed(1)}" x2="${x + bw - 4}" y2="${y.toFixed(1)}"/>`; }
+  const bh = B * 3;
+  return `<svg viewBox="0 0 ${W} ${H}" width="56" height="56" aria-hidden="true" focusable="false">
+    <rect class="i-b" x="${x}" y="${top}" width="${bw}" height="${h}" rx="2"/>
+    <g class="i-l">${lines}</g>
+    ${B ? `<rect class="i-bs" x="${x - 4}" y="${g}" width="${bw + 8}" height="${bh}" rx="1"/>` : ''}
+    <line class="i-g" x1="6" y1="${g}" x2="${W - 6}" y2="${g}"/></svg>`;
+}
+
 function towerSvg(t, done) {
   const W = 360, H = 300, G = 210; // G = elevasi muka tanah di gambar
   const fh = Math.min(5, 175 / t.floors), bh = Math.min(16, 70 / t.basements);
