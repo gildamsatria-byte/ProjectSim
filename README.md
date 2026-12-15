@@ -4,8 +4,20 @@ Game simulasi manajemen proyek konstruksi untuk Octonaut Academy (octonaut.id), 
 menyusun rencana proyek, lalu menghadapi masalah lapangan minggu demi minggu. Keputusan dinilai dengan
 indikator EVM (SPI, CPI), mutu, K3, logistik, dan kepuasan stakeholder.
 
-Prototipe ini memuat satu skenario: **Gedung Kantor 4 Lantai** (kontrak Rp12 miliar, 24 minggu) dengan tiga peran:
-Project Manager, Kepala Lapangan (Site Manager), dan Manajer Gudang.
+Saat ini ada empat skenario dalam tiga jalur: **Gedung Tinggi** (Gedung Kantor 4 Lantai), **Jalan & Jembatan**
+(Jalan Akses dan Jalan Layang), serta **Bendungan & Tanggul Air** (Bendungan Irigasi, Tanggul Laut Teluk Jakarta).
+Tiap skenario bisa dimainkan dengan tiga peran: Project Manager, Kepala Lapangan (Site Manager), dan Manajer Gudang.
+
+## Dokumentasi
+
+Dokumentasi lengkap ada di folder [`docs/`](docs/README.md):
+
+- [Panduan pemain](docs/panduan-pemain.md): alur permainan, peran, Last Planner, BIM, skor
+- [Arsitektur](docs/arsitektur.md): struktur berkas, alur modul, keadaan aplikasi, model 3D
+- [Mesin simulasi](docs/mesin-simulasi.md): rumus jadwal, progres, EVM, lean, skor
+- [Menambah skenario dan kejadian](docs/menambah-skenario.md): format data dan langkah menambah skenario
+- [Keamanan dan deploy](docs/keamanan-dan-deploy.md): gerbang login, API, variabel lingkungan, deploy
+- [Pengujian](docs/pengujian.md): menjalankan uji dan mencoba di komputer sendiri
 
 ## Cara bermain
 
@@ -72,7 +84,7 @@ Sama seperti LiteBIM: aplikasi harus di-host di **Cloudflare Pages** karena fold
 npm test
 ```
 
-Menguji backend login (45 uji) dan mesin simulasi (jadwal, batas kontrak, opsi terkunci, kecelakaan akibat lembur,
+Menguji backend login dan mesin simulasi (jadwal, batas kontrak, opsi terkunci, kecelakaan akibat lembur,
 dan permainan acak untuk semua peran).
 
 Untuk mencoba tampilan tanpa login di komputer sendiri: `python3 -m http.server 8000` lalu buka `http://localhost:8000`
