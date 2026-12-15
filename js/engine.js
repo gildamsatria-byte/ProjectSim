@@ -3,6 +3,8 @@ import { SCENARIO, ROLES, ACTIVITIES, MODES, MATERIALS, RISKS, DEFAULT_PLAN, CON
 import { EVENTS, eventById } from './events.js';
 
 export const MAX_WEEKS = 40;
+/** Batas pengaman lama permainan: proyek dihentikan bila molor jauh melewati batas waktu. */
+export const maxWeeks = (state) => Math.max(MAX_WEEKS, Math.ceil(state.deadline * 1.5));
 const clamp = (v, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, v));
 const DONE = 0.9999;
 
@@ -75,7 +77,7 @@ export function newGame(role, rawPlan) {
   const plan = effectivePlan(role, rawPlan);
   const sum = planSummary(plan);
   const state = {
-    v: 1, scn: SCENARIO.key, role, plan,
+    v: 2, scn: SCENARIO.key, role, plan,
     week: 0, finished: false, finishWeek: null,
     contract: SCENARIO.contract, deadline: SCENARIO.deadline,
     bac: sum.direct, bufferCost: sum.buffer, bimCost: sum.bim, contingency: sum.contingency, planFinish: sum.finish, readiness: sum.readiness,
@@ -90,6 +92,8 @@ export function newGame(role, rawPlan) {
       ...CLASHES.map((c, i) => ({ id: `K${i + 1}`, act: c.act, type: 'clash', name: c.name, pos: c.pos, hidden: plan.bim === 'tanpa', cleared: false, how: null, week: null })),
     ],
     mrUsed: 0, commit: null, ppcHist: [],
+    // rekaman semua tindakan pemain: cukup untuk memutar ulang permainan di server (validasi skor dan lanjut di perangkat lain)
+    actions: [],
   };
   state.currentEvent = pickEvent(state);
   return state;
@@ -118,6 +122,7 @@ function modFactor(state, actId) {
 export function advanceWeek(state) {
   if (state.finished) return state;
   if (state.currentEvent) throw new Error('Putuskan kejadian minggu ini dulu.');
+  if (state.actions) state.actions.push(['w', state.overtime ? 1 : 0, Array.isArray(state.commit) ? [...state.commit] : null]);
   const w = state.week + 1;
   const ot = !!state.overtime;
   const moraleF = 1 + (state.morale - 70) / 200;
@@ -180,7 +185,7 @@ export function advanceWeek(state) {
   state.mods = state.mods.map((m) => ({ ...m, weeks: m.weeks - 1 })).filter((m) => m.weeks > 0);
   state.week = w;
   state.history.push({ week: w, pv: pvAt(state, w), ev: evNow(state), ac: state.ac });
-  if (state.acts.every((a) => a.progress >= DONE) || w >= MAX_WEEKS) {
+  if (state.acts.every((a) => a.progress >= DONE) || w >= maxWeeks(state)) {
     state.finished = true;
     state.finishWeek = w;
     state.overtime = false;
@@ -233,6 +238,7 @@ export function makeReady(state, cid) {
   if (state.mrUsed >= mrCapacity(state)) throw new Error('Kapasitas make-ready minggu ini habis.');
   if (!lookahead(state).some((l) => l.act.id === c.act)) throw new Error('Hambatan belum masuk look-ahead.');
   c.cleared = true; c.how = c.type === 'clash' ? 'model BIM' : 'terencana'; c.week = state.week; state.mrUsed += 1;
+  if (state.actions) state.actions.push(['m', cid]);
   return state;
 }
 
@@ -275,11 +281,11 @@ export function optionStatus(state, opt) {
 }
 
 /** Ukuran "seberapa merugikan" sebuah dampak, dipakai untuk mencari momen kunci saat debriefing. */
-export function harm(eff) {
+export function harm(eff, scale = SCENARIO.costScale || 1) {
   const slow = (eff.mods || []).reduce((s, m) => s + (1 - m.factor) * m.weeks * (m.acts === 'all' ? 1.5 : 1), 0);
-  return (eff.cost || 0) / 10 - Math.min(0, eff.quality || 0) - Math.min(0, eff.owner || 0) * 0.8
+  return (eff.cost || 0) / 10 / scale - Math.min(0, eff.quality || 0) - Math.min(0, eff.owner || 0) * 0.8
     - Math.min(0, eff.morale || 0) * 0.5 + (eff.incidents || 0) * 25 + (eff.stockout || 0) * 6
-    + slow * 18 + (eff.chain ? 15 : 0) + Math.max(0, eff.fatigue || 0) * 6 - (eff.contract || 0) / 12;
+    + slow * 18 + (eff.chain ? 15 : 0) + Math.max(0, eff.fatigue || 0) * 6 - (eff.contract || 0) / 12 / scale;
 }
 
 export function decide(state, optIndex) {
@@ -287,6 +293,7 @@ export function decide(state, optIndex) {
   if (!ev) throw new Error('Tidak ada kejadian.');
   const opt = ev.options[optIndex];
   if (!opt || !optionStatus(state, opt).ok) throw new Error('Opsi tidak tersedia.');
+  if (state.actions) state.actions.push(['d', optIndex]);
   const eff = opt.effect(state) || {};
   // alternatif terbaik yang tersedia saat itu, untuk debriefing
   let best = null;
