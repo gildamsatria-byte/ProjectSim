@@ -1,6 +1,7 @@
 import { JALAN } from './scn-jalan.js';
 import { BENDUNGAN } from './scn-bendungan.js';
 import { SEAWALL } from './scn-seawall.js';
+import { TOWERS, TOWER_LEVELS } from './scn-tower.js';
 
 // Data skenario "Gedung Kantor 4 Lantai". Semua angka biaya dalam juta rupiah (Rp jt), waktu dalam minggu.
 // Angka ini usulan awal untuk prototipe dan akan diseimbangkan setelah uji main.
@@ -162,11 +163,12 @@ export const SCENARIOS = {
   jalan: JALAN,
   bendungan: BENDUNGAN,
   seawall: SEAWALL,
+  ...TOWERS,
 };
 
 /** Jalur Project Sim berdasarkan tipe proyek. Tiap jalur berisi skenario berurutan sebagai level. */
 export const PATHS = [
-  { id: 'gedung', name: 'Gedung Tinggi', desc: 'Proyek bangunan gedung: struktur beton, MEP, dan finishing di lahan perkotaan yang sempit.', scns: ['gedung'], next: 'Gedung bertingkat tinggi' },
+  { id: 'gedung', name: 'Gedung Tinggi', desc: 'Dari gedung 4 lantai sampai menara 36 lantai dengan 4 basement metode top-down. Naik level dengan skor minimal 80.', scns: ['gedung', ...TOWER_LEVELS], next: null },
   { id: 'jalan', name: 'Jalan & Jembatan', desc: 'Infrastruktur transportasi: jalan, jembatan, dan jalan layang di atas lalu lintas yang tetap berjalan.', scns: ['jalan'], next: 'Jembatan bentang panjang' },
   { id: 'air', name: 'Bendungan & Tanggul Air', desc: 'Infrastruktur sumber daya air: bendungan, tanggul laut, dan pengendalian banjir yang bergantung pada cuaca dan air.', scns: ['bendungan', 'seawall'], next: 'Bendung dan jaringan irigasi' },
 ];
