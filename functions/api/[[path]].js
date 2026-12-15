@@ -15,7 +15,7 @@
 //   POST /api/profile       tampil atau sembunyi di Wall of Fame
 //   GET  /api/fame          Wall of Fame
 
-import { readSession, signSession, sessionCookie, verifyGoogleIdToken, isAllowed, secretReady } from '../_lib/auth.js';
+import { readSession, signSession, sessionCookie, verifyGoogleIdToken, isAllowed, isOwner, secretReady } from '../_lib/auth.js';
 import { allow } from '../_lib/ratelimit.js';
 import { securityHeaders } from '../_lib/headers.js';
 import * as store from '../_lib/store.js';
@@ -176,13 +176,14 @@ async function data(route, request, env, url, body, { fail, ok, now }) {
   if (!allow('data|' + who.email, { limit: 240, windowMs: 60 * 1000, now })) return fail(429, 'Terlalu banyak permintaan. Coba lagi sebentar lagi.', { 'retry-after': '60' });
   const t = nowMs(now);
   const email = who.email;
+  const owner = isOwner(email, env);
   try {
     await store.ensureSchema(db);
 
     if (route === 'progress') {
       await store.upsertPlayer(db, who, t);
       const [rows, ach, saves, me] = await Promise.all([store.progressRows(db, email), store.listAchievements(db, email), store.listSaves(db, email), store.getPlayer(db, email)]);
-      return ok({ cloud: true, passScore: PASS_SCORE, me: { name: store.publicName(who.name), showInFame: !me || me.show_in_fame === 1 }, levels: summarizeLevels(rows), achievements: ach, saves });
+      return ok({ cloud: true, passScore: PASS_SCORE, me: { name: store.publicName(who.name), showInFame: !me || me.show_in_fame === 1, owner }, levels: summarizeLevels(rows), achievements: ach, saves });
     }
 
     if (route === 'fame') {
@@ -212,7 +213,7 @@ async function data(route, request, env, url, body, { fail, ok, now }) {
     // save dan result: rekaman diputar ulang di server
     if (!ALL_SCNS.includes(body.scn)) return fail(400, 'Level tidak dikenal.');
     const levels = summarizeLevels(await store.progressRows(db, email));
-    if (!isUnlocked(body.scn, levels)) {
+    if (!isUnlocked(body.scn, levels, owner)) {
       const { level } = levelInfo(body.scn);
       return fail(403, `Level ini masih terkunci. Raih skor ${PASS_SCORE} di Level ${level - 1} lebih dulu.`);
     }

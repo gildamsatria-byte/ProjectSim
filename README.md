@@ -123,6 +123,7 @@ Sama seperti LiteBIM: aplikasi harus di-host di **Cloudflare Pages** karena fold
 |---|---|---|---|
 | `SESSION_SECRET` | Secret | **Ya** | Teks acak minimal 32 karakter. |
 | `ALLOWED_EMAILS` | Variable | Tidak | Daftar email dipisah koma. |
+| `OWNER_EMAILS` | Variable | Tidak | Email pemilik/editor, dipisah koma. Akun ini bisa memainkan semua level tanpa syarat skor 80. |
 | `ALLOWED_DOMAINS` | Variable | Tidak | Mis. `octonaut.id`. Bila keduanya kosong, semua akun Google terverifikasi boleh masuk. |
 | `GOOGLE_CLIENT_ID` | Variable | Tidak | Bawaan: client ID Google yang sama dengan LiteBIM. |
 | `LOGIN_LOG_ENDPOINT` | Variable | Tidak | URL Apps Script pencatat pengunjung (bawaan sama dengan LiteBIM, dengan `app: ProjectSim`); `off` untuk mematikan. |

@@ -45,7 +45,8 @@ function localRows() {
   return rows;
 }
 const levels = () => (C.state === 'on' ? C.levels : summarizeLevels(localRows()));
-const unlocked = (scn) => isUnlocked(scn, levels());
+const isOwnerMode = () => C.state === 'on' && !!(C.me && C.me.owner);
+const unlocked = (scn) => isUnlocked(scn, levels(), isOwnerMode());
 function localAch() { try { const v = JSON.parse(localStorage.getItem(LOCAL_ACH)); return Array.isArray(v) ? v : []; } catch (e) { return []; } }
 const myAch = () => (C.state === 'on' ? C.achievements.map((a) => a.id) : localAch().map((a) => a.id));
 
@@ -186,7 +187,7 @@ function render() {
 
 const soundBtn = () => `<button class="linkbtn" data-action="sound" aria-pressed="${soundOn()}" title="Efek suara">${soundOn() ? 'Suara: nyala' : 'Suara: mati'}</button>`;
 
-const cloudDot = () => (C.state === 'on' ? '<span class="cloud-dot on" id="cloud-dot" title="Progres tersimpan di akun Anda dan bisa dilanjutkan di perangkat lain">☁ akun</span>' : C.state === 'off' ? '<span class="cloud-dot" title="Progres hanya tersimpan di perangkat ini">💾 lokal</span>' : '');
+const cloudDot = () => (C.state === 'on' ? '<span class="cloud-dot on" id="cloud-dot" title="Progres tersimpan di akun Anda dan bisa dilanjutkan di perangkat lain">☁ akun</span>' + (isOwnerMode() ? ' <span class="cloud-dot on" title="Akun pemilik/editor: semua level terbuka tanpa syarat skor 80">🔓 mode pemilik</span>' : '') : C.state === 'off' ? '<span class="cloud-dot" title="Progres hanya tersimpan di perangkat ini">💾 lokal</span>' : '');
 const fameBtn = () => '<button class="linkbtn" data-action="fame" title="Wall of Fame dan pencapaian">🏆 Wall of Fame</button>';
 
 function renderTop() {

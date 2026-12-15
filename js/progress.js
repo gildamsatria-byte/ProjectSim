@@ -15,10 +15,11 @@ export function levelInfo(scn) {
 /**
  * levels = { [scn]: { best } } (skor terbaik pemain di tiap level, dari peran mana pun).
  * Level 1 setiap jalur selalu terbuka; level N+1 terbuka bila skor terbaik level N minimal PASS_SCORE.
+ * allOpen = true untuk pemilik/editor: semua level terbuka.
  */
-export function isUnlocked(scn, levels) {
+export function isUnlocked(scn, levels, allOpen = false) {
   const { prev } = levelInfo(scn);
-  if (!prev) return true;
+  if (!prev || allOpen) return true;
   const b = levels && levels[prev];
   return !!b && b.best >= PASS_SCORE;
 }

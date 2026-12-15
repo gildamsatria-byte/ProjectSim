@@ -371,3 +371,20 @@ test('nama publik Wall of Fame', () => {
   assert.equal(publicName(''), 'Pemain Octonaut');
   assert.equal(publicName('  ani   nur   hasanah '), 'ani H.');
 });
+
+test('API progres: akun pemilik (OWNER_EMAILS) boleh memainkan semua level', async () => {
+  resetRateLimit();
+  const env = { SESSION_SECRET: SECRET, LOGIN_LOG_ENDPOINT: 'off', DB: d1(), OWNER_EMAILS: 'lain@example.com, Pemilik@Example.com' };
+  const owner = await session('pemilik@example.com', 'Pemilik Game');
+  const biasa = await session('biasa@example.com', 'Pemain Biasa');
+
+  let r = await api(env, owner, 'progress');
+  assert.equal(r.json.me.owner, true);
+  r = await api(env, biasa, 'progress');
+  assert.equal(r.json.me.owner, false);
+
+  r = await api(env, owner, 'result', finishedRecord('gedung8', 'pm'));
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  r = await api(env, biasa, 'result', finishedRecord('gedung8', 'pm'));
+  assert.equal(r.status, 403);
+});
