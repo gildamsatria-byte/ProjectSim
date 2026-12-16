@@ -202,3 +202,21 @@
 .ars-svg .hj-tank { fill: rgba(95, 225, 255, .2); stroke: #5FE1FF; }
 .hj-form .ars-f:has(select) { grid-template-columns: 1fr; gap: 4px; }
 .ars-svg .hj-tank + text { font-size: 10px; }
+
+/* ilustrasi hero dan ikon skenario */
+.ars-hero > :not(.ars-hero-art) { position: relative; z-index: 1; }
+.ars-hero-art { position: absolute; right: 18px; bottom: 0; width: min(42%, 440px); height: auto; pointer-events: none; opacity: .9; }
+.ars-hero-art .ha-main { stroke: rgba(156, 196, 255, .55); stroke-width: 1.6; }
+.ars-hero-art .ha-thin { stroke: rgba(156, 196, 255, .28); stroke-width: 1; }
+.ars-hero-art .ha-dim { stroke: rgba(243, 213, 155, .55); stroke-width: 1; }
+.ars-hero-art .ha-t { fill: rgba(243, 213, 155, .7); font-size: 10px; letter-spacing: .06em; text-anchor: middle; }
+.ars-hero-art .ha-tree { stroke: rgba(61, 214, 140, .5); stroke-width: 1.2; }
+.ars-hero-art .ha-sun { stroke: rgba(245, 192, 74, .65); stroke-width: 1.2; }
+@media (max-width: 900px) { .ars-hero-art { width: 46%; opacity: .45; } }
+@media (max-width: 600px) { .ars-hero-art { display: none; } }
+.ars-tile .tile-ico { position: absolute; top: 10px; right: 12px; width: 34px; height: 34px; padding: 6px; border-radius: 10px; color: #9CC4FF; background: rgba(61, 139, 255, .14); border: 1px solid rgba(140, 185, 255, .25); }
+.ars-tile.is-locked .tile-ico { color: var(--muted); background: rgba(255, 255, 255, .04); }
+.ars-tile .tile-ico svg, .brief-ico svg { display: block; width: 100%; height: 100%; }
+.ars-brief-h { display: flex; align-items: center; gap: 10px; }
+.brief-ico { flex: none; width: 34px; height: 34px; padding: 6px; border-radius: 10px; color: #9CC4FF; background: rgba(61, 139, 255, .14); border: 1px solid rgba(140, 185, 255, .25); }
+@media (min-width: 901px) { .ars-hero p { max-width: min(760px, 56%); } .ars-hero-art { width: min(38%, 420px); opacity: .75; } }
