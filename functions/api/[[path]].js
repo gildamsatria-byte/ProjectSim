@@ -14,6 +14,11 @@
 //   POST /api/result        kirim rekaman permainan selesai; server memutar ulang dan menghitung skor sendiri
 //   POST /api/profile       tampil atau sembunyi di Wall of Fame
 //   GET  /api/fame          Wall of Fame
+//
+// ArsitekSim (/arsitek/) memakai login, profil, dan database yang sama, dengan papan peringkat sendiri:
+//   GET  /api/ars-progress  progres level dan pencapaian ArsitekSim
+//   POST /api/ars-result    kirim rancangan { scn, design }; server menilai ulang dengan arsitek/js/engine.js
+//   GET  /api/ars-fame      Wall of Fame ArsitekSim
 
 import { readSession, signSession, sessionCookie, verifyGoogleIdToken, isAllowed, isOwner, playerRef, secretReady } from '../_lib/auth.js';
 import { allow } from '../_lib/ratelimit.js';
@@ -23,6 +28,7 @@ import { replay, recordOf, cleanPlan } from '../../js/replay.js';
 import { score } from '../../js/engine.js';
 import { PATHS } from '../../js/data.js';
 import { isUnlocked, summarizeLevels, achievementsFor, levelInfo, PASS_SCORE } from '../../js/progress.js';
+import * as ARS from '../../arsitek/js/engine.js';
 
 export const CSRF_VALUE = 'projectsim';
 const DEFAULT_LOG_ENDPOINT = 'https://script.google.com/macros/s/AKfycbyL2XdFI2n0DGYWjF5h5wM2t-OiPKqnIg6pzfW4eg4S3oFUarSuhFxQdYftr2kDbxhF/exec';
@@ -57,8 +63,8 @@ export async function handle(request, env, { fetchImpl = fetch, waitUntil = () =
     return loginRedirect(request, env, { fetchImpl, waitUntil, now });
   }
 
-  const GETS = ['me', 'progress', 'save', 'fame', 'avatar', 'moderation'];
-  const POSTS = ['login', 'logout', 'save', 'save-delete', 'result', 'profile', 'moderate', 'player-delete'];
+  const GETS = ['me', 'progress', 'save', 'fame', 'avatar', 'moderation', 'ars-progress', 'ars-fame'];
+  const POSTS = ['login', 'logout', 'save', 'save-delete', 'result', 'profile', 'moderate', 'player-delete', 'ars-result'];
   if (!GETS.includes(route) && !POSTS.includes(route)) return fail(404, 'Rute tidak dikenal.');
   if (!(GETS.includes(route) && method === 'GET') && !(POSTS.includes(route) && method === 'POST')) {
     const allowed = [GETS.includes(route) && 'GET', POSTS.includes(route) && 'POST'].filter(Boolean).join(', ');
@@ -76,7 +82,7 @@ export async function handle(request, env, { fetchImpl = fetch, waitUntil = () =
     }
     if (request.headers.get('x-requested-with') !== CSRF_VALUE) return fail(403, 'Permintaan tidak valid.');
     const text = await request.text();
-    if (text.length > (route === 'save' || route === 'result' || route === 'profile' ? 96000 : 6000)) return fail(413, 'Permintaan terlalu besar.');
+    if (text.length > (route === 'save' || route === 'result' || route === 'profile' ? 96000 : route === 'ars-result' ? 12000 : 6000)) return fail(413, 'Permintaan terlalu besar.');
     if (text) { try { body = JSON.parse(text); } catch (e) { return fail(400, 'Format permintaan tidak valid.'); } }
     if (!body || typeof body !== 'object' || Array.isArray(body)) return fail(400, 'Format permintaan tidak valid.');
   }
@@ -183,10 +189,14 @@ async function data(route, request, env, url, body, { fail, ok, now }) {
 
     if (route === 'progress') {
       await store.upsertPlayer(db, who, t);
-      const [rows, ach, saves, me, prof] = await Promise.all([store.progressRows(db, email), store.listAchievements(db, email), store.listSaves(db, email), store.getPlayer(db, email), store.getProfile(db, email)]);
+      const [allRows, allAch, saves, me, prof] = await Promise.all([store.progressRows(db, email), store.listAchievements(db, email), store.listSaves(db, email), store.getPlayer(db, email), store.getProfile(db, email)]);
+      const rows = allRows.filter((r) => !store.isArs(r.scn));
+      const ach = allAch.filter((a) => !store.isArs(a.id));
       const pendingCount = owner ? (await store.moderationQueue(db)).length : 0;
       return ok({ cloud: true, passScore: PASS_SCORE, me: { name: store.publicName(who.name), showInFame: !me || me.show_in_fame === 1, owner, ...store.ownProfile(prof), pendingCount }, levels: summarizeLevels(rows), achievements: ach, saves });
     }
+
+    if (route.startsWith('ars-')) return arsitek(route, db, who, body, { ok, fail, t, owner, env });
 
     if (route === 'fame') {
       return ok({ cloud: true, admin: owner, ...(await store.fame(db, email, ALL_SCNS, owner ? { refOf: (e) => playerRef(e, env) } : {})) });
@@ -263,7 +273,7 @@ async function data(route, request, env, url, body, { fail, ok, now }) {
 
     // save dan result: rekaman diputar ulang di server
     if (!ALL_SCNS.includes(body.scn)) return fail(400, 'Level tidak dikenal.');
-    const levels = summarizeLevels(await store.progressRows(db, email));
+    const levels = summarizeLevels((await store.progressRows(db, email)).filter((r) => !store.isArs(r.scn)));
     if (!isUnlocked(body.scn, levels, owner)) {
       const { level } = levelInfo(body.scn);
       return fail(403, `Level ini masih terkunci. Raih skor ${PASS_SCORE} di Level ${level - 1} lebih dulu.`);
@@ -288,13 +298,13 @@ async function data(route, request, env, url, body, { fail, ok, now }) {
     const sc = score(st);
     await store.recordResult(db, email, { scn: st.scn, role: st.role, total: sc.total, grade: sc.grade }, t);
     await store.deleteSave(db, email, st.scn);
-    const after = summarizeLevels(await store.progressRows(db, email));
+    const after = summarizeLevels((await store.progressRows(db, email)).filter((r) => !store.isArs(r.scn)));
     const fresh = await store.addAchievements(db, email, achievementsFor({ scn: st.scn, state: st, sc, levels: after }), st.scn, t);
     const { next } = levelInfo(st.scn);
     return ok({
       total: sc.total, grade: sc.grade, passed: sc.total >= PASS_SCORE,
       unlocked: next && isUnlocked(next, after) && !isUnlocked(next, levels) ? next : null,
-      levels: after, newAchievements: fresh, achievements: await store.listAchievements(db, email),
+      levels: after, newAchievements: fresh, achievements: (await store.listAchievements(db, email)).filter((a) => !store.isArs(a.id)),
     });
   } catch (e) {
     console.error('projectsim data', route, e && e.message);
@@ -302,6 +312,43 @@ async function data(route, request, env, url, body, { fail, ok, now }) {
   }
 }
 
+/* ---------------- ArsitekSim ---------------- */
+
+async function arsitek(route, db, who, body, { ok, fail, t, owner, env }) {
+  const email = who.email;
+  const arsLevels = async () => ARS.summarizeLevels(await store.progressRows(db, email));
+  const arsAch = async () => (await store.listAchievements(db, email)).filter((a) => store.isArs(a.id));
+
+  if (route === 'ars-progress') {
+    await store.upsertPlayer(db, who, t);
+    const [levels, achievements, me, prof] = await Promise.all([arsLevels(), arsAch(), store.getPlayer(db, email), store.getProfile(db, email)]);
+    return ok({ cloud: true, passScore: ARS.PASS_SCORE, me: { name: store.publicName(who.name), showInFame: !me || me.show_in_fame === 1, owner, ...store.ownProfile(prof) }, levels, achievements });
+  }
+
+  if (route === 'ars-fame') {
+    return ok({ cloud: true, admin: owner, ...(await store.fame(db, email, ARS.ALL_SCNS, { app: 'ars', ...(owner ? { refOf: (e) => playerRef(e, env) } : {}) })) });
+  }
+
+  // ars-result: rancangan dinilai ulang di server; skor dari browser tidak dipakai
+  if (!ARS.ALL_SCNS.includes(body.scn)) return fail(400, 'Level tidak dikenal.');
+  if (!body.design || typeof body.design !== 'object' || Array.isArray(body.design)) return fail(400, 'Format rancangan tidak valid.');
+  const levels = await arsLevels();
+  if (!ARS.isUnlocked(body.scn, levels, owner)) {
+    const { level } = ARS.levelInfo(body.scn);
+    return fail(403, `Level ini masih terkunci. Raih skor ${ARS.PASS_SCORE} di Level ${level - 1} lebih dulu.`);
+  }
+  const res = ARS.score(body.scn, body.design);
+  await store.upsertPlayer(db, who, t);
+  await store.recordResult(db, email, { scn: body.scn, role: ARS.ROLE, total: res.total, grade: res.grade }, t);
+  const after = await arsLevels();
+  const fresh = await store.addAchievements(db, email, ARS.achievementsFor(body.scn, res, after), body.scn, t);
+  const { next } = ARS.levelInfo(body.scn);
+  return ok({
+    total: res.total, grade: res.grade, passed: res.passed,
+    unlocked: next && ARS.isUnlocked(next, after) && !ARS.isUnlocked(next, levels) ? next : null,
+    levels: after, newAchievements: fresh, achievements: await arsAch(),
+  });
+}
 
 /** Foto profil Wall of Fame sebagai image/jpeg. URL memuat versi (v), jadi aman di-cache. */
 async function avatarResponse(db, url, env, fail, now, email, owner) {
