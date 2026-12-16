@@ -7,7 +7,7 @@
 .ars-hero h1 { font-size: 36px; margin: 4px 0 8px; color: #fff; }
 .ars-hero p { max-width: 760px; color: #D3DEF7; margin: 0 0 12px; }
 .ars-hero .kicker { color: #9CC4FF; font-weight: 700; letter-spacing: .14em; font-size: 12px; }
-.ars-paths { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.ars-paths { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (max-width: 900px) { .ars-paths { grid-template-columns: 1fr; } }
 .ars-tile { position: relative; display: flex; flex-direction: column; gap: 2px; text-align: left; padding: 38px 14px 12px; border-radius: 16px; border: 1px solid var(--glass-border, var(--line)); background: rgba(255, 255, 255, .05); color: var(--ink); }
 .ars-tile:hover:not(.is-locked) { border-color: rgba(243, 213, 155, .6); background: rgba(255, 255, 255, .08); }
@@ -185,3 +185,20 @@
 .ks-ref ul { margin: 0; padding-left: 18px; }
 @media (max-width: 1100px) { .ks-main { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 760px) { .ks-tools button { flex: 1 1 40%; } .ks-svg { overflow-x: auto; touch-action: pan-x pan-y; } .ks-svg svg { min-width: 620px; } }
+
+/* jalur Sustainability */
+.hj-side { display: grid; gap: 6px; padding: 8px 0; border-top: 1px solid var(--glass-border, var(--line)); }
+.hj-side:first-child { border-top: 0; padding-top: 0; }
+.hj-side b { font-size: 13.5px; }
+.ars-svg .hj-site { fill: rgba(255, 255, 255, .03); stroke: #E8EEFF; stroke-width: 1.5; stroke-dasharray: 8 4 2 4; }
+.ars-svg .hj-green { fill: rgba(61, 214, 140, .22); }
+.ars-svg .hj-mass { fill: rgba(61, 139, 255, .35); stroke: #9CC4FF; stroke-width: 2; }
+.ars-svg .hj-win { stroke: #5FE1FF; stroke-width: 6; stroke-linecap: butt; }
+.ars-svg .hj-shade { stroke: #F5C04A; stroke-width: 2.5; stroke-dasharray: 5 3; }
+.ars-svg .hj-sun circle { fill: #F5C04A; }
+.ars-svg .hj-sun.hot circle { fill: #FF8A4C; }
+.ars-svg .hj-north { fill: #F5C04A; }
+.ars-svg .hj-well { fill: rgba(95, 225, 255, .25); stroke: #5FE1FF; stroke-width: 1; }
+.ars-svg .hj-tank { fill: rgba(95, 225, 255, .2); stroke: #5FE1FF; }
+.hj-form .ars-f:has(select) { grid-template-columns: 1fr; gap: 4px; }
+.ars-svg .hj-tank + text { font-size: 10px; }

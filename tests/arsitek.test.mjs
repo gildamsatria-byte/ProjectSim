@@ -23,9 +23,9 @@ function expert(scn) {
   return d;
 }
 
-test('tiga jalur, masing-masing 3 level, semua kode level berawalan ars-', () => {
-  assert.deepEqual(A.PATHS.map((p) => p.id), ['tapak', 'akses', 'api']);
-  assert.deepEqual(A.PATHS.map((p) => p.scns.length), [3, 3, 3]);
+test('empat jalur, masing-masing 3 level, semua kode level berawalan ars-', () => {
+  assert.deepEqual(A.PATHS.map((p) => p.id), ['tapak', 'akses', 'api', 'hijau']);
+  assert.deepEqual(A.PATHS.map((p) => p.scns.length), [3, 3, 3, 3]);
   for (const k of A.ALL_SCNS) assert.ok(k.startsWith('ars-'), k);
   for (const a of A.ACHIEVEMENTS) assert.ok(a.id.startsWith('ars-'), a.id);
 });
@@ -106,6 +106,50 @@ test('kebakaran: penilaian sama dengan simulasi lama, input dari browser dibersi
   assert.deepEqual(c.apar[0], [0, 24]);
   assert.equal(c.titik, null);
   assert.equal(A.score('ars-api2', null).total, 0);
+});
+
+test('sustainability: OTTV sesuai SNI 6389:2020, jalan pintas tidak lulus', () => {
+  // OTTV fasad dihitung manual: α·Uw·(1−WWR)·TDEk + WWR·Uf·ΔT + WWR·SC·SF
+  const sc = A.SCENARIOS['ars-hijau2'];
+  const n = A.hijauNumbers(sc, A.cleanHijau(sc, sc.example));
+  const hand = 0.3 * 1.3 * (1 - 0.3) * 15 + 0.3 * 5.8 * 5 + 0.3 * 0.7 * 0.72 * 148;
+  assert.ok(Math.abs(n.F.U.ottv - hand) < 1e-9);
+  assert.ok(n.ottv <= A.OTTV_MAX);
+  const k = 'ars-hijau2';
+  const crit = (d, id) => A.score(k, { ...expert(k), ...d }).kriteria.find((c) => c.id === id);
+  // kaca bening tanpa peneduh: OTTV lewat batas
+  assert.equal(crit({ glass: 'bening', shU: 0, shS: 0, shT: 0, shB: 0 }, 'ottv').poin, 0);
+  // semua material termahal: OTTV kecil tetapi anggaran jebol, tidak lulus
+  const mahal = A.score(k, { ...expert(k), glass: 'lowe', wall: 'panel', color: 'putih', shU: 1, shS: 1, shT: 1, shB: 1 });
+  assert.equal(mahal.kriteria.find((c) => c.id === 'budget').poin, 0);
+  assert.ok(!mahal.passed);
+  // tanpa jendela: skor dibatasi 60
+  const buta = A.score(k, { ...expert(k), wwrU: 0, wwrS: 0, wwrT: 0, wwrB: 0 });
+  assert.ok(buta.capped && buta.total <= 60);
+  // BGH: material termahal di level 3 juga tidak lulus
+  const k3 = 'ars-hijau3';
+  assert.ok(!A.score(k3, { ...expert(k3), glass: 'lowe', fixture: 'super', shU: 1, shS: 1, shT: 1, shB: 1 }).passed);
+  // taman mengurangi air hujan yang harus dikelola
+  const s3 = A.SCENARIOS[k3];
+  assert.ok(A.hijauNumbers(s3, A.cleanHijau(s3, { ...s3.example, green: 0 })).rainNeed > A.hijauNumbers(s3, A.cleanHijau(s3, s3.example)).rainNeed);
+});
+
+test('sustainability rumah: ventilasi, sumur resapan, dan orientasi', () => {
+  const k = 'ars-hijau1';
+  const d = expert(k);
+  const crit = (x, id) => A.score(k, { ...d, ...x }).kriteria.find((c) => c.id === id);
+  assert.equal(crit({}, 'hitung').poin, crit({}, 'hitung').maks);              // (96 + 24) × 0,05 = 6 m³
+  assert.equal(crit({ wells: 3 }, 'rain').poin < crit({}, 'rain').poin, true);  // 3 × 1,57 < 6 m³
+  assert.equal(crit({ wells: 9 }, 'rain').poin < crit({}, 'rain').poin, true);  // berlebihan
+  assert.equal(crit({ vent: 50 }, 'vent').poin, 8);                             // bukaan lebih luas dari jendela
+  assert.equal(crit({ cross: false }, 'vent').poin, 12);
+  assert.equal(crit({ orient: 'tb' }, 'orient').poin, 0);
+  assert.equal(crit({ wwrB: 30 }, 'barat').poin, 0);
+  // sampah dari browser dibersihkan
+  const c = A.cleanHijau(A.SCENARIOS[k], { orient: 'x', wwrU: 500, shU: 0.3, glass: 'emas', wells: -4 });
+  assert.equal(c.orient, 'us'); assert.equal(c.wwrU, 90); assert.equal(c.shU, 0); assert.equal(c.glass, 'bening'); assert.equal(c.wells, 0);
+  const r = A.score('ars-hijau2', expert('ars-hijau2'));
+  assert.ok(A.achievementsFor('ars-hijau2', r, {}).includes('ars-ottv'));
 });
 
 /* ---------------- API ---------------- */
