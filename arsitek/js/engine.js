@@ -4,11 +4,15 @@
 // Dua jalur, masing-masing 3 level:
 //   Tapak & Regulasi  : menata massa bangunan di kavling supaya KDB, KLB, KDH, GSB, jarak bebas, tinggi, dan parkir
 //                       memenuhi KRK, sambil memenuhi kebutuhan luas klien.
+//   Keselamatan Kebakaran : beban hunian, pintu eksit, jarak tempuh, dan APAR pada denah kantor, aula, dan sekolah
+//                       (dipindahkan dari simulasi kebakaran di octonaut.id; mesinnya di kebakaran.js).
 //   Aksesibilitas     : merancang ram, pintu, toilet, parkir, koridor, tangga, dan jalur pemandu menurut
 //                       Permen PUPR No. 14/PRT/M/2017 tentang Persyaratan Kemudahan Bangunan Gedung.
 //
 // Bentuk penilaian sama dengan simulasi kebakaran Octonaut Academy: daftar kriteria berbobot (total 100),
 // masing-masing berisi nilai Anda, syarat, penjelasan, dan acuan peraturan. Ambang lulus 80.
+
+import KEBAKARAN from './kebakaran.js';
 
 export const PASS_SCORE = 80;
 export const ROLE = 'arsitek';
@@ -417,14 +421,55 @@ function scoreAkses(sc, raw) {
 }
 
 /* =====================================================================================
+ * JALUR KESELAMATAN KEBAKARAN (Permen PU 26/PRT/M/2008, Permenaker 04/1980, NFPA 10)
+ * Denah, grid jarak tempuh, dan penilaian ada di kebakaran.js. Di sini hanya level dan pembersihan input.
+ * ===================================================================================== */
+
+export { KEBAKARAN };
+const API_DESC = {
+  kantor: { short: 'Kantor 64 × 24 m', brief: 'Lantai dasar kantor sewa dengan inti bangunan di tengah dan beberapa ruang tertutup. Hitung beban hunian, pasang pintu eksit, tunjuk titik terjauh beserta jarak tempuhnya, lalu letakkan APAR.' },
+  aula: { short: 'Aula 30 × 24 m', brief: 'Aula serbaguna dengan kursi lepas yang disusun rapat. Beban huniannya tinggi, jadi jumlah, lebar, dan arah bukaan pintu eksit menentukan.' },
+  sekolah: { short: 'Sekolah 72 × 18 m', brief: 'Gedung sekolah bersprinkler: 16 kelas di kiri dan kanan koridor, lobi di sisi selatan. Bangunannya panjang, jadi letak eksit di ujung koridor sangat menentukan jarak tempuh.' },
+};
+const API = {};
+KEBAKARAN.SKENARIO.forEach((s, i) => {
+  API[`ars-api${i + 1}`] = { kind: 'kebakaran', idx: i, title: s.nama, short: API_DESC[s.id].short, brief: API_DESC[s.id].brief };
+});
+const SISI = ['N', 'S', 'W', 'E'];
+
+/** Bersihkan rencana kebakaran dari browser: { penghuni, pintu: [{sisi,pos,lebar,buka}], titik, jarakTitik, apar }. */
+export function cleanKebakaran(sc, d) {
+  d = d && typeof d === 'object' ? d : {};
+  const s = KEBAKARAN.SKENARIO[sc.idx];
+  const pintu = [];
+  for (const p of Array.isArray(d.pintu) ? d.pintu.slice(0, 12) : []) {
+    if (!p || !SISI.includes(p.sisi)) continue;
+    const q = KEBAKARAN.jepitPintu(s, { sisi: p.sisi, pos: num(p.pos), lebar: clamp(Math.round(num(p.lebar, 100)), 60, 400), buka: p.buka === 'luar' ? 'luar' : 'dalam' });
+    pintu.push(q);
+    if (KEBAKARAN.pintuTumpang(s, pintu, pintu.length - 1)) pintu.pop();
+  }
+  const pt = (q) => (Array.isArray(q) && q.length === 2 && Number.isFinite(Number(q[0])) && Number.isFinite(Number(q[1])) ? [clamp(Number(q[0]), 0, s.W), clamp(Number(q[1]), 0, s.H)] : null);
+  const apar = (Array.isArray(d.apar) ? d.apar.slice(0, 80) : []).map(pt).filter(Boolean);
+  return { penghuni: num(d.penghuni, 0), pintu, titik: pt(d.titik), jarakTitik: num(d.jarakTitik, 0), apar };
+}
+
+function scoreKebakaran(sc, raw) {
+  const s = KEBAKARAN.SKENARIO[sc.idx];
+  const rencana = cleanKebakaran(sc, raw);
+  const h = KEBAKARAN.nilai(s, rencana);
+  return { kind: 'kebakaran', design: rencana, nilai: h, kriteria: h.kriteria, total: h.skor };
+}
+
+/* =====================================================================================
  * Jalur, level, dan penilaian umum
  * ===================================================================================== */
 
-export const SCENARIOS = { ...TAPAK, ...AKSES };
+export const SCENARIOS = { ...TAPAK, ...AKSES, ...API };
 
 export const PATHS = [
   { id: 'tapak', name: 'Tapak & Regulasi', icon: '📐', desc: 'Menata massa bangunan supaya KDB, KLB, KDH, GSB, jarak bebas, tinggi, dan parkir sesuai KRK, sambil memenuhi kebutuhan klien.', scns: ['ars-tapak1', 'ars-tapak2', 'ars-tapak3'] },
   { id: 'akses', name: 'Aksesibilitas', icon: '♿', desc: 'Merancang ram, pintu, toilet, parkir, koridor, tangga, dan jalur pemandu menurut Permen PUPR 14/2017.', scns: ['ars-akses1', 'ars-akses2', 'ars-akses3'] },
+  { id: 'api', name: 'Keselamatan Kebakaran', icon: '🔥', desc: 'Menghitung beban hunian, memasang pintu eksit, mengukur jarak tempuh, dan menempatkan APAR menurut Permen PU 26/2008 dan NFPA.', scns: ['ars-api1', 'ars-api2', 'ars-api3'] },
 ];
 export const ALL_SCNS = PATHS.flatMap((p) => p.scns);
 
@@ -434,7 +479,7 @@ export const gradeOf = (t) => (t >= 85 ? 'A' : t >= 70 ? 'B' : t >= 55 ? 'C' : '
 export function score(scn, design) {
   const sc = SCENARIOS[scn];
   if (!sc) throw new Error('Level tidak dikenal');
-  const r = sc.kind === 'tapak' ? scoreTapak(sc, design) : scoreAkses(sc, design);
+  const r = sc.kind === 'tapak' ? scoreTapak(sc, design) : sc.kind === 'kebakaran' ? scoreKebakaran(sc, design) : scoreAkses(sc, design);
   return { ...r, scn, grade: gradeOf(r.total), passed: r.total >= PASS_SCORE };
 }
 
@@ -471,10 +516,12 @@ export const ACHIEVEMENTS = [
   ...PATHS.flatMap((p) => p.scns.map((scn, i) => ({ id: `ars-lulus:${scn}`, icon: p.icon, name: `Lulus ${p.name} Level ${i + 1}`, desc: `Skor minimal ${PASS_SCORE} di ${SCENARIOS[scn].title}.` }))),
   { id: 'ars-taat-krk', icon: '📏', name: 'Taat KRK', desc: 'Satu level Tapak & Regulasi dengan KDB, KLB, KDH, sempadan, dan tinggi semuanya penuh.' },
   { id: 'ars-desain-universal', icon: '🧭', name: 'Desain Universal', desc: 'Satu level Aksesibilitas dengan semua kriteria bernilai penuh.' },
+  { id: 'ars-evakuasi', icon: '🚪', name: 'Jalur Evakuasi Aman', desc: 'Satu level Keselamatan Kebakaran dengan jumlah eksit, lebar, bukaan, jarak tempuh, dan pemisahan eksit semuanya penuh.' },
   { id: 'ars-sempurna', icon: '💯', name: 'Rancangan Sempurna', desc: 'Skor 100 di level mana pun.' },
   { id: 'ars-hemat-basement', icon: '🅿️', name: 'Basement Secukupnya', desc: 'Lulus gedung kantor menengah dengan parkir cukup tanpa basement berlebih.' },
   { id: 'ars-pantang', icon: '🔁', name: 'Pantang Menyerah', desc: 'Lulus sebuah level setelah 3 percobaan atau lebih.' },
   { id: 'ars-tuntas-tapak', icon: '🏙️', name: 'Tuntas Tapak & Regulasi', desc: 'Lulus ketiga level Tapak & Regulasi.' },
+  { id: 'ars-tuntas-api', icon: '🧯', name: 'Tuntas Keselamatan Kebakaran', desc: 'Lulus ketiga level Keselamatan Kebakaran.' },
   { id: 'ars-tuntas-akses', icon: '♿', name: 'Tuntas Aksesibilitas', desc: 'Lulus ketiga level Aksesibilitas.' },
   { id: 'ars-arsitek-lengkap', icon: '🏛️', name: 'Arsitek Lengkap', desc: 'Lulus semua level ArsitekSim.' },
 ];
@@ -487,6 +534,7 @@ export function achievementsFor(scn, res, levels) {
   if (res.passed) got.push(`ars-lulus:${scn}`);
   if (res.kind === 'tapak' && ['kdb', 'klb', 'kdh', 'gsb', 'tinggi'].every(full)) got.push('ars-taat-krk');
   if (res.kind === 'akses' && res.kriteria.every((k) => k.poin === k.maks)) got.push('ars-desain-universal');
+  if (res.kind === 'kebakaran' && ['jumlah', 'lebar', 'bukaan', 'jarak', 'pisah'].every(full)) got.push('ars-evakuasi');
   if (res.total >= 100) got.push('ars-sempurna');
   if (scn === 'ars-tapak3' && res.passed && full('parkir')) got.push('ars-hemat-basement');
   const lv = (levels && levels[scn]) || { attempts: 0 };

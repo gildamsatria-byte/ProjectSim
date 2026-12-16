@@ -104,8 +104,15 @@ seperti simulasi kebakaran di Jalur Arsitek octonaut.id.
 | Aksesibilitas | 1 | Klinik pratama, beda tinggi 45 cm | Ram (kemiringan, lebar, tepi pengaman, pegangan), pintu, toilet, parkir disabilitas |
 | | 2 | Kantor kecamatan, 90 cm, ruang 9 m | Bordes, ram berbalik, 2 toilet, koridor 2 kursi roda, tangga |
 | | 3 | Gedung pelayanan publik, 150 cm | Semua di atas, 180 parkir (tabel 3.3), jalur pemandu tunanetra |
+| Keselamatan Kebakaran | 1 | Kantor sewa 64 × 24 m, inti di tengah | Beban hunian, jumlah dan lebar eksit, arah bukaan, jarak tempuh, pemisahan eksit, titik terjauh, APAR |
+| | 2 | Aula serbaguna 30 × 24 m, kursi lepas | Beban hunian tinggi: 3 eksit, lebar total, bukaan ke luar |
+| | 3 | Sekolah 72 × 18 m, bersprinkler | Bangunan panjang: letak eksit di ujung koridor menentukan jarak tempuh |
 
 - Mesin penilaian murni ada di `arsitek/js/engine.js`; tampilan di `arsitek/js/app.js` dan `arsitek/arsitek.css`.
+- Jalur Keselamatan Kebakaran dipindahkan dari simulasi kebakaran di octonaut.id: mesin jarak tempuh (grid 25 cm,
+  16 arah, Permen PU 26/2008, Permenaker 04/1980, NFPA 10) di `arsitek/js/kebakaran.js` dan editor denah di
+  `arsitek/js/kebakaran-ui.js`. Pencarian jalurnya dipercepat (heap typed array dan tabel langkah per sel) karena
+  ikut dijalankan di server; hasilnya sama persis dengan versi lama. Tautan `/arsitek/?level=ars-api1` membuka level langsung.
 - API: `GET /api/ars-progress`, `POST /api/ars-result` (server menilai ulang rancangan, skor dari browser diabaikan),
   `GET /api/ars-fame`. Kode level dan id pencapaian berawalan `ars-`, sehingga progres, lencana, dan Wall of Fame
   ArsitekSim tidak tercampur dengan Project Sim, walaupun tabelnya sama.

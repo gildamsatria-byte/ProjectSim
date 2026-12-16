@@ -12,13 +12,20 @@ import { gate } from '../functions/_middleware.js';
 /** Rancangan ahli: contoh di data skenario, ditambah jawaban hitungan KRK untuk jalur tapak. */
 function expert(scn) {
   const sc = A.SCENARIOS[scn];
+  if (sc.kind === 'kebakaran') {
+    const K = A.KEBAKARAN, s = K.SKENARIO[sc.idx];
+    const g = K.buatGrid(s), ev = K.analisisEvakuasi(s, g, s.contoh.pintu);
+    const titik = [((ev.selMaks % g.nx) + 0.5) * K.RES, (Math.floor(ev.selMaks / g.nx) + 0.5) * K.RES];
+    return { penghuni: K.bebanHunian(s), pintu: s.contoh.pintu, titik, jarakTitik: Math.round(ev.maks * 10) / 10, apar: s.contoh.apar };
+  }
   const d = { ...sc.example };
   if (sc.kind === 'tapak') { d.kdbArea = sc.kdb * sc.W * sc.D; d.klbArea = sc.klb * sc.W * sc.D; }
   return d;
 }
 
-test('dua jalur, masing-masing 3 level, semua kode level berawalan ars-', () => {
-  assert.deepEqual(A.PATHS.map((p) => p.scns.length), [3, 3]);
+test('tiga jalur, masing-masing 3 level, semua kode level berawalan ars-', () => {
+  assert.deepEqual(A.PATHS.map((p) => p.id), ['tapak', 'akses', 'api']);
+  assert.deepEqual(A.PATHS.map((p) => p.scns.length), [3, 3, 3]);
   for (const k of A.ALL_SCNS) assert.ok(k.startsWith('ars-'), k);
   for (const a of A.ACHIEVEMENTS) assert.ok(a.id.startsWith('ars-'), a.id);
 });
@@ -73,6 +80,32 @@ test('aksesibilitas: tabel parkir disabilitas, kemiringan, bordes, dan ram berba
   assert.equal(crit({ ...d, bordes: 0, layout: 'balik' }, 'fit').poin, 0);    // berbalik butuh bordes
   assert.equal(crit({ ...d, wcCount: 1 }, 'toilet').poin < crit(d, 'toilet').poin, true);
   assert.equal(crit({ ...d, parkAt: 'ujung' }, 'park').poin < crit(d, 'park').poin, true);
+});
+
+test('kebakaran: penilaian sama dengan simulasi lama, input dari browser dibersihkan', () => {
+  const K = A.KEBAKARAN;
+  for (const k of ['ars-api1', 'ars-api2', 'ars-api3']) {
+    const r = A.score(k, expert(k));
+    assert.equal(r.total, 100, k);
+    assert.equal(r.kriteria.length, 8);
+  }
+  // rencana aula dengan pintu sempit dan membuka ke dalam
+  const s = K.SKENARIO[1];
+  const bad = { penghuni: K.bebanHunian(s), pintu: [{ sisi: 'S', pos: 15, lebar: 80, buka: 'dalam' }, { sisi: 'N', pos: 15, lebar: 80, buka: 'dalam' }], apar: [] };
+  const r = A.score('ars-api2', bad);
+  assert.equal(r.kriteria.find((c) => c.id === 'bukaan').poin, 0);
+  assert.equal(r.kriteria.find((c) => c.id === 'jumlah').poin < 10, true); // 924 orang butuh 3 eksit
+  // sampah: sisi tak dikenal, pintu bertumpuk, APAR di luar denah, terlalu banyak titik
+  const c = A.cleanKebakaran(A.SCENARIOS['ars-api2'], {
+    pintu: [{ sisi: 'X', pos: 3, lebar: 100 }, { sisi: 'S', pos: 10, lebar: 9999, buka: 'luar' }, { sisi: 'S', pos: 10.5, lebar: 100, buka: 'luar' }],
+    apar: [[-50, 900], ...Array.from({ length: 200 }, () => [5, 5])], titik: 'x',
+  });
+  assert.equal(c.pintu.length, 1);
+  assert.equal(c.pintu[0].lebar, 400);
+  assert.equal(c.apar.length, 80);
+  assert.deepEqual(c.apar[0], [0, 24]);
+  assert.equal(c.titik, null);
+  assert.equal(A.score('ars-api2', null).total, 0);
 });
 
 /* ---------------- API ---------------- */
@@ -147,6 +180,14 @@ test('API ArsitekSim: skor dari server, level terkunci, pencapaian, dan papan pe
   assert.equal(r.json.players[0].passed, 2);
   assert.equal(r.json.levels['ars-tapak1'][0].best, 100);
   assert.ok(r.json.recent.every((a) => a.id.startsWith('ars-')));
+
+  // jalur Keselamatan Kebakaran: dinilai ulang di server, lencana Jalur Evakuasi Aman
+  r = await api(env, rina, 'ars-result', { scn: 'ars-api2', design: expert('ars-api2') });
+  assert.equal(r.status, 403);
+  r = await api(env, rina, 'ars-result', { scn: 'ars-api1', design: expert('ars-api1') });
+  assert.equal(r.json.total, 100);
+  assert.equal(r.json.unlocked, 'ars-api2');
+  assert.ok(r.json.newAchievements.includes('ars-evakuasi'));
 });
 
 test('halaman masuk /arsitek/ bermerek ArsitekSim, subdomain arsiteksim diarahkan ke /arsitek/', async () => {
