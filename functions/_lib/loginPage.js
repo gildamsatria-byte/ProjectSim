@@ -20,7 +20,7 @@ const LOGIN_ERRORS = {
 // Teks halaman masuk per aplikasi. ArsitekSim (/arsitek/) memakai login yang sama dengan Project Sim.
 const APPS = {
   ps: { title: 'Project Sim', lede: 'Masuk dengan akun Gmail Anda untuk memainkan simulasi manajemen proyek ini.', home: '/' },
-  ars: { title: 'ArsitekSim', lede: 'Masuk dengan akun Gmail Anda untuk berlatih skenario arsitek persiapan STRA: tapak dan regulasi, serta aksesibilitas.', home: '/arsitek/' },
+  ars: { title: 'ArsitekSim', lede: 'Masuk dengan akun Gmail Anda untuk berlatih skenario arsitek persiapan STRA: tapak dan regulasi, aksesibilitas, keselamatan kebakaran, dan sustainability.', home: '/arsitek/' },
 };
 
 export function loginPage({ nonce, clientId, notice, loginError, app = 'ps' }) {

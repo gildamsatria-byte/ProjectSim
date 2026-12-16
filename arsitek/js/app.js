@@ -4,6 +4,7 @@
 import {
   SCENARIOS, PATHS, ALL_SCNS, PASS_SCORE, score, levelInfo, isUnlocked, isPassed, summarizeLevels,
   ACHIEVEMENTS, achievementById, achievementsFor, cleanTapak, cleanAkses, tapakNumbers, envelope, rampGeom, AKSES_STD, fm,
+  cleanHijau, hijauNumbers, SIDES, SIDE_NAME, SF, GLASS, WALL, COLOR, ROOF, SHADE, FIXTURE, WELL, OTTV_MAX,
 } from './engine.js';
 import * as cloud from '/js/cloud.js';
 import { mountKebakaran, showResult as showKebakaran } from './kebakaran-ui.js';
@@ -30,6 +31,7 @@ const myAch = () => (C.state === 'on' ? C.achievements.map((a) => a.id) : L.ach.
 function blankDesign(scn) {
   const sc = SCENARIOS[scn];
   if (sc.kind === 'kebakaran') return { penghuni: '', pintu: [], titik: null, jarakTitik: '', apar: [] };
+  if (sc.kind === 'hijau') return { orient: 'tb', wwrU: 20, wwrS: 20, wwrT: 20, wwrB: 20, shU: 0, shS: 0, shT: 0, shB: 0, glass: 'bening', wall: 'bata', color: 'hitam', roof: 'genteng-gelap', fixture: 'standar', vent: 0, cross: false, rainV: '', wells: 0, tank: 0, green: 0 };
   if (sc.kind === 'tapak') {
     const w = Math.round(sc.W * 0.5), d = Math.round(sc.D * 0.4);
     return { x: Math.round((sc.W - w) / 2), y: Math.round((sc.D - d) / 2), w, d, floors: 1, surface: 0, basement: 0, kdbArea: '', klbArea: '' };
@@ -134,10 +136,10 @@ function viewHome() {
       <p>Latihan skenario arsitek: Anda menerima brief dan aturan, lalu merancang sendiri. Sistem memeriksa rancangan terhadap KRK dan Permen PUPR, memberi skor 0 sampai 100, dan menjelaskan setiap kriteria beserta acuannya.</p>
       <div class="row small"><span class="pill">${passed} dari ${ALL_SCNS.length} level lulus</span><span class="pill">${badges.length} lencana</span>${C.state === 'off' ? '<span class="pill gray">Skor tersimpan di perangkat ini</span>' : ''}</div>
     </section>
-    <p class="muted small" style="margin:0">Raih skor minimal <b>${PASS_SCORE}</b> untuk membuka level berikutnya. Skor terbaik yang dipakai, jadi percobaan ulang tidak mengunci kembali level. Jalurnya mengikuti modul kisi-kisi DAI: tapak dan regulasi, aksesibilitas, dan keselamatan kebakaran.</p>
+    <p class="muted small" style="margin:0">Raih skor minimal <b>${PASS_SCORE}</b> untuk membuka level berikutnya. Skor terbaik yang dipakai, jadi percobaan ulang tidak mengunci kembali level. Jalurnya mengikuti modul kisi-kisi DAI: tapak dan regulasi, aksesibilitas, keselamatan kebakaran, dan sustainability.</p>
     <div class="paths ars-paths">${PATHS.map(pathCard).join('')}</div>
     ${badges.length ? `<section class="card"><h3>Lencana saya</h3><div class="jr-badges">${badges.map((a) => `<span class="pill" title="${esc(a.desc)}">${a.icon} ${esc(a.name)}</span>`).join('')}</div></section>` : ''}
-    <section class="card small muted">Simulasi uji keselamatan kebakaran dari Jalur Arsitek octonaut.id kini menjadi jalur Keselamatan Kebakaran di sini, jadi skornya tersimpan di akun dan ikut Wall of Fame. Segera hadir: orientasi dan iklim tropis, tata ruang dan zoning, struktur dan utilitas, serta praktik profesi. Ingin berlatih manajemen proyek? Buka <a href="/">Project Sim</a>.</section>
+    <section class="card small muted">Simulasi uji keselamatan kebakaran dari Jalur Arsitek octonaut.id kini menjadi jalur Keselamatan Kebakaran di sini, jadi skornya tersimpan di akun dan ikut Wall of Fame. Segera hadir: tata ruang dan zoning, struktur dan utilitas, serta praktik profesi. Ingin berlatih manajemen proyek? Buka <a href="/">Project Sim</a>.</section>
   </div>`;
 }
 
@@ -147,7 +149,7 @@ function viewPlay() {
   const { path, level } = levelInfo(S.scn);
   const head = `<section class="card ars-brief"><div class="row"><span class="pill">${path.icon} ${esc(path.name)} · Level ${level}</span><span class="spacer"></span><button class="btn ghost" data-action="home">Kembali ke menu</button></div>
     <h2 style="margin:10px 0 4px">${esc(sc.title)}</h2><p style="margin:0">${esc(sc.brief)}</p></section>`;
-  const body = sc.kind === 'tapak' ? viewTapak(sc) : sc.kind === 'kebakaran' ? '<div id="ks-root" class="ks-app"></div>' : viewAkses(sc);
+  const body = sc.kind === 'tapak' ? viewTapak(sc) : sc.kind === 'kebakaran' ? '<div id="ks-root" class="ks-app"></div>' : sc.kind === 'hijau' ? viewHijau(sc) : viewAkses(sc);
   return `<div class="stack">${head}${body}<div id="ars-result" aria-live="polite"></div></div>`;
 }
 
@@ -237,12 +239,120 @@ function viewAkses(sc) {
     </aside></div>`;
 }
 
+/* ---------------- jalur Sustainability ---------------- */
+const opt = (list, fmt) => list.map((o) => [o.id, fmt(o)]);
+function viewHijau(sc) {
+  const d = draft();
+  const sec = (t, body, extra = '') => `<section class="card"><h3>${t}</h3>${extra}<div class="ars-fields">${body}</div></section>`;
+  const H = sc.floors * sc.floorH;
+  const rows = [
+    ['Lokasi', 'Jakarta (faktor radiasi matahari SNI 6389:2020)'],
+    ['Fungsi', sc.fungsi],
+    ['Denah massa', `${sc.L} × ${sc.Wd} m, ${sc.floors} lantai × ${fm(sc.floorH)} m (tinggi fasad ${fm(H)} m)`],
+    ['Luas lantai', `${fm(sc.L * sc.Wd * sc.floors, 0)} m²`],
+    ...(sc.site ? [['Tapak', `${sc.site.W} × ${sc.site.D} m = ${fm(sc.site.W * sc.site.D, 0)} m², jalan dan parkir min. ${fm(sc.site.pavedMin, 0)} m²`]] : sc.paved ? [['Perkerasan halaman', `${fm(sc.paved, 0)} m²`]] : []),
+    ...(sc.rainDepth ? [['Hujan rencana', `${fm(sc.rainDepth * 1000, 0)} mm dari atap dan perkerasan`]] : []),
+    ...(sc.envelope ? [['Batas OTTV', `${OTTV_MAX} W/m²`]] : []),
+    ...(sc.budget ? [['Anggaran', `Rp ${fm(sc.budget, 0)} juta${sc.site ? ' (fasad, air hujan, fixture)' : ' (fasad)'}`]] : []),
+  ];
+  const side = (s) => `<div class="hj-side"><b>Fasad ${SIDE_NAME[s]}</b>${field('wwr' + s, 'WWR', d['wwr' + s], 'min="0" max="90" step="1"', '%')}${select('sh' + s, 'Peneduh', d['sh' + s], SHADE.map((o) => [o.v, sc.budget ? `${o.label}${o.price ? ` · Rp ${fm(o.price, 2)} jt/m² kaca` : ''}` : o.label]))}</div>`;
+  const money = (p) => (sc.budget ? ` · Rp ${fm(p, 2)} jt/m²` : '');
+  return `<div class="grid2 ars-work">
+    <div class="stack">
+      <section class="card"><h3>Denah massa dan fasad</h3><p class="muted small" style="margin-top:0">Garis biru adalah jendela (panjangnya sebanding WWR), garis kuning putus-putus adalah peneduh. Utara di atas. Gambar diperbarui saat Anda mengubah isian.</p>
+        <div class="ars-svg" id="hj-svg"></div>
+        <div class="kpis ars-live" id="hj-live"></div></section>
+      <section class="card small muted">P/H adalah kedalaman peneduh horizontal dibagi tinggi jendela. WWR adalah luas kaca dibagi luas fasad. ${sc.envelope ? 'OTTV dihitung per fasad lalu dirata-rata menurut luas fasad; nilainya dibuka setelah rancangan diuji.' : 'Rumah ini tanpa AC di ruang keluarga, jadi yang dinilai adalah strategi pasif: orientasi, peneduh, cahaya, dan angin.'}</section>
+    </div>
+    <aside class="stack hj-form">
+      <section class="card"><h3>Brief</h3><table class="ars-krk">${rows.map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}</table></section>
+      ${sec('Massa', select('orient', 'Fasad panjang menghadap', d.orient, [['us', 'Utara dan selatan'], ['tb', 'Timur dan barat']]))}
+      ${sec('Jendela dan peneduh', SIDES.map(side).join(''))}
+      ${sec(sc.envelope ? 'Material selubung' : 'Warna', `${sc.envelope ? select('glass', 'Kaca', d.glass, opt(GLASS, (o) => `${o.label} (SC ${fm(o.sc, 2)}, Uf ${fm(o.u)})${money(o.price)}`)) + select('wall', 'Dinding', d.wall, opt(WALL, (o) => `${o.label} (Uw ${fm(o.u)}, ${o.mass} kg/m²)${money(o.price)}`)) : ''}
+        ${select('color', 'Cat dinding luar', d.color, opt(COLOR, (o) => `${o.label} (α ${fm(o.a, 2)})`))}
+        ${sc.envelope && !sc.site ? '' : select('roof', 'Penutup atap', d.roof, opt(ROOF, (o) => `${o.label} (albedo ${fm(o.albedo, 2)})`))}`)}
+      ${sc.weights.vent ? sec('Ventilasi alami', `${field('vent', 'Luas bukaan ventilasi', d.vent, 'min="0" step="0.5"', 'm²')}${check('cross', 'Bukaan di dua sisi berseberangan (ventilasi silang)', d.cross)}`) : ''}
+      ${sc.site ? sec('Tapak dan air bersih', `${field('green', 'Taman (ruang terbuka hijau)', d.green, 'min="0" step="10"', 'm²')}${select('fixture', 'Fixture sanitasi', d.fixture, opt(FIXTURE, (o) => `${o.label}${sc.fixtureCost[o.id] ? ` · Rp ${fm(sc.fixtureCost[o.id], 0)} jt` : ''}`))}`) : ''}
+      ${sc.rainDepth ? sec('Air hujan', `${field('rainV', 'Volume hujan rencana yang harus dikelola', d.rainV, 'min="0" step="0.1"', 'm³')}
+        ${field('wells', `Sumur resapan Ø ${WELL.dia} m, dalam ${WELL.depth} m${sc.site ? ` · Rp ${WELL.price} jt` : ''}`, d.wells, 'min="0" step="1"', 'buah')}
+        ${sc.site ? field('tank', `Tangki air hujan · Rp ${fm(sc.tankPrice, 1)} jt/m³`, d.tank, 'min="0" step="1"', 'm³') : ''}`) : ''}
+      <section class="card"><div class="row"><button class="btn big" data-action="test">Uji rancangan</button><button class="btn ghost" data-action="reset">Mulai ulang</button></div><p class="small muted" style="margin-bottom:0">Setelah diuji, setiap kriteria dijelaskan lengkap dengan hitungan dan acuan SNI atau Permen PUPR.</p></section>
+    </aside></div>`;
+}
+
+function drawHijau() {
+  const sc = SCENARIOS[S.scn];
+  const d = cleanHijau(sc, draft());
+  const n = hijauNumbers(sc, d);
+  const R = tested() ? S.result.numbers : null;
+  const bw = d.orient === 'us' ? sc.L : sc.Wd, bd = d.orient === 'us' ? sc.Wd : sc.L;
+  const siteW = sc.site ? sc.site.W : Math.max(sc.L, sc.Wd) + 10, siteD = sc.site ? sc.site.D : Math.max(sc.L, sc.Wd) + 10;
+  const k = 420 / Math.max(siteW, siteD);
+  const ox = 70, oy = 50, W = siteW * k, D = siteD * k;
+  const bx = ox + (W - bw * k) / 2, by = oy + (D - bd * k) / 2 - (sc.site ? D * 0.08 : 0), BW = bw * k, BD = bd * k;
+  const off = 6;
+  const parts = [];
+  parts.push(`<rect x="${ox}" y="${oy}" width="${W}" height="${D}" class="hj-site"/>`);
+  if (sc.site && d.green) {
+    const gH = Math.min(D - 4, (d.green * k * k) / W);
+    parts.push(`<rect x="${ox}" y="${oy + D - gH}" width="${W}" height="${gH}" class="hj-green"/><text x="${ox + 8}" y="${oy + D - 8}" class="rt start">taman ${fm(d.green, 0)} m²</text>`);
+  }
+  parts.push(`<rect x="${bx}" y="${by}" width="${BW}" height="${BD}" class="hj-mass"/><text x="${bx + BW / 2}" y="${by + BD / 2 + 4}" class="rt">${sc.floors} lt · ${fm(bw)} × ${fm(bd)} m</text>`);
+  // jendela dan peneduh per sisi: U atas, S bawah, B kiri, T kanan
+  const edge = { U: [bx, by, BW, 'h', -1], S: [bx, by + BD, BW, 'h', 1], B: [bx, by, BD, 'v', -1], T: [bx + BW, by, BD, 'v', 1] };
+  for (const s of SIDES) {
+    const [x, y, len, dir, sgn] = edge[s];
+    const f = n.F[s];
+    const gl = len * f.wwr, a = (len - gl) / 2;
+    const depth = f.shade.v ? 6 + f.shade.v * 16 : 0;
+    if (dir === 'h') {
+      if (gl) parts.push(`<line x1="${x + a}" y1="${y}" x2="${x + a + gl}" y2="${y}" class="hj-win"/>`);
+      if (gl && depth) parts.push(`<line x1="${x + a - 4}" y1="${y + sgn * depth}" x2="${x + a + gl + 4}" y2="${y + sgn * depth}" class="hj-shade"/>`);
+    } else {
+      if (gl) parts.push(`<line x1="${x}" y1="${y + a}" x2="${x}" y2="${y + a + gl}" class="hj-win"/>`);
+      if (gl && depth) parts.push(`<line x1="${x + sgn * depth}" y1="${y + a - 4}" x2="${x + sgn * depth}" y2="${y + a + gl + 4}" class="hj-shade"/>`);
+    }
+    const lab = `${SIDE_NAME[s]} · WWR ${fm(f.wwr * 100, 0)}%${R && sc.envelope ? ` · OTTV ${fm(R.F[s].ottv)}` : ''}`;
+    const bad = R && sc.envelope && R.F[s].ottv > OTTV_MAX ? ' bad' : '';
+    if (s === 'U') parts.push(`<text x="${bx + BW / 2}" y="${by - 30}" class="rt${bad}">${lab}</text>`);
+    if (s === 'S') parts.push(`<text x="${bx + BW / 2}" y="${by + BD + 40}" class="rt${bad}">${lab}</text>`);
+    if (s === 'B') parts.push(`<text x="${bx - 30}" y="${by + BD / 2}" class="rt${bad}" transform="rotate(-90 ${bx - 30} ${by + BD / 2})">${lab}</text>`);
+    if (s === 'T') parts.push(`<text x="${bx + BW + 30}" y="${by + BD / 2}" class="rt${bad}" transform="rotate(90 ${bx + BW + 30} ${by + BD / 2})">${lab}</text>`);
+  }
+  // matahari pagi dan sore
+  parts.push(`<g class="hj-sun"><circle cx="${ox + W + 34}" cy="${oy + 18}" r="10"/><text x="${ox + W + 34}" y="${oy + 44}" class="rt">pagi</text><text x="${ox + W + 34}" y="${oy + 58}" class="rt">SF ${SF.T}</text></g>`);
+  parts.push(`<g class="hj-sun hot"><circle cx="${ox - 34}" cy="${oy + 18}" r="10"/><text x="${ox - 34}" y="${oy + 44}" class="rt">sore</text><text x="${ox - 34}" y="${oy + 58}" class="rt">SF ${SF.B}</text></g>`);
+  parts.push(`<g transform="translate(${ox + W / 2} ${oy - 30})"><path d="M0 -12 L7 6 L0 2 L-7 6Z" class="hj-north"/><text x="0" y="20" class="rt">U</text></g>`);
+  // sumur dan tangki digambar di bawah tapak sebagai daftar, supaya tidak menutupi label fasad
+  if (sc.rainDepth) {
+    const r = 5, y = oy + D + 24, m = Math.min(d.wells, Math.floor((W - 48 - (sc.site ? 110 : 30)) / (r * 2 + 2)));
+    parts.push(`<text x="${ox}" y="${y + 4}" class="rt start">sumur</text>`);
+    for (let i = 0; i < m; i++) parts.push(`<circle cx="${ox + 48 + i * (r * 2 + 2)}" cy="${y}" r="${r}" class="hj-well"/>`);
+    if (d.wells > m) parts.push(`<text x="${ox + 48 + m * (r * 2 + 2) + 4}" y="${y + 4}" class="rt start">+${d.wells - m}</text>`);
+    if (!d.wells) parts.push(`<text x="${ox + 48}" y="${y + 4}" class="rt start">belum ada</text>`);
+    if (sc.site) parts.push(`<rect x="${ox + W - 60}" y="${y - 10}" width="60" height="20" rx="4" class="hj-tank"/><text x="${ox + W - 30}" y="${y + 4}" class="rt">tangki ${fm(d.tank, 0)} m³</text>`);
+  }
+  const svg = `<svg viewBox="0 -10 ${W + 140} ${D + (sc.rainDepth ? 100 : 70)}" role="img" aria-label="Denah massa ${fm(bw)} × ${fm(bd)} m, fasad panjang menghadap ${d.orient === 'us' ? 'utara dan selatan' : 'timur dan barat'}">${parts.join('')}</svg>`;
+  const box = document.getElementById('hj-svg');
+  if (box) box.innerHTML = svg;
+  const live = document.getElementById('hj-live');
+  const kpi = [
+    ['Luas kaca', `${fm(n.Ag, 0)} m²`],
+    ['WWR bangunan', `${fm(n.wwr * 100, 0)}%`],
+    ...(sc.envelope ? [['OTTV', R ? `${fm(R.ottv)} W/m²` : 'diuji dulu']] : [['Luas lantai', `${fm(n.floorArea, 0)} m²`]]),
+    ...(sc.budget ? [['Biaya', `Rp ${fm(n.cost, 0)} jt`]] : []),
+    ...(sc.rainDepth ? [['Tampungan', `${fm(n.capacity, 1)} m³`]] : []),
+  ];
+  if (live) live.innerHTML = kpi.map(([a, b]) => `<div class="kpi"><div class="k">${a}</div><div class="v">${b}</div></div>`).join('');
+}
+
 /* ---------------- gambar ---------------- */
 const tested = () => !!S.result && !S.stale;
 function drawAll() {
   const sc = SCENARIOS[S.scn];
   if (sc.kind === 'tapak') drawTapak();
   else if (sc.kind === 'kebakaran') showKebakaran(tested() ? S.result.nilai : null);
+  else if (sc.kind === 'hijau') drawHijau();
   else { drawRamp(); drawWc(); }
 }
 
@@ -382,7 +492,7 @@ function renderResult() {
   </section>
   <section class="card"><h3>Pembahasan per kriteria</h3><div class="ars-crit">${R.kriteria.map((k) => `<details ${k.poin < k.maks ? 'open' : ''} class="${k.poin === k.maks ? 'ok' : k.poin > 0 ? 'mid' : 'bad'}"><summary><span class="ars-cn">${esc(k.judul)}</span><span class="ars-cp">${k.poin}/${k.maks}</span></summary>
       <div class="ars-cd"><div><span class="k">Rancangan Anda</span>${esc(k.anda)}</div><div><span class="k">Syarat</span>${esc(k.syarat)}</div><p>${esc(k.jelas)}</p><p class="small muted">Acuan: ${esc(k.acuan)}</p></div></details>`).join('')}</div>
-    <p class="small muted" style="margin-bottom:0">${SCENARIOS[S.scn].kind === 'kebakaran' ? 'Latihan mandiri, bukan pemeriksaan resmi. Penilaian memakai angka Permen PU 26/PRT/M/2008, Permenaker 04/1980, dan NFPA 10 dengan penyederhanaan: satu lantai di permukaan tanah dan jarak tempuh dihitung pada grid 25 cm. Garis putus-putus di denah adalah jalur dari titik terjauh ke eksit.' : 'Latihan mandiri, bukan pemeriksaan resmi. Angka KRK di skenario ini adalah contoh; untuk proyek nyata pakai KRK/RDTR daerah dan peraturan terbaru.'}</p></section>`;
+    <p class="small muted" style="margin-bottom:0">${SCENARIOS[S.scn].kind === 'hijau' ? 'Latihan mandiri, bukan pemeriksaan resmi. OTTV memakai rumus dan faktor radiasi matahari Jakarta dari SNI 6389:2020, dengan penyederhanaan: SC efektif peneduh diringkas menjadi empat pilihan P/H, nilai U dan SC kaca serta harga material adalah contoh. Untuk proyek nyata pakai data produk dan perhitungan lengkap.' : SCENARIOS[S.scn].kind === 'kebakaran' ? 'Latihan mandiri, bukan pemeriksaan resmi. Penilaian memakai angka Permen PU 26/PRT/M/2008, Permenaker 04/1980, dan NFPA 10 dengan penyederhanaan: satu lantai di permukaan tanah dan jarak tempuh dihitung pada grid 25 cm. Garis putus-putus di denah adalah jalur dari titik terjauh ke eksit.' : 'Latihan mandiri, bukan pemeriksaan resmi. Angka KRK di skenario ini adalah contoh; untuk proyek nyata pakai KRK/RDTR daerah dan peraturan terbaru.'}</p></section>`;
 }
 
 function runTest() {

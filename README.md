@@ -107,12 +107,19 @@ seperti simulasi kebakaran di Jalur Arsitek octonaut.id.
 | Keselamatan Kebakaran | 1 | Kantor sewa 64 × 24 m, inti di tengah | Beban hunian, jumlah dan lebar eksit, arah bukaan, jarak tempuh, pemisahan eksit, titik terjauh, APAR |
 | | 2 | Aula serbaguna 30 × 24 m, kursi lepas | Beban hunian tinggi: 3 eksit, lebar total, bukaan ke luar |
 | | 3 | Sekolah 72 × 18 m, bersprinkler | Bangunan panjang: letak eksit di ujung koridor menentukan jarak tempuh |
+| Sustainability | 1 | Rumah tropis 12 × 8 m, 2 lantai | Orientasi, teritis (P/H), jendela timur/barat, cahaya alami, ventilasi silang 5%, warna, sumur resapan |
+| | 2 | Selubung kantor ber-AC 40 × 16 m | OTTV ≤ 35 W/m² per SNI 6389:2020, WWR < 30%, kaca, peneduh, dinding, anggaran fasad |
+| | 3 | Gedung kantor hijau (BGH) 8 lantai | OTTV, ruang terbuka hijau, air hujan (tangki + sumur), fixture hemat air, albedo atap, anggaran |
 
 - Mesin penilaian murni ada di `arsitek/js/engine.js`; tampilan di `arsitek/js/app.js` dan `arsitek/arsitek.css`.
 - Jalur Keselamatan Kebakaran dipindahkan dari simulasi kebakaran di octonaut.id: mesin jarak tempuh (grid 25 cm,
   16 arah, Permen PU 26/2008, Permenaker 04/1980, NFPA 10) di `arsitek/js/kebakaran.js` dan editor denah di
   `arsitek/js/kebakaran-ui.js`. Pencarian jalurnya dipercepat (heap typed array dan tabel langkah per sel) karena
   ikut dijalankan di server; hasilnya sama persis dengan versi lama. Tautan `/arsitek/?level=ars-api1` membuka level langsung.
+- Jalur Sustainability ada di `arsitek/js/hijau.js`: OTTV = α·Uw·(1−WWR)·TDEk + WWR·Uf·ΔT + WWR·SC·SF dengan
+  faktor radiasi matahari Jakarta (SNI 6389:2020 Tabel 8), dirata-rata menurut luas fasad. Penyederhanaan: SC
+  efektif peneduh diringkas menjadi pilihan P/H 0 / 0,25 / 0,5 / 1,0, nilai kaca dan harga material adalah contoh.
+  Anggaran mencegah jalan pintas "semua material termahal", dan WWR < 10% membatasi skor 60.
 - API: `GET /api/ars-progress`, `POST /api/ars-result` (server menilai ulang rancangan, skor dari browser diabaikan),
   `GET /api/ars-fame`. Kode level dan id pencapaian berawalan `ars-`, sehingga progres, lencana, dan Wall of Fame
   ArsitekSim tidak tercampur dengan Project Sim, walaupun tabelnya sama.
@@ -120,7 +127,9 @@ seperti simulasi kebakaran di Jalur Arsitek octonaut.id.
   sebagai custom domain proyek Pages yang sama, halaman utamanya langsung diarahkan ke `/arsitek/` (tambahkan juga
   domain itu ke Authorized JavaScript origins klien OAuth).
 - Acuan: PP 16/2021 (KDB, KLB, KDH, sempadan) dengan angka KRK contoh per skenario, dan Permen PUPR 14/PRT/M/2017
-  Lampiran II dan III (ram, pintu, koridor, tangga, jalur pemandu, toilet, tabel 3.3 parkir disabilitas).
+  Lampiran II dan III (ram, pintu, koridor, tangga, jalur pemandu, toilet, tabel 3.3 parkir disabilitas),
+  SNI 6389:2020 (OTTV), Permen PUPR 21/2021 (Bangunan Gedung Hijau), SNI 03-6572-2001 (ventilasi alami),
+  SNI 03-2396-2001 (pencahayaan alami), SNI 8456:2017 (sumur resapan).
 
 ## Cara bermain
 
