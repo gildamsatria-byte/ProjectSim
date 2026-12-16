@@ -7,7 +7,7 @@
 .ars-hero h1 { font-size: 36px; margin: 4px 0 8px; color: #fff; }
 .ars-hero p { max-width: 760px; color: #D3DEF7; margin: 0 0 12px; }
 .ars-hero .kicker { color: #9CC4FF; font-weight: 700; letter-spacing: .14em; font-size: 12px; }
-.ars-paths { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ars-paths { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 @media (max-width: 900px) { .ars-paths { grid-template-columns: 1fr; } }
 .ars-tile { position: relative; display: flex; flex-direction: column; gap: 2px; text-align: left; padding: 38px 14px 12px; border-radius: 16px; border: 1px solid var(--glass-border, var(--line)); background: rgba(255, 255, 255, .05); color: var(--ink); }
 .ars-tile:hover:not(.is-locked) { border-color: rgba(243, 213, 155, .6); background: rgba(255, 255, 255, .08); }
@@ -102,3 +102,86 @@
 .ars-badge .ico { font-size: 22px; }
 .ars-toast { position: fixed; left: 50%; bottom: 70px; transform: translateX(-50%) translateY(20px); background: #1B2B5E; color: #fff; padding: 10px 16px; border-radius: 10px; border: 1px solid var(--glass-border, var(--line)); opacity: 0; pointer-events: none; transition: .2s; z-index: 50; max-width: 90vw; }
 .ars-toast.on { opacity: 1; transform: translateX(-50%); }
+
+/* jalur Keselamatan Kebakaran: editor denah (dipindahkan dari simulasi kebakaran octonaut.id). Denah tetap di atas
+   kertas putih seperti gambar kerja; panel dan isian mengikuti tema gelap ArsitekSim. */
+.ks-main { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 16px; align-items: start; }
+.ks-plan { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.ks-side { display: flex; flex-direction: column; gap: 14px; }
+.ks-no { display: block; font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--gold); }
+.ks-small { font-size: 13px; color: var(--muted); line-height: 1.5; }
+.ks-tools { display: flex; flex-wrap: wrap; gap: 6px; }
+.ks-tools button { min-height: 38px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--glass-border, var(--line)); background: rgba(255, 255, 255, .06); color: var(--ink); font-weight: 600; }
+.ks-tools button.on { background: rgba(243, 213, 155, .92); color: #2A2210; border-color: transparent; }
+.ks-hint { margin: 0; font-size: 13.5px; color: #CFE0FF; background: rgba(61, 139, 255, .14); padding: 8px 12px; border-radius: 8px; }
+.ks-svg { border-radius: 10px; overflow: hidden; background: #fff; touch-action: none; user-select: none; -webkit-user-select: none; }
+.ks-svg svg { display: block; width: 100%; height: auto; cursor: crosshair; }
+.ks-floor { fill: #FBFBFA; }
+.ks-gl { stroke: #E3E7EC; }
+.ks-iw { stroke: #3A4250; stroke-linecap: square; }
+.ks-ew { stroke: #141922; stroke-linecap: square; }
+.ks-obs { stroke: #141922; }
+.ks-olab, .ks-rlab, .ks-dlab, .ks-dim text, .ks-apar text, .ks-far text, .ks-me text, .ks-meast, .ks-north text, .ks-scale text { font-family: "IBM Plex Mono", ui-monospace, monospace; text-anchor: middle; dominant-baseline: middle; }
+.ks-olab { fill: #141922; font-weight: 500; paint-order: stroke; stroke: #fff; stroke-width: .25; }
+.ks-rlab { fill: #8792A2; }
+.ks-dlab { fill: #1F5FD1; font-weight: 600; paint-order: stroke; stroke: #fff; stroke-width: .3; }
+.ks-leaf { stroke: #1F5FD1; }
+.ks-arc { stroke: #1F5FD1; fill: none; }
+.ks-door-g.sel .ks-leaf, .ks-door-g.sel .ks-arc { stroke: #E8762A; }
+.ks-door-g.sel .ks-dlab { fill: #C2410C; }
+.ks-dim line { stroke: #4A5261; }
+.ks-dim text { fill: #141922; }
+.ks-tick { fill: #8792A2; }
+.ks-apar circle { fill: #D92D20; stroke: #fff; }
+.ks-apar text { fill: #fff; font-weight: 600; }
+.ks-path { fill: none; stroke: #141922; stroke-linejoin: round; }
+.ks-far circle { fill: #fff; stroke: #B42318; }
+.ks-far text { fill: #B42318; font-weight: 600; paint-order: stroke; stroke: #fff; stroke-width: .3; }
+.ks-me line { stroke: #7C3AED; stroke-linecap: round; }
+.ks-me text { fill: #7C3AED; font-weight: 600; paint-order: stroke; stroke: #fff; stroke-width: .3; }
+.ks-meas { fill: none; stroke: #0E7490; stroke-linejoin: round; }
+.ks-measp { fill: #0E7490; }
+.ks-meast { fill: #0E7490; font-weight: 600; paint-order: stroke; stroke: #fff; stroke-width: .3; }
+.ks-north path { fill: #141922; }
+.ks-north text { fill: #141922; font-weight: 600; }
+.ks-legend { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+.ks-chk { display: flex; gap: 6px; align-items: center; font-size: 13.5px; font-weight: 600; }
+.ks-grad { width: 120px; height: 12px; border-radius: 3px; background: linear-gradient(90deg, #22A05A, #F2C84B 60%, #E8762A); }
+.ks-sw { width: 14px; height: 12px; border-radius: 3px; }
+.ks-sw.red { background: #BE1E1E; }
+.ks-brief { display: flex; flex-direction: column; gap: 8px; }
+.ks-brief p { margin: 0; font-size: 14px; color: var(--ink); }
+.ks-brief dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin: 0; font-size: 14px; }
+.ks-brief dt { font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; padding-top: 2px; }
+.ks-brief dd { margin: 0; font-weight: 600; }
+.ks-tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
+.ks-tbl th, .ks-tbl td { padding: 6px 6px; }
+.ks-tbl .n { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ks-steps { list-style: none; margin: 0; padding: 0; counter-reset: k; display: flex; flex-direction: column; gap: 10px; }
+.ks-steps > li { counter-increment: k; position: relative; padding: 12px 14px 12px 48px; border-radius: 14px; border: 1px solid var(--glass-border, var(--line)); background: var(--glass, var(--card)); display: flex; flex-direction: column; gap: 6px; }
+.ks-steps > li::before { content: counter(k); position: absolute; left: 12px; top: 12px; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: 14px; background: rgba(243, 213, 155, .92); color: #2A2210; }
+.ks-steps b { font-size: 16px; }
+.ks-steps > li > span { font-size: 13px; color: var(--muted); line-height: 1.45; }
+.ks-in { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.ks-in input, .ks-door input { font: inherit; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--glass-border, var(--line)); background: rgba(255, 255, 255, .06); color: var(--ink); }
+.ks-in input { width: 120px; }
+.ks-empty { font-size: 13px; color: var(--muted); font-style: italic; margin: 0; }
+.ks-doors { display: flex; flex-direction: column; gap: 6px; }
+.ks-door { display: grid; grid-template-columns: 1fr auto; gap: 6px 8px; align-items: center; border: 1px solid var(--glass-border, var(--line)); border-radius: 10px; padding: 8px; font-size: 13px; }
+.ks-door.on { border-color: #E8762A; background: rgba(232, 118, 42, .12); }
+.ks-dname { grid-column: 1 / 2; text-align: left; background: none; border: 0; padding: 0; font-weight: 700; color: #9CC4FF; }
+.ks-dname span { font-weight: 400; color: var(--muted); }
+.ks-door label { display: flex; align-items: center; gap: 6px; }
+.ks-door input { width: 72px; }
+.ks-door select { padding: 5px 4px; }
+.ks-x { grid-column: 2; grid-row: 1; width: 28px; height: 28px; border-radius: 8px; border: 1px solid var(--glass-border, var(--line)); background: rgba(255, 255, 255, .06); color: var(--ink); font-size: 18px; line-height: 1; }
+.ks-x:hover { border-color: var(--red); color: var(--red); }
+.ks-ukur { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 13px; align-items: center; }
+.ks-link { background: none; border: 0; padding: 0; font-size: 13px; color: #9CC4FF; text-decoration: underline; }
+.ks-act { display: flex; gap: 10px; flex-wrap: wrap; }
+.ks-ref summary { cursor: pointer; font-size: 12px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.ks-ref { font-size: 13px; line-height: 1.5; color: var(--muted); }
+.ks-ref[open] { display: flex; flex-direction: column; gap: 8px; }
+.ks-ref ul { margin: 0; padding-left: 18px; }
+@media (max-width: 1100px) { .ks-main { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 760px) { .ks-tools button { flex: 1 1 40%; } .ks-svg { overflow-x: auto; touch-action: pan-x pan-y; } .ks-svg svg { min-width: 620px; } }

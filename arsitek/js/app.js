@@ -6,6 +6,7 @@ import {
   ACHIEVEMENTS, achievementById, achievementsFor, cleanTapak, cleanAkses, tapakNumbers, envelope, rampGeom, AKSES_STD, fm,
 } from './engine.js';
 import * as cloud from '/js/cloud.js';
+import { mountKebakaran, showResult as showKebakaran } from './kebakaran-ui.js';
 
 const KEY = 'arsiteksim_v1';
 const app = document.getElementById('app');
@@ -28,6 +29,7 @@ const myAch = () => (C.state === 'on' ? C.achievements.map((a) => a.id) : L.ach.
 
 function blankDesign(scn) {
   const sc = SCENARIOS[scn];
+  if (sc.kind === 'kebakaran') return { penghuni: '', pintu: [], titik: null, jarakTitik: '', apar: [] };
   if (sc.kind === 'tapak') {
     const w = Math.round(sc.W * 0.5), d = Math.round(sc.D * 0.4);
     return { x: Math.round((sc.W - w) / 2), y: Math.round((sc.D - d) / 2), w, d, floors: 1, surface: 0, basement: 0, kdbArea: '', klbArea: '' };
@@ -89,7 +91,12 @@ async function submit(scn, design, res) {
 function render() {
   renderTop();
   if (S.screen === 'fame') app.innerHTML = viewFame();
-  else if (S.screen === 'play' && S.scn) { app.innerHTML = viewPlay(); drawAll(); renderResult(); }
+  else if (S.screen === 'play' && S.scn) {
+    app.innerHTML = viewPlay();
+    const sc = SCENARIOS[S.scn];
+    if (sc.kind === 'kebakaran') mountKebakaran(document.getElementById('ks-root'), sc.idx, { plan: draft(), onChange: changed, onTest: runTest, onReset: () => {} });
+    drawAll(); renderResult();
+  }
   else app.innerHTML = viewHome();
   window.scrollTo({ top: 0 });
 }
@@ -127,10 +134,10 @@ function viewHome() {
       <p>Latihan skenario arsitek: Anda menerima brief dan aturan, lalu merancang sendiri. Sistem memeriksa rancangan terhadap KRK dan Permen PUPR, memberi skor 0 sampai 100, dan menjelaskan setiap kriteria beserta acuannya.</p>
       <div class="row small"><span class="pill">${passed} dari ${ALL_SCNS.length} level lulus</span><span class="pill">${badges.length} lencana</span>${C.state === 'off' ? '<span class="pill gray">Skor tersimpan di perangkat ini</span>' : ''}</div>
     </section>
-    <p class="muted small" style="margin:0">Raih skor minimal <b>${PASS_SCORE}</b> untuk membuka level berikutnya. Skor terbaik yang dipakai, jadi percobaan ulang tidak mengunci kembali level. Dua jalur pertama ini mengikuti modul kisi-kisi DAI: tapak dan regulasi, serta aksesibilitas.</p>
+    <p class="muted small" style="margin:0">Raih skor minimal <b>${PASS_SCORE}</b> untuk membuka level berikutnya. Skor terbaik yang dipakai, jadi percobaan ulang tidak mengunci kembali level. Jalurnya mengikuti modul kisi-kisi DAI: tapak dan regulasi, aksesibilitas, dan keselamatan kebakaran.</p>
     <div class="paths ars-paths">${PATHS.map(pathCard).join('')}</div>
     ${badges.length ? `<section class="card"><h3>Lencana saya</h3><div class="jr-badges">${badges.map((a) => `<span class="pill" title="${esc(a.desc)}">${a.icon} ${esc(a.name)}</span>`).join('')}</div></section>` : ''}
-    <section class="card small muted">Segera hadir: orientasi dan iklim tropis, tata ruang dan zoning, struktur dan utilitas, serta praktik profesi. Ingin berlatih manajemen proyek? Buka <a href="/">Project Sim</a>.</section>
+    <section class="card small muted">Simulasi uji keselamatan kebakaran dari Jalur Arsitek octonaut.id kini menjadi jalur Keselamatan Kebakaran di sini, jadi skornya tersimpan di akun dan ikut Wall of Fame. Segera hadir: orientasi dan iklim tropis, tata ruang dan zoning, struktur dan utilitas, serta praktik profesi. Ingin berlatih manajemen proyek? Buka <a href="/">Project Sim</a>.</section>
   </div>`;
 }
 
@@ -140,7 +147,8 @@ function viewPlay() {
   const { path, level } = levelInfo(S.scn);
   const head = `<section class="card ars-brief"><div class="row"><span class="pill">${path.icon} ${esc(path.name)} · Level ${level}</span><span class="spacer"></span><button class="btn ghost" data-action="home">Kembali ke menu</button></div>
     <h2 style="margin:10px 0 4px">${esc(sc.title)}</h2><p style="margin:0">${esc(sc.brief)}</p></section>`;
-  return `<div class="stack">${head}${sc.kind === 'tapak' ? viewTapak(sc) : viewAkses(sc)}<div id="ars-result" aria-live="polite"></div></div>`;
+  const body = sc.kind === 'tapak' ? viewTapak(sc) : sc.kind === 'kebakaran' ? '<div id="ks-root" class="ks-app"></div>' : viewAkses(sc);
+  return `<div class="stack">${head}${body}<div id="ars-result" aria-live="polite"></div></div>`;
 }
 
 const field = (f, label, v, attrs = '', unit = '') => `<label class="ars-f"><span>${label}</span><span class="ars-in"><input type="number" data-f="${f}" value="${esc(v)}" ${attrs}>${unit ? `<i>${unit}</i>` : ''}</span></label>`;
@@ -233,7 +241,9 @@ function viewAkses(sc) {
 const tested = () => !!S.result && !S.stale;
 function drawAll() {
   const sc = SCENARIOS[S.scn];
-  if (sc.kind === 'tapak') drawTapak(); else { drawRamp(); drawWc(); }
+  if (sc.kind === 'tapak') drawTapak();
+  else if (sc.kind === 'kebakaran') showKebakaran(tested() ? S.result.nilai : null);
+  else { drawRamp(); drawWc(); }
 }
 
 function drawTapak() {
@@ -372,7 +382,7 @@ function renderResult() {
   </section>
   <section class="card"><h3>Pembahasan per kriteria</h3><div class="ars-crit">${R.kriteria.map((k) => `<details ${k.poin < k.maks ? 'open' : ''} class="${k.poin === k.maks ? 'ok' : k.poin > 0 ? 'mid' : 'bad'}"><summary><span class="ars-cn">${esc(k.judul)}</span><span class="ars-cp">${k.poin}/${k.maks}</span></summary>
       <div class="ars-cd"><div><span class="k">Rancangan Anda</span>${esc(k.anda)}</div><div><span class="k">Syarat</span>${esc(k.syarat)}</div><p>${esc(k.jelas)}</p><p class="small muted">Acuan: ${esc(k.acuan)}</p></div></details>`).join('')}</div>
-    <p class="small muted" style="margin-bottom:0">Latihan mandiri, bukan pemeriksaan resmi. Angka KRK di skenario ini adalah contoh; untuk proyek nyata pakai KRK/RDTR daerah dan peraturan terbaru.</p></section>`;
+    <p class="small muted" style="margin-bottom:0">${SCENARIOS[S.scn].kind === 'kebakaran' ? 'Latihan mandiri, bukan pemeriksaan resmi. Penilaian memakai angka Permen PU 26/PRT/M/2008, Permenaker 04/1980, dan NFPA 10 dengan penyederhanaan: satu lantai di permukaan tanah dan jarak tempuh dihitung pada grid 25 cm. Garis putus-putus di denah adalah jalur dari titik terjauh ke eksit.' : 'Latihan mandiri, bukan pemeriksaan resmi. Angka KRK di skenario ini adalah contoh; untuk proyek nyata pakai KRK/RDTR daerah dan peraturan terbaru.'}</p></section>`;
 }
 
 function runTest() {
@@ -388,7 +398,7 @@ function runTest() {
 function changed() {
   save();
   if (S.result) { S.stale = true; renderResult(); }
-  drawAll();
+  if (SCENARIOS[S.scn].kind !== 'kebakaran') drawAll(); // editor kebakaran menggambar ulang denahnya sendiri
 }
 
 /* ---------------- Wall of Fame ---------------- */
