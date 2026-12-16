@@ -245,7 +245,7 @@ function drawTapak() {
   const vbW = sc.W + pad * 2 + (sc.corner ? road : pad * 0), vbH = sc.D + pad + road + pad * 0.6;
   const showEnv = tested();
   const env = envelope(sc, d.floors);
-  const dim = (x1, y1, x2, y2, t, tx, ty) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" class="dim"/><text x="${tx}" y="${ty}" class="dimt" font-size="${fs * 0.8}">${t}</text>`;
+  const dim = (x1, y1, x2, y2, t, tx, ty) => (Math.hypot(x2 - x1, y2 - y1) < 0.01 ? '' : `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" class="dim"/><text x="${tx}" y="${ty}" class="dimt" font-size="${fs * 0.8}">${t}</text>`);
   const cx = d.x + d.w / 2, cy = d.y + d.d / 2;
   const parts = [
     `<rect x="-${pad}" y="${sc.D}" width="${sc.W + pad * 2 + (sc.corner ? road : 0)}" height="${road}" class="road"/>`,
@@ -263,7 +263,11 @@ function drawTapak() {
     `<text x="${sc.W / 2}" y="-${pad * 0.25}" class="dimt" font-size="${fs * 0.8}">${sc.W} m</text>`,
     `<g transform="translate(${-pad * 0.55} ${fs * 1.2})"><path d="M0 ${-fs} L${fs * 0.45} ${fs * 0.3} L0 0 L${-fs * 0.45} ${fs * 0.3}Z" class="north"/><text x="0" y="${fs * 1.3}" class="dimt" font-size="${fs * 0.7}">U</text></g>`,
   ];
-  const svg = `<svg viewBox="${-pad} ${-pad} ${vbW} ${vbH}" role="img" aria-label="Rencana tapak: kavling ${sc.W} × ${sc.D} m, massa bangunan ${fm(d.w)} × ${fm(d.d)} m, ${d.floors} lantai" data-sc="tapak">${parts.join('')}</svg>`;
+  // Teks bertitik koordinat meter punya ukuran huruf < 1 satuan; Chrome lalu menghilangkan spasi. Teks digambar
+  // dengan huruf 20 kali lebih besar lalu diperkecil lewat transform, supaya spasi dan kerning tetap benar.
+  const fixText = (h) => h.replace(/<text x="([-\d.e]+)" y="([-\d.e]+)" class="([^"]+)" font-size="([\d.e]+)"(?: transform="rotate\(90 [^)]*\)")?/g,
+    (m, x, y, c, f) => `<text transform="translate(${x} ${y})${m.includes('rotate(90') ? ' rotate(90)' : ''} scale(0.05)" class="${c}" font-size="${Number(f) * 20}"`);
+  const svg = `<svg viewBox="${-pad} ${-pad} ${vbW} ${vbH}" role="img" aria-label="Rencana tapak: kavling ${sc.W} × ${sc.D} m, massa bangunan ${fm(d.w)} × ${fm(d.d)} m, ${d.floors} lantai" data-sc="tapak">${fixText(parts.join(''))}</svg>`;
   const box = document.getElementById('ars-svg');
   if (box) box.innerHTML = svg;
   const live = document.getElementById('ars-live');
