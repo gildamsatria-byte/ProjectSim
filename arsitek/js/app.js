@@ -7,6 +7,7 @@ import {
   cleanHijau, hijauNumbers, SIDES, SIDE_NAME, SF, GLASS, WALL, COLOR, ROOF, SHADE, FIXTURE, WELL, OTTV_MAX,
 } from './engine.js';
 import * as cloud from '/js/cloud.js';
+import { SCN_ICON, HERO_ART } from './icons.js';
 import { mountKebakaran, showResult as showKebakaran } from './kebakaran-ui.js';
 
 const KEY = 'arsiteksim_v1';
@@ -120,7 +121,7 @@ function viewHome() {
     const pass = isPassed(k, lv);
     const stat = !ok ? `<span class="tile-lock">🔒 Skor ${PASS_SCORE} di Level ${n - 1}</span>` : l && l.best >= 0 ? `<span class="tile-score ${pass ? 'pass' : ''}">${pass ? '✓ Lulus' : 'Belum lulus'} · terbaik ${l.best}</span>` : '<span class="tile-score">Belum dimainkan</span>';
     return `<button class="ars-tile ${ok ? '' : 'is-locked'}" data-action="play" data-scn="${k}" ${ok ? '' : 'aria-disabled="true"'} aria-label="${ok ? 'Mainkan' : 'Terkunci:'} Level ${n} ${esc(sc.title)}">
-      <span class="tile-badge">Level ${n}</span><span class="ars-tile-t">${esc(sc.title)}</span><span class="muted small">${esc(sc.short)}</span>${stat}</button>`;
+      <span class="tile-badge">Level ${n}</span><span class="tile-ico">${SCN_ICON[k] || ''}</span><span class="ars-tile-t">${esc(sc.title)}</span><span class="muted small">${esc(sc.short)}</span>${stat}</button>`;
   };
   const pathCard = (p) => {
     const done = p.scns.filter((k) => isPassed(k, lv)).length;
@@ -130,7 +131,7 @@ function viewHome() {
   };
   const badges = ach.map((id) => achievementById(id)).filter(Boolean);
   return `<div class="stack">
-    <section class="ars-hero">
+    <section class="ars-hero">${HERO_ART}
       <div class="kicker">OCTONAUT ACADEMY · JALUR ARSITEK · PERSIAPAN STRA</div>
       <h1>ArsitekSim</h1>
       <p>Latihan skenario arsitek: Anda menerima brief dan aturan, lalu merancang sendiri. Sistem memeriksa rancangan terhadap KRK dan Permen PUPR, memberi skor 0 sampai 100, dan menjelaskan setiap kriteria beserta acuannya.</p>
@@ -148,7 +149,7 @@ function viewPlay() {
   const sc = SCENARIOS[S.scn];
   const { path, level } = levelInfo(S.scn);
   const head = `<section class="card ars-brief"><div class="row"><span class="pill">${path.icon} ${esc(path.name)} · Level ${level}</span><span class="spacer"></span><button class="btn ghost" data-action="home">Kembali ke menu</button></div>
-    <h2 style="margin:10px 0 4px">${esc(sc.title)}</h2><p style="margin:0">${esc(sc.brief)}</p></section>`;
+    <h2 class="ars-brief-h" style="margin:10px 0 4px"><span class="brief-ico">${SCN_ICON[S.scn] || ''}</span>${esc(sc.title)}</h2><p style="margin:0">${esc(sc.brief)}</p></section>`;
   const body = sc.kind === 'tapak' ? viewTapak(sc) : sc.kind === 'kebakaran' ? '<div id="ks-root" class="ks-app"></div>' : sc.kind === 'hijau' ? viewHijau(sc) : viewAkses(sc);
   return `<div class="stack">${head}${body}<div id="ars-result" aria-live="polite"></div></div>`;
 }
