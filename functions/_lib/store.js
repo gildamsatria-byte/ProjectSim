@@ -302,13 +302,19 @@ export async function deletePlayerData(db, email) {
 }
 
 /** Data Wall of Fame. Hanya pemain yang tidak menyembunyikan diri; email diganti nama publik dan penanda "me". */
-export async function fame(db, email, scns, { refOf } = {}) {
+// app: 'ps' (ProjectSim, bawaan) atau 'ars' (ArsitekSim). Keduanya berbagi tabel, dibedakan dari awalan "ars-" pada
+// kode level dan id pencapaian, supaya papan peringkat masing-masing tidak tercampur.
+export const ARS_PREFIX = 'ars-';
+export const isArs = (key) => String(key || '').slice(0, 4) === ARS_PREFIX;
+export async function fame(db, email, scns, { refOf, app = 'ps' } = {}) {
+  const op = app === 'ars' ? '=' : '<>';
+  const mine = (col) => `substr(${col}, 1, 4) ${op} '${ARS_PREFIX}'`;
   const players = await all(db.prepare(
     `SELECT p.email, p.name, COUNT(*) AS levels, SUM(CASE WHEN b.best >= ${PASS} THEN 1 ELSE 0 END) AS passed, SUM(b.best) AS points,
             MAX(b.last_at) AS last_at,
-            (SELECT COUNT(*) FROM achievements a WHERE a.email = p.email) AS badges
+            (SELECT COUNT(*) FROM achievements a WHERE a.email = p.email AND ${mine('a.id')}) AS badges
        FROM players p
-       JOIN (SELECT email, scn, MAX(best) AS best, MAX(best_at) AS last_at FROM level_progress GROUP BY email, scn) b ON b.email = p.email
+       JOIN (SELECT email, scn, MAX(best) AS best, MAX(best_at) AS last_at FROM level_progress WHERE ${mine('scn')} GROUP BY email, scn) b ON b.email = p.email
       WHERE p.show_in_fame = 1
       GROUP BY p.email
       ORDER BY passed DESC, points DESC, last_at ASC
@@ -319,12 +325,12 @@ export async function fame(db, email, scns, { refOf } = {}) {
         SELECT lp.email, lp.scn, lp.role, lp.best, lp.grade, lp.best_at, p.name,
                ROW_NUMBER() OVER (PARTITION BY lp.scn ORDER BY lp.best DESC, lp.best_at ASC) AS rn
           FROM level_progress lp JOIN players p ON p.email = lp.email
-         WHERE p.show_in_fame = 1)
+         WHERE p.show_in_fame = 1 AND ${mine('lp.scn')})
       WHERE rn <= 12`,
   ));
   const recent = await all(db.prepare(
     `SELECT a.email, a.id, a.scn, a.earned_at, p.name FROM achievements a JOIN players p ON p.email = a.email
-      WHERE p.show_in_fame = 1 ORDER BY a.earned_at DESC LIMIT 15`,
+      WHERE p.show_in_fame = 1 AND ${mine('a.id')} ORDER BY a.earned_at DESC LIMIT 15`,
   ));
   const emails = [...new Set([...players.map((p) => p.email), ...top.map((r) => r.email)])];
   const prof = {};

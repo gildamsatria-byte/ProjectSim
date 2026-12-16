@@ -17,7 +17,14 @@ const LOGIN_ERRORS = {
   format: 'Login tidak lengkap. Coba lagi.',
 };
 
-export function loginPage({ nonce, clientId, notice, loginError }) {
+// Teks halaman masuk per aplikasi. ArsitekSim (/arsitek/) memakai login yang sama dengan Project Sim.
+const APPS = {
+  ps: { title: 'Project Sim', lede: 'Masuk dengan akun Gmail Anda untuk memainkan simulasi manajemen proyek ini.', home: '/' },
+  ars: { title: 'ArsitekSim', lede: 'Masuk dengan akun Gmail Anda untuk berlatih skenario arsitek persiapan STRA: tapak dan regulasi, serta aksesibilitas.', home: '/arsitek/' },
+};
+
+export function loginPage({ nonce, clientId, notice, loginError, app = 'ps' }) {
+  const A = APPS[app] || APPS.ps;
   if (!notice && loginError && LOGIN_ERRORS[loginError]) notice = LOGIN_ERRORS[loginError];
   return `<!doctype html>
 <html lang="id">
@@ -25,7 +32,7 @@ export function loginPage({ nonce, clientId, notice, loginError }) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>Octonaut Project Sim</title>
+<title>Octonaut ${esc(A.title)}</title>
 <style>
 @font-face{font-family:'Plus Jakarta Sans';font-weight:200 800;font-display:swap;src:url(/assets/fonts/plus-jakarta-sans-latin-wght-normal.woff2) format('woff2')}
 *{box-sizing:border-box}
@@ -47,15 +54,15 @@ a{color:#A9C4F5}
 </style>
 </head>
 <body>
-<main class="box" id="gate" data-client-id="${esc(clientId)}" data-redirect="${MOBILE_REDIRECT ? '1' : '0'}">
+<main class="box" id="gate" data-home="${esc(A.home)}" data-client-id="${esc(clientId)}" data-redirect="${MOBILE_REDIRECT ? '1' : '0'}">
 <img class="art" src="/assets/hero.svg" alt="Ilustrasi kartun lokasi proyek konstruksi">
 <a class="brand" href="https://octonaut.id/" style="text-decoration:none">OCTONAUT ACADEMY</a>
-<h1>Project Sim</h1>
-<p>Masuk dengan akun Gmail Anda untuk memainkan simulasi manajemen proyek ini.</p>
+<h1>${esc(A.title)}</h1>
+<p>${esc(A.lede)}</p>
 <div class="warn" id="inapp">Anda membuka halaman ini dari dalam aplikasi (WhatsApp, Instagram, dll.). Google tidak mengizinkan login di sini. Buka tautan ini di Chrome atau Safari.<br><button type="button" id="copy">Salin tautan</button></div>
 <div id="btn"></div>
 <div class="err" id="err" role="alert">${notice ? esc(notice) : ''}</div>
-<div class="help">Macet setelah verifikasi 2 langkah? Kembali ke tab ini lalu ketuk <a href="/" id="retry">muat ulang</a>.</div>
+<div class="help">Macet setelah verifikasi 2 langkah? Kembali ke tab ini lalu ketuk <a href="${esc(A.home)}" id="retry">muat ulang</a>.</div>
 <small>Dengan masuk, nama, alamat email, dan foto profil Google Anda dicatat oleh pengelola Octopus untuk data pengguna. <a href="/privacy.html" target="_blank" rel="noopener">Kebijakan privasi</a></small>
 <small><a href="https://octonaut.id/">&larr; Kembali ke octonaut.id</a></small>
 </main>
@@ -82,13 +89,13 @@ a{color:#A9C4F5}
   var mobile=/Android|iPhone|iPad|iPod|Mobile/i.test(ua)||(navigator.maxTouchPoints>1&&/Macintosh/.test(ua));
   var inApp=/FBAN|FBAV|Instagram|Line[/]|WhatsApp|TikTok|musical_ly|BytedanceWebview|; wv[)]/i.test(ua);
   if(inApp){var w=document.getElementById('inapp');w.style.display='block';
-    document.getElementById('copy').onclick=function(){var u=location.origin+'/';
+    document.getElementById('copy').onclick=function(){var u=location.origin+gate.getAttribute('data-home');
       (navigator.clipboard?navigator.clipboard.writeText(u):Promise.reject()).then(function(){this.textContent='Tersalin. Tempel di Chrome/Safari';}.bind(this),function(){prompt('Salin tautan ini:',u);});};}
   var useRedirect=mobile&&gate.getAttribute('data-redirect')==='1';
   // Kembali dari aplikasi Google (verifikasi 2 langkah): kalau sesi ternyata sudah terbentuk, langsung masuk.
-  function checkMe(){fetch('/api/me',{credentials:'same-origin'}).then(function(r){if(r.ok)location.replace('/');}).catch(function(){});}
+  function checkMe(){fetch('/api/me',{credentials:'same-origin'}).then(function(r){if(r.ok)location.replace(gate.getAttribute('data-home'));}).catch(function(){});}
   document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible')checkMe();});
-  if(location.search.indexOf('login_error=')>=0){try{history.replaceState(null,'','/');}catch(e){}}
+  if(location.search.indexOf('login_error=')>=0){try{history.replaceState(null,'',gate.getAttribute('data-home'));}catch(e){}}
   var s=document.createElement('script');
   s.src='https://accounts.google.com/gsi/client';s.async=true;
   s.onload=function(){

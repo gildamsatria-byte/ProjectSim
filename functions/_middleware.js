@@ -34,6 +34,12 @@ export async function gate(request, env, next) {
   // API menangani autentikasinya sendiri dan menambahkan header-nya sendiri.
   if (path === '/api' || path.startsWith('/api/')) return next();
 
+  // Subdomain arsiteksim.* (bila dipasang sebagai custom domain proyek Pages yang sama) langsung membuka ArsitekSim.
+  if (url.hostname.startsWith('arsiteksim.') && path === '/' && (method === 'GET' || method === 'HEAD')) {
+    return new Response(null, { status: 302, headers: { location: '/arsitek/' + url.search, 'cache-control': 'no-store', ...sec } });
+  }
+  const app = path === '/arsitek' || path.startsWith('/arsitek/') ? 'ars' : 'ps';
+
   if (method !== 'GET' && method !== 'HEAD') {
     return new Response('Metode tidak diizinkan.', { status: 405, headers: { allow: 'GET, HEAD', 'content-type': 'text/plain; charset=utf-8', ...sec } });
   }
@@ -62,7 +68,7 @@ export async function gate(request, env, next) {
   const accept = request.headers.get('accept') || '';
   const navigation = dest === 'document' || (!dest && accept.includes('text/html'));
   if (navigation) {
-    const html = loginPage({ nonce, clientId: env.GOOGLE_CLIENT_ID || DEFAULT_CLIENT_ID, loginError: url.searchParams.get('login_error') || '' });
+    const html = loginPage({ nonce, clientId: env.GOOGLE_CLIENT_ID || DEFAULT_CLIENT_ID, loginError: url.searchParams.get('login_error') || '', app });
     return new Response(method === 'HEAD' ? null : html, {
       status: 200,
       headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex', ...sec },

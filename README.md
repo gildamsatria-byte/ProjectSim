@@ -89,6 +89,32 @@ Level 1 setiap jalur selalu terbuka, percobaan ulang tidak dibatasi, dan percoba
 kembali. Uji keseimbangan memastikan pemain ahli bisa lulus di setiap level (skor 81 sampai 92), sedangkan pemain
 asal-asalan tidak (45 sampai 76). Aturan dan daftar pencapaian ada di `js/progress.js`.
 
+## ArsitekSim (`/arsitek/`)
+
+Simulasi skenario arsitek untuk persiapan STRA, terpisah dari permainan manajemen proyek tetapi memakai login,
+tampilan, database, profil, dan aturan naik level yang sama (skor 80). Pemain menerima brief dan aturan, merancang
+sendiri, lalu sistem memeriksa rancangan per kriteria (total 100) lengkap dengan penjelasan dan acuan peraturan,
+seperti simulasi kebakaran di Jalur Arsitek octonaut.id.
+
+| Jalur | Level | Skenario | Yang dinilai |
+|---|---|---|---|
+| Tapak & Regulasi | 1 | Rumah tinggal 12 × 20 m | Hitung batas KRK, KDB, KLB, KDH, GSB, tinggi, kebutuhan luas, carport |
+| | 2 | Kantor kecil di kavling sudut 24 × 30 m | Dua GSB, parkir permukaan memakan daerah hijau, jumlah lantai optimal |
+| | 3 | Gedung kantor 40 × 50 m | Jarak bebas bertambah dengan tinggi, parkir permukaan vs basement (tanpa lapis berlebih) |
+| Aksesibilitas | 1 | Klinik pratama, beda tinggi 45 cm | Ram (kemiringan, lebar, tepi pengaman, pegangan), pintu, toilet, parkir disabilitas |
+| | 2 | Kantor kecamatan, 90 cm, ruang 9 m | Bordes, ram berbalik, 2 toilet, koridor 2 kursi roda, tangga |
+| | 3 | Gedung pelayanan publik, 150 cm | Semua di atas, 180 parkir (tabel 3.3), jalur pemandu tunanetra |
+
+- Mesin penilaian murni ada di `arsitek/js/engine.js`; tampilan di `arsitek/js/app.js` dan `arsitek/arsitek.css`.
+- API: `GET /api/ars-progress`, `POST /api/ars-result` (server menilai ulang rancangan, skor dari browser diabaikan),
+  `GET /api/ars-fame`. Kode level dan id pencapaian berawalan `ars-`, sehingga progres, lencana, dan Wall of Fame
+  ArsitekSim tidak tercampur dengan Project Sim, walaupun tabelnya sama.
+- Halaman masuk otomatis bermerek ArsitekSim untuk alamat `/arsitek/`. Bila nanti `arsiteksim.octonaut.id` dipasang
+  sebagai custom domain proyek Pages yang sama, halaman utamanya langsung diarahkan ke `/arsitek/` (tambahkan juga
+  domain itu ke Authorized JavaScript origins klien OAuth).
+- Acuan: PP 16/2021 (KDB, KLB, KDH, sempadan) dengan angka KRK contoh per skenario, dan Permen PUPR 14/PRT/M/2017
+  Lampiran II dan III (ram, pintu, koridor, tangga, jalur pemandu, toilet, tabel 3.3 parkir disabilitas).
+
 ## Cara bermain
 
 1. **Pilih peran.** Peran menentukan modul perencanaan yang bisa Anda ubah dan bobot skor. Modul lain diatur NPC.

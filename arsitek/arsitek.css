@@ -1,0 +1,104 @@
+/* ArsitekSim: tambahan di atas css/style.css Project Sim (tema, kartu, tombol, Wall of Fame dipakai bersama) */
+.ars-hero { position: relative; border-radius: 14px; overflow: hidden; padding: 28px 26px; border: 1px solid rgba(140, 185, 255, .45);
+  background:
+    linear-gradient(rgba(140, 185, 255, .10) 1px, transparent 1px) 0 0 / 24px 24px,
+    linear-gradient(90deg, rgba(140, 185, 255, .10) 1px, transparent 1px) 0 0 / 24px 24px,
+    linear-gradient(135deg, #12306B, #0B1A44 60%, #14204A); }
+.ars-hero h1 { font-size: 36px; margin: 4px 0 8px; color: #fff; }
+.ars-hero p { max-width: 760px; color: #D3DEF7; margin: 0 0 12px; }
+.ars-hero .kicker { color: #9CC4FF; font-weight: 700; letter-spacing: .14em; font-size: 12px; }
+.ars-paths { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 900px) { .ars-paths { grid-template-columns: 1fr; } }
+.ars-tile { position: relative; display: flex; flex-direction: column; gap: 2px; text-align: left; padding: 38px 14px 12px; border-radius: 16px; border: 1px solid var(--glass-border, var(--line)); background: rgba(255, 255, 255, .05); color: var(--ink); }
+.ars-tile:hover:not(.is-locked) { border-color: rgba(243, 213, 155, .6); background: rgba(255, 255, 255, .08); }
+.ars-tile.is-locked { opacity: .6; cursor: not-allowed; }
+.ars-tile .tile-badge { position: absolute; top: 10px; left: 12px; font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px; background: rgba(243, 213, 155, .92); color: #2A2210; }
+.ars-tile-t { font-weight: 700; font-size: 16px; }
+
+.ars-brief h2 { font-size: 22px; }
+.ars-work { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); }
+@media (max-width: 900px) { .ars-work { grid-template-columns: 1fr; } }
+.ars-svg { background: #0B1433; border: 1px solid var(--glass-border, var(--line)); border-radius: 12px; padding: 8px; }
+.ars-svg svg { display: block; width: 100%; height: auto; max-height: 620px; touch-action: none; user-select: none; -webkit-user-select: none; }
+.ars-svg-sm svg { max-height: 360px; }
+.ars-live { margin-top: 12px; }
+.ars-live .v { font-size: 18px; }
+
+/* tapak */
+.ars-svg .road { fill: #2B3350; }
+.ars-svg .roadt { fill: #8C97B8; text-anchor: middle; font-weight: 700; letter-spacing: .2em; }
+.ars-svg .lot { fill: rgba(61, 214, 140, .14); stroke: #E8EEFF; stroke-width: 2; vector-effect: non-scaling-stroke; stroke-dasharray: 8 4 2 4; }
+.ars-svg .mass { fill: rgba(61, 139, 255, .55); stroke: #9CC4FF; stroke-width: 2; vector-effect: non-scaling-stroke; cursor: move; }
+.ars-svg .masst { fill: #fff; text-anchor: middle; font-weight: 700; pointer-events: none; }
+.ars-svg .masst2 { fill: #DCE7FF; text-anchor: middle; pointer-events: none; }
+.ars-svg .handle { fill: #F5C04A; stroke: #2A2210; stroke-width: 1.5; vector-effect: non-scaling-stroke; cursor: nwse-resize; }
+.ars-svg .dim { stroke: #9AA9CF; stroke-width: 1; vector-effect: non-scaling-stroke; stroke-dasharray: 3 3; }
+.ars-svg .dimt { fill: #C9D6F5; text-anchor: middle; pointer-events: none; }
+.ars-svg .env { fill: none; stroke: #3DD68C; stroke-width: 2; vector-effect: non-scaling-stroke; stroke-dasharray: 6 4; pointer-events: none; }
+.ars-svg .env.bad { stroke: #FF6B6B; }
+.ars-svg .envt { fill: #3DD68C; pointer-events: none; }
+.ars-svg .north { fill: #F5C04A; }
+
+/* ram dan toilet */
+.ars-svg .ground { stroke: #5D6B94; stroke-width: 2; }
+.ars-svg .rampfill { fill: rgba(61, 139, 255, .25); }
+.ars-svg .rampline { fill: none; stroke: #9CC4FF; stroke-width: 3; stroke-linejoin: round; }
+.ars-svg .rt { fill: #C9D6F5; font-size: 12px; text-anchor: middle; }
+.ars-svg .rt.start { text-anchor: start; }
+.ars-svg .rt.end { text-anchor: end; }
+.ars-svg .rt.bad { fill: #FF6B6B; font-weight: 700; }
+.ars-svg .space { fill: rgba(255, 255, 255, .08); stroke: #5D6B94; }
+.ars-svg .used { fill: #3DD68C; opacity: .8; }
+.ars-svg .used.bad { fill: #FF6B6B; }
+.ars-svg .room { fill: rgba(255, 255, 255, .04); stroke: #E8EEFF; stroke-width: 4; }
+.ars-svg .room.bad { stroke: #FF6B6B; }
+.ars-svg .gap { stroke: #0B1433; stroke-width: 6; }
+.ars-svg .swing { fill: none; stroke: #9AA9CF; stroke-dasharray: 4 3; }
+.ars-svg .leaf { stroke: #F5C04A; stroke-width: 3; }
+.ars-svg .fix { fill: rgba(255, 255, 255, .12); stroke: #9AA9CF; }
+.ars-svg .grab { stroke: #F5C04A; stroke-width: 5; stroke-linecap: round; }
+.ars-svg .turn { fill: rgba(61, 214, 140, .12); stroke: #3DD68C; stroke-dasharray: 6 4; }
+.ars-svg .turn.bad { fill: rgba(255, 107, 107, .12); stroke: #FF6B6B; }
+
+/* isian */
+.ars-krk { font-size: 13.5px; }
+.ars-krk th { width: 46%; font-weight: 600; color: var(--muted); font-size: 13px; }
+.ars-fields { display: grid; gap: 10px; }
+.ars-f { display: grid; grid-template-columns: 1fr 150px; gap: 10px; align-items: center; font-size: 14px; }
+.ars-f select { width: 100%; padding: 7px 8px; }
+.ars-in { display: flex; align-items: center; gap: 6px; }
+.ars-in input { width: 100%; min-width: 0; font: inherit; padding: 7px 8px; border-radius: 8px; border: 1px solid var(--glass-border, var(--line)); background: rgba(255, 255, 255, .06); color: var(--ink); }
+.ars-in i { font-style: normal; color: var(--muted); font-size: 12.5px; min-width: 34px; }
+.ars-c { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; cursor: pointer; }
+.ars-c input { width: 18px; height: 18px; margin-top: 1px; flex: none; }
+@media (max-width: 480px) { .ars-f { grid-template-columns: 1fr; gap: 4px; } }
+
+/* hasil */
+.ars-score.pass { border-color: rgba(61, 214, 140, .6); }
+.ars-score.fail { border-color: rgba(255, 181, 71, .5); }
+.ars-big { font-size: 54px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+.ars-big small { font-size: 18px; color: var(--muted); font-weight: 600; }
+.ars-score.pass .ars-big { color: var(--green); }
+.ars-score.fail .ars-big { color: var(--amber); }
+.ars-grade { font-weight: 700; font-size: 17px; }
+.ars-cap { color: var(--amber); margin: 12px 0 0; }
+.ars-unlock { color: var(--green); margin: 12px 0 0; }
+.ars-stale { color: var(--amber); }
+.ars-crit { display: grid; gap: 8px; }
+.ars-crit details { border: 1px solid var(--glass-border, var(--line)); border-radius: 10px; background: rgba(255, 255, 255, .03); }
+.ars-crit summary { display: flex; justify-content: space-between; gap: 10px; padding: 10px 12px; cursor: pointer; font-weight: 600; }
+.ars-crit details.ok summary .ars-cp { color: var(--green); }
+.ars-crit details.mid summary .ars-cp { color: var(--amber); }
+.ars-crit details.bad summary .ars-cp { color: var(--red); }
+.ars-cp { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ars-cd { padding: 0 12px 12px; font-size: 14px; }
+.ars-cd > div { padding: 2px 0; }
+.ars-cd .k { display: inline-block; min-width: 130px; color: var(--muted); font-size: 12.5px; font-weight: 600; }
+.ars-cd p { margin: 8px 0 0; }
+
+.ars-badges { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
+.ars-badge { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--glass-border, var(--line)); opacity: .5; filter: grayscale(.8); }
+.ars-badge.on { opacity: 1; filter: none; border-color: rgba(243, 213, 155, .55); }
+.ars-badge .ico { font-size: 22px; }
+.ars-toast { position: fixed; left: 50%; bottom: 70px; transform: translateX(-50%) translateY(20px); background: #1B2B5E; color: #fff; padding: 10px 16px; border-radius: 10px; border: 1px solid var(--glass-border, var(--line)); opacity: 0; pointer-events: none; transition: .2s; z-index: 50; max-width: 90vw; }
+.ars-toast.on { opacity: 1; transform: translateX(-50%); }
