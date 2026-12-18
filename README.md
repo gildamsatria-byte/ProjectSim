@@ -4,10 +4,10 @@ Game simulasi manajemen proyek konstruksi untuk Octonaut Academy (octonaut.id), 
 menyusun rencana proyek, lalu menghadapi masalah lapangan minggu demi minggu. Keputusan dinilai dengan
 indikator EVM (SPI, CPI), mutu, K3, logistik, dan kepuasan stakeholder.
 
-Game terdiri atas empat jalur: **Gedung Tinggi** (7 level, sampai gedung 36 lantai dengan 4 basement
+Game terdiri atas lima jalur: **Gedung Tinggi** (7 level, sampai gedung 36 lantai dengan 4 basement
 top-down), **Jalan & Jembatan** (7 level, sampai jembatan cable-stayed bentang 450 m), **Bendungan & Tanggul Air** (7 level,
 sampai bendungan beton RCC 120 m dengan PLTA), dan **Erection Girder** (5 level, sampai box girder full span 880 t
-dengan launching gantry). Tiga peran bisa dimainkan: Project Manager, Kepala Lapangan
+dengan launching gantry), dan **Penataan Site Facility** (prototipe 2 level, menuju 7 level). Tiga peran bisa dimainkan: Project Manager, Kepala Lapangan
 (Site Manager), dan Manajer Gudang.
 
 ## Jalur Gedung Tinggi (7 level)
@@ -83,6 +83,35 @@ batas angin dengan margin tipis, lanjut di atas tanah yang amblas) membuat **gir
 girder jatuh, debu, peringatan merah, tanpa korban), laporan investigasi berisi hitungan yang seharusnya, skor K3 dan
 Keselamatan Angkat menjadi 0, dan skor level dibatasi 60. Komponen skor **Keselamatan Angkat** berbobot 15 persen di
 jalur ini. Angka berat, load chart, dan biaya adalah pendekatan untuk pembelajaran, bukan data pabrikan.
+
+## Jalur Penataan Site Facility (prototipe 2 level)
+
+| Level | Proyek | Tapak | Fasilitas | Tantangan |
+|---|---|---|---|---|
+| 1 | Gedung sekolah 3 lantai | 60 × 40 m | Gerbang, pos, kantor, gudang, stockyard besi, toilet, parkir, BBM | Gerbang dekat simpang, cekungan tergenang, lokasi ground tank yang akan digali |
+| 2 | Rumah sakit 8 lantai + 1 basement | 100 × 70 m | + tower crane jib 35 m, mess pekerja, TPS limbah | SUTM 20 kV di barat, RS lama beroperasi di timur, tepi galian basement, jalur ramp |
+
+Modul perencanaan **Tata Letak Site** (`js/site.js` untuk hitungan, `js/site-ui.js` untuk editor denah) bisa diisi
+ketiga peran. Pemain memilih gerbang dan menaruh fasilitas di grid tapak (sel 5 × 5 m). Kalkulator memeriksa:
+
+- **Akses**: gerbang tidak di simpang atau depan IGD, pos satpam menempel gerbang, kantor maks 15 m dari gerbang,
+  jalur truk di belakang gerbang tetap kosong.
+- **Genangan dan pekerjaan berikutnya**: gudang, kantor, mess, BBM, dan TPS tidak di area genangan; tidak ada fasilitas
+  di lokasi ground tank atau jalur ramp yang akan dikerjakan.
+- **Api**: tangki BBM dan genset minimal 15 m dari kantor, mess, dan area las besi.
+- **Tepi galian**: gudang dan stockyard besi tidak menempel tepi galian basement (beban tambahan pada dinding penahan).
+- **Tower crane**: jib menjangkau keempat sudut gedung dan stockyard besi, ujung jib minimal 5 m dari SUTM, dan tidak
+  melintas di atas mess pekerja atau RS lama. TC boleh berdiri di dalam tapak gedung.
+- **Jarak angkut**: rit harian × jarak (gerbang → gudang/besi/TPS → gedung). Di atas acuan, pekerjaan struktur melambat
+  sampai 30 persen. Biaya fasilitas, sewa TC, dan ongkos angkut masuk paket mobilisasi.
+
+Masalah di denah memicu kejadian (`js/events-site.js`): antrean truk dan teguran Dishub, besi dicuri, fasilitas terendam,
+percikan las dekat BBM, fasilitas harus dibongkar untuk pekerjaan berikutnya, retak di tepi galian, PLN menegur jib dekat
+SUTM, TC tidak menjangkau, beban di atas orang. Membiarkan bahaya berujung **kebakaran BBM, longsor tepi galian, atau sling
+tersambar SUTM**: skor K3 dan Tata Letak menjadi 0 dan skor level dibatasi 60. Komponen skor **Tata letak site** berbobot
+15 persen. Uji keseimbangan: ahli 94 sampai 95, denah NPC yang dibereskan di lapangan 68 sampai 71, membiarkan bahaya 13 sampai 21.
+Level 3 sampai 7 (misalnya superblok dua TC, base camp jalan tol dengan batching plant, kawasan industri) menyusul setelah
+prototipe dinilai.
 
 **Aturan naik level**: Level N+1 baru terbuka setelah skor terbaik di Level N minimal **80** (dari peran mana pun).
 Level 1 setiap jalur selalu terbuka, percobaan ulang tidak dibatasi, dan percobaan yang lebih buruk tidak mengunci

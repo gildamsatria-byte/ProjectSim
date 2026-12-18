@@ -5,6 +5,7 @@ import { TOWERS, TOWER_LEVELS } from './scn-tower.js';
 import { BRIDGES, BRIDGE_LEVELS } from './scn-jembatan.js';
 import { DAMS, DAM_LEVELS } from './scn-air.js';
 import { ERECTIONS, ERECTION_LEVELS } from './scn-erection.js';
+import { SITES, SITE_LEVELS } from './scn-site.js';
 
 // Data skenario "Gedung Kantor 4 Lantai". Semua angka biaya dalam juta rupiah (Rp jt), waktu dalam minggu.
 // Angka ini usulan awal untuk prototipe dan akan diseimbangkan setelah uji main.
@@ -31,19 +32,19 @@ export const ROLES = {
   pm: {
     id: 'pm', name: 'Project Manager',
     desc: 'Bertanggung jawab atas biaya, mutu, dan waktu, serta hubungan dengan owner. Menyusun seluruh rencana.',
-    plans: ['jadwal', 'material', 'risiko', 'kontingensi', 'bim', 'angkat'],
+    plans: ['jadwal', 'material', 'risiko', 'kontingensi', 'bim', 'angkat', 'tata'],
     weights: { waktu: 25, biaya: 25, mutu: 15, k3: 15, logistik: 5, stakeholder: 15 },
   },
   pelaksana: {
     id: 'pelaksana', name: 'Kepala Lapangan (Site Manager)',
     desc: 'Menjalankan pekerjaan harian sesuai jadwal: urutan kerja, regu, lembur, dan produktivitas lapangan.',
-    plans: ['jadwal', 'risiko', 'bim', 'angkat'],
+    plans: ['jadwal', 'risiko', 'bim', 'angkat', 'tata'],
     weights: { waktu: 30, biaya: 15, mutu: 20, k3: 20, logistik: 5, stakeholder: 10 },
   },
   gudang: {
     id: 'gudang', name: 'Manajer Gudang (Logistik)',
     desc: 'Mengatur pemesanan, stok, penyimpanan, dan distribusi material agar pekerjaan tidak berhenti.',
-    plans: ['material', 'risiko', 'bim'],
+    plans: ['material', 'risiko', 'bim', 'tata'],
     weights: { waktu: 15, biaya: 20, mutu: 10, k3: 10, logistik: 35, stakeholder: 10 },
   },
 };
@@ -102,6 +103,7 @@ export const MATERI = {
   material: { name: 'Sumber daya proyek: tenaga, alat, material', url: B + 'sumber-daya-proyek/' },
   k3: { name: 'Keselamatan konstruksi (SMKK)', url: B + 'keselamatan-konstruksi-smkk/' },
   angkat: { name: 'Keselamatan konstruksi (SMKK): pekerjaan angkat', url: B + 'keselamatan-konstruksi-smkk/' },
+  tata: { name: 'Sumber daya proyek: site facility dan logistik lapangan', url: B + 'sumber-daya-proyek/' },
   mutu: { name: 'Mutu proyek konstruksi', url: B + 'mutu-proyek-konstruksi/' },
   kontrak: { name: 'Manajemen kontrak dan change order', url: B + 'manajemen-kontrak-konstruksi/' },
   sdm: { name: 'Sumber daya manusia proyek', url: B + 'sumber-daya-proyek/' },
@@ -171,6 +173,7 @@ export const SCENARIOS = {
   ...BRIDGES,
   ...DAMS,
   ...ERECTIONS,
+  ...SITES,
 };
 
 /** Jalur Project Sim berdasarkan tipe proyek. Tiap jalur berisi skenario berurutan sebagai level. */
@@ -179,6 +182,7 @@ export const PATHS = [
   { id: 'jalan', name: 'Jalan & Jembatan', desc: 'Dari jalan layang sederhana sampai jembatan cable-stayed bentang 450 m di atas laut. Naik level dengan skor minimal 80.', scns: ['jalan', ...BRIDGE_LEVELS], next: null },
   { id: 'air', name: 'Bendungan & Tanggul Air', desc: 'Dari bendungan irigasi dan tanggul laut sampai bendungan beton RCC 120 m dengan PLTA. Naik level dengan skor minimal 80.', scns: ['bendungan', 'seawall', ...DAM_LEVELS], next: null },
   { id: 'erection', name: 'Erection Girder', desc: 'Dari I-girder 22 t di jembatan desa sampai box girder full span 880 t dengan launching gantry. Hitung beban, kapasitas crane, tanah, dan angin. Naik level dengan skor minimal 80.', scns: ERECTION_LEVELS, next: null },
+  { id: 'site', name: 'Penataan Site Facility', desc: 'Tata gerbang, kantor, gudang, stockyard, toilet, BBM, mess, dan tower crane di tapak proyek. Jarak angkut, genangan, jarak api, jangkauan jib, dan pekerjaan berikutnya menentukan hasilnya. Naik level dengan skor minimal 80.', scns: SITE_LEVELS, next: 'Level 3 sampai 7 menyusul' },
 ];
 export const pathOf = (key) => {
   const p = PATHS.find((x) => x.scns.includes(key)) || PATHS[0];
@@ -186,13 +190,13 @@ export const pathOf = (key) => {
 };
 
 // Binding hidup: modul lain selalu membaca skenario yang sedang aktif.
-/** LIFT = data Rencana Angkat level aktif (null bila skenario tidak punya pekerjaan erection). */
-export let SCENARIO, ACTIVITIES, MATERIALS, RISKS, DEFAULT_PLAN, CONSTRAINTS, CLASHES, LIFT;
+/** LIFT = data Rencana Angkat level aktif (null bila skenario tidak punya pekerjaan erection). SITE = data tapak jalur Penataan Site Facility. */
+export let SCENARIO, ACTIVITIES, MATERIALS, RISKS, DEFAULT_PLAN, CONSTRAINTS, CLASHES, LIFT, SITE;
 
 export function setScenario(key) {
   const sc = SCENARIOS[key] || SCENARIOS.gedung;
   SCENARIO = sc.scenario; ACTIVITIES = sc.activities; MATERIALS = sc.materials;
-  RISKS = sc.risks; DEFAULT_PLAN = sc.defaultPlan; CONSTRAINTS = sc.constraints; CLASHES = sc.clashes || []; LIFT = sc.lift || null;
+  RISKS = sc.risks; DEFAULT_PLAN = sc.defaultPlan; CONSTRAINTS = sc.constraints; CLASHES = sc.clashes || []; LIFT = sc.lift || null; SITE = sc.site || null;
   return SCENARIO;
 }
 setScenario('gedung');

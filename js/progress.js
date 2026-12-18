@@ -71,6 +71,8 @@ export const ACHIEVEMENTS = [
   { id: 'lifting_engineer', icon: '🏗️', name: 'Lifting Engineer', desc: 'Lulus level Erection Girder dengan rencana angkat bersih: tanpa critical lift, tanah dan rigging aman, tanpa melanggar batas angin.' },
   { id: 'gantry_sempurna', icon: '🚧', name: 'Gantry Sempurna', desc: 'Skor 90 ke atas di tol layang full span dengan launching gantry.' },
   { id: 'tuntas_erection', icon: '🪝', name: 'Tuntas Jalur Erection Girder', desc: 'Lulus kelima level jalur Erection Girder.' },
+  { id: 'site_planner', icon: '🗺️', name: 'Site Planner', desc: 'Lulus level Penataan Site Facility dengan tata letak awal tanpa satu pun masalah.' },
+  { id: 'tuntas_site', icon: '🚧', name: 'Tuntas Jalur Penataan Site Facility', desc: 'Lulus semua level jalur Penataan Site Facility.' },
 ];
 export const achievementById = (id) => ACHIEVEMENTS.find((a) => a.id === id);
 
@@ -101,5 +103,7 @@ export function achievementsFor({ scn, state, sc, levels }) {
   const lg = state.liftLog;
   if (passed && lg && !lg.planReject && !lg.planCritical && !lg.planGround && !lg.planRig && !lg.windViolation && !lg.collapse) got.push('lifting_engineer');
   if (scn === 'erection5' && sc.total >= 90 && !sc.unfinished) got.push('gantry_sempurna');
+  const sl = state.siteLog;
+  if (passed && sl && !sl.plan && !sl.collapse) got.push('site_planner');
   return got;
 }
