@@ -71,7 +71,7 @@ export const ACHIEVEMENTS = [
   { id: 'lifting_engineer', icon: '🏗️', name: 'Lifting Engineer', desc: 'Lulus level Erection Girder dengan rencana angkat bersih: tanpa critical lift, tanah dan rigging aman, tanpa melanggar batas angin.' },
   { id: 'gantry_sempurna', icon: '🚧', name: 'Gantry Sempurna', desc: 'Skor 90 ke atas di tol layang full span dengan launching gantry.' },
   { id: 'tuntas_erection', icon: '🪝', name: 'Tuntas Jalur Erection Girder', desc: 'Lulus kelima level jalur Erection Girder.' },
-  { id: 'site_planner', icon: '🗺️', name: 'Site Planner', desc: 'Lulus level Penataan Site Facility dengan tata letak awal tanpa satu pun masalah.' },
+  { id: 'site_planner', icon: '🗺️', name: 'Site Planner', desc: 'Skor 100 di sebuah level Penataan Site Facility: semua kriteria terpenuhi dan jarak angkut di bawah acuan.' },
   { id: 'tuntas_site', icon: '🚧', name: 'Tuntas Jalur Penataan Site Facility', desc: 'Lulus semua level jalur Penataan Site Facility.' },
 ];
 export const achievementById = (id) => ACHIEVEMENTS.find((a) => a.id === id);
@@ -103,7 +103,17 @@ export function achievementsFor({ scn, state, sc, levels }) {
   const lg = state.liftLog;
   if (passed && lg && !lg.planReject && !lg.planCritical && !lg.planGround && !lg.planRig && !lg.windViolation && !lg.collapse) got.push('lifting_engineer');
   if (scn === 'erection5' && sc.total >= 90 && !sc.unfinished) got.push('gantry_sempurna');
-  const sl = state.siteLog;
-  if (passed && sl && !sl.plan && !sl.collapse) got.push('site_planner');
+  return got;
+}
+
+/** Pencapaian dari satu pemeriksaan tata letak jalur Penataan Site Facility (bukan permainan mingguan). */
+export function siteAchievementsFor({ scn, res, levels }) {
+  const got = [];
+  if (res.passed) got.push(`lulus:${scn}`);
+  if (res.total >= 85) got.push('teladan');
+  if (res.total >= 100) got.push('site_planner');
+  const lv = (levels && levels[scn]) || { attempts: 0 };
+  if (res.passed && lv.attempts >= 3) got.push('pantang_menyerah');
+  for (const p of PATHS) if (p.scns.includes(scn) && p.scns.every((k) => isPassed(k, levels))) got.push(`tuntas_${p.id}`);
   return got;
 }

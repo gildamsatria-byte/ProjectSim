@@ -11,7 +11,8 @@
 //   GET  /api/save?scn=...  rekaman permainan tersimpan untuk satu level (lanjut di perangkat lain)
 //   POST /api/save          simpan rekaman permainan yang sedang berjalan
 //   POST /api/save-delete   hapus simpanan satu level
-//   POST /api/result        kirim rekaman permainan selesai; server memutar ulang dan menghitung skor sendiri
+//   POST /api/result        kirim rekaman permainan selesai; server memutar ulang dan menghitung skor sendiri.
+//                           Level Penataan Site Facility mengirim { scn, site } dan dinilai ulang dengan js/site.js.
 //   POST /api/profile       tampil atau sembunyi di Wall of Fame
 //   GET  /api/fame          Wall of Fame
 //
@@ -26,8 +27,9 @@ import { securityHeaders } from '../_lib/headers.js';
 import * as store from '../_lib/store.js';
 import { replay, recordOf, cleanPlan } from '../../js/replay.js';
 import { score } from '../../js/engine.js';
-import { PATHS } from '../../js/data.js';
-import { isUnlocked, summarizeLevels, achievementsFor, levelInfo, PASS_SCORE } from '../../js/progress.js';
+import { PATHS, SCENARIOS } from '../../js/data.js';
+import { cleanSite, siteScore, SITE_ROLE } from '../../js/site.js';
+import { isUnlocked, summarizeLevels, achievementsFor, siteAchievementsFor, levelInfo, PASS_SCORE } from '../../js/progress.js';
 import * as ARS from '../../arsitek/js/engine.js';
 
 export const CSRF_VALUE = 'projectsim';
@@ -277,6 +279,22 @@ async function data(route, request, env, url, body, { fail, ok, now }) {
     if (!isUnlocked(body.scn, levels, owner)) {
       const { level } = levelInfo(body.scn);
       return fail(403, `Level ini masih terkunci. Raih skor ${PASS_SCORE} di Level ${level - 1} lebih dulu.`);
+    }
+    const siteSpec = SCENARIOS[body.scn].site;
+    if (siteSpec) {
+      // Penataan Site Facility: tidak ada permainan mingguan, tata letak dinilai ulang di server
+      if (route !== 'result') return fail(400, 'Level penataan tidak memakai simpanan permainan.');
+      const res = siteScore(siteSpec, cleanSite(siteSpec, body.site));
+      await store.upsertPlayer(db, who, t);
+      await store.recordResult(db, email, { scn: body.scn, role: SITE_ROLE, total: res.total, grade: res.grade }, t);
+      const after = summarizeLevels((await store.progressRows(db, email)).filter((r) => !store.isArs(r.scn)));
+      const fresh = await store.addAchievements(db, email, siteAchievementsFor({ scn: body.scn, res, levels: after }), body.scn, t);
+      const { next } = levelInfo(body.scn);
+      return ok({
+        total: res.total, grade: res.grade, passed: res.passed,
+        unlocked: next && isUnlocked(next, after) && !isUnlocked(next, levels) ? next : null,
+        levels: after, newAchievements: fresh, achievements: (await store.listAchievements(db, email)).filter((a) => !store.isArs(a.id)),
+      });
     }
     let st;
     try {

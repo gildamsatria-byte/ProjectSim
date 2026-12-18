@@ -5,7 +5,6 @@ import { useScenario } from './scenario.js';
 import { newGame, advanceWeek, decide, makeReady, planSummary, maxWeeks } from './engine.js';
 import { SCENARIOS, ROLES, MODES, BIM_LEVELS, MAX_RISKS } from './data.js';
 import { cleanLift } from './lift.js';
-import { cleanSite } from './site.js';
 
 export const MAX_ACTIONS = 3000;
 
@@ -24,7 +23,6 @@ export function cleanPlan(scn, plan) {
   const bim = typeof p.bim === 'string' && Object.prototype.hasOwnProperty.call(BIM_LEVELS, p.bim) ? p.bim : 'tanpa';
   const out = { modes, buffers, risks, contingencyPct, bim };
   if (sc.lift) out.lift = cleanLift(sc.lift, p.lift);
-  if (sc.site) out.site = cleanSite(sc.site, p.site);
   return out;
 }
 
