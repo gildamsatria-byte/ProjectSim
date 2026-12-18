@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import * as D from '../js/data.js';
-import { SITES, SITE_DRAFTS } from '../js/scn-site.js';
+import { SITES } from '../js/scn-site.js';
 import { FAC, CRITERIA, CRITICAL_CAP, cleanSite, siteCalc, siteScore, rectOf, blockedReason } from '../js/site.js';
 import { siteAchievementsFor, summarizeLevels, achievementById } from '../js/progress.js';
 import { handle } from '../functions/api/[[path]].js';
@@ -11,14 +11,15 @@ import { signSession, COOKIE } from '../functions/_lib/auth.js';
 import { resetRateLimit } from '../functions/_lib/ratelimit.js';
 
 const L1 = SITES.site1.site;
-const L2 = SITE_DRAFTS.site2.site;
+const L2 = SITES.site3.site; // rumah sakit + tower crane
+const LA = SITES.site2.site; // apartemen + basement
 const with_ = (S, fac) => cleanSite(S, { ...S.ref, fac: { ...S.ref.fac, ...fac } });
 
-test('prototipe: jalur Penataan Site Facility berisi 1 level, tanpa peran dan tanpa permainan mingguan', () => {
+test('jalur Penataan Site Facility berisi 3 level, tanpa peran dan tanpa permainan mingguan', () => {
   const p = D.PATHS.find((x) => x.id === 'site');
-  assert.deepEqual(p.scns, ['site1']);
-  assert.ok(D.SCENARIOS.site1.scenario.site);
-  assert.ok(!D.SCENARIOS.site2, 'level 2 masih draf');
+  assert.deepEqual(p.scns, ['site1', 'site2', 'site3']);
+  for (const k of p.scns) assert.ok(D.SCENARIOS[k].scenario.site, k);
+  assert.ok(LA.building.basement && !LA.tc && L2.tc, 'level 2 basement tanpa TC, level 3 dengan TC');
   for (const id of L1.facilities) assert.ok(FAC[id], id);
   for (const k of Object.keys(CRITERIA)) assert.ok(CRITERIA[k].ref && CRITERIA[k].why && CRITERIA[k].req, k);
 });
@@ -37,7 +38,12 @@ test('hitungan tata letak: tabrakan, genangan, jarak api, jarak angkut, dan jang
   for (const k of ['gerbang', 'banjir', 'api', 'pindah']) assert.ok(npc.fails[k], k);
   const far = siteCalc(L1, with_(L1, { gudang: [10, 0, 1] }));
   assert.ok(far.haul > good.haul);
-  // level 2 (draf): tower crane, SUTM, RS lama, tepi galian
+  // level 2: tepi galian, ramp, dan permukiman warga
+  assert.ok(blockedReason(LA, 'kantor', rectOf('kantor', [0, 2, 0]), 8));
+  assert.ok(siteCalc(LA, with_(LA, { gudang: [5, 6, 0] })).fails.galian);
+  assert.ok(siteCalc(LA, with_(LA, { mess: [12, 2, 1] })).fails.pindah);
+  assert.ok(siteCalc(LA, with_(LA, { bbm: [12, 0, 0] })).fails.api);
+  // level 3: tower crane, SUTM, RS lama, tepi galian
   const g2 = siteCalc(L2, cleanSite(L2, L2.ref));
   assert.ok(g2.checks.every((x) => x.ok));
   assert.equal(blockedReason(L2, 'tc', rectOf('tc', [9, 5, 0]), 10), null);
@@ -50,7 +56,7 @@ test('hitungan tata letak: tabrakan, genangan, jarak api, jarak angkut, dan jang
 });
 
 test('penilaian per kriteria: total 100, denah awal NPC gagal, pelanggaran K3 berat dibatasi, fasilitas kurang tidak lulus', () => {
-  for (const S of [L1, L2]) {
+  for (const S of [L1, LA, L2]) {
     const ref = siteScore(S, cleanSite(S, S.ref));
     assert.equal(ref.total, 100);
     assert.ok(ref.passed && ref.rows.every((r) => r.ok));
@@ -79,7 +85,10 @@ test('pencapaian penataan', () => {
   const res = siteScore(L1, cleanSite(L1, L1.ref));
   const levels = summarizeLevels([{ scn: 'site1', role: 'pelaksana', best: 100, grade: 'A', attempts: 1 }]);
   const got = siteAchievementsFor({ scn: 'site1', res, levels });
-  for (const id of ['lulus:site1', 'site_planner', 'tuntas_site', 'teladan']) assert.ok(got.includes(id), id);
+  for (const id of ['lulus:site1', 'site_planner', 'teladan']) assert.ok(got.includes(id), id);
+  assert.ok(!got.includes('tuntas_site'), 'jalur belum tuntas sebelum level 3');
+  const all = summarizeLevels(['site1', 'site2', 'site3'].map((scn) => ({ scn, role: 'pelaksana', best: 90, grade: 'A', attempts: 1 })));
+  assert.ok(siteAchievementsFor({ scn: 'site3', res, levels: all }).includes('tuntas_site'));
   for (const id of got) assert.ok(achievementById(id), id);
   const bad = siteScore(L1, cleanSite(L1, L1.default));
   assert.deepEqual(siteAchievementsFor({ scn: 'site1', res: bad, levels: {} }), []);

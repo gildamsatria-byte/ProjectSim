@@ -7,7 +7,7 @@ indikator EVM (SPI, CPI), mutu, K3, logistik, dan kepuasan stakeholder.
 Game terdiri atas lima jalur: **Gedung Tinggi** (7 level, sampai gedung 36 lantai dengan 4 basement
 top-down), **Jalan & Jembatan** (7 level, sampai jembatan cable-stayed bentang 450 m), **Bendungan & Tanggul Air** (7 level,
 sampai bendungan beton RCC 120 m dengan PLTA), dan **Erection Girder** (5 level, sampai box girder full span 880 t
-dengan launching gantry), dan **Penataan Site Facility** (teka-teki tata letak ala ArsitekSim, prototipe 1 level). Tiga peran bisa dimainkan: Project Manager, Kepala Lapangan
+dengan launching gantry), dan **Penataan Site Facility** (teka-teki tata letak ala ArsitekSim, 3 level). Tiga peran bisa dimainkan: Project Manager, Kepala Lapangan
 (Site Manager), dan Manajer Gudang.
 
 ## Jalur Gedung Tinggi (7 level)
@@ -84,7 +84,7 @@ girder jatuh, debu, peringatan merah, tanpa korban), laporan investigasi berisi 
 Keselamatan Angkat menjadi 0, dan skor level dibatasi 60. Komponen skor **Keselamatan Angkat** berbobot 15 persen di
 jalur ini. Angka berat, load chart, dan biaya adalah pendekatan untuk pembelajaran, bukan data pabrikan.
 
-## Jalur Penataan Site Facility (prototipe 1 level)
+## Jalur Penataan Site Facility (3 level)
 
 Jalur ini berupa teka-teki tata letak, mirip ArsitekSim, bukan simulasi mingguan. Pemain menerima denah awal dari tim
 sebelumnya yang masih bermasalah, lalu **menggeser** fasilitas (seret di denah, atau seret dari daftar ke denah), memutar,
@@ -95,14 +95,16 @@ alasan, dan acuan. Hitungan ada di `js/site.js` (`siteScore`), editor dan hasil 
 | Level | Proyek | Tapak | Fasilitas | Tantangan |
 |---|---|---|---|---|
 | 1 | Gedung sekolah 3 lantai | 60 × 40 m | Gerbang, pos, kantor, gudang, stockyard besi, toilet, parkir, BBM | Gerbang dekat simpang, cekungan tergenang, lokasi ground tank yang akan digali |
+| 2 | Apartemen 6 lantai + 1 basement | 80 × 50 m | + mess pekerja, TPS limbah | Permukiman warga di barat, gerbang depan sekolah, tepi galian basement, jalur ramp, titik rendah |
+| 3 | Rumah sakit 8 lantai + 1 basement | 100 × 70 m | + tower crane jib 35 m | SUTM 20 kV di barat, RS lama beroperasi di timur, depan IGD, tepi galian, jalur ramp |
 
 Kriteria: kelengkapan, gerbang aman, pos menempel gerbang, kantor dekat gerbang, bebas genangan, jarak api BBM
 (K3 berat), jarak toilet, tidak menghalangi pekerjaan berikutnya, tepi galian (K3 berat), jangkauan, jarak aman SUTM
 (K3 berat), dan ayunan TC (untuk level dengan tower crane), serta jarak angkut material. Bobot dinormalkan ke kriteria
 yang berlaku di level itu. Fasilitas yang belum lengkap membatasi skor 60, dan pelanggaran K3 berat membatasi skor 70.
 Server menilai ulang denah yang dikirim (`/api/result` dengan `{ scn, site }`), skor dari peramban diabaikan.
-Level 2 (rumah sakit 8 lantai + basement dengan tower crane, SUTM, dan RS lama) sudah ada sebagai draf di
-`SITE_DRAFTS` dan dibuka setelah prototipe dinilai.
+Level berikutnya (superblok dua tower crane, base camp jalan tol dengan batching plant) bisa ditambahkan di `LEVELS`;
+level bertanda `draft: true` disimpan di `SITE_DRAFTS` dan tidak tampil di jalur.
 
 **Aturan naik level**: Level N+1 baru terbuka setelah skor terbaik di Level N minimal **80** (dari peran mana pun).
 Level 1 setiap jalur selalu terbuka, percobaan ulang tidak dibatasi, dan percobaan yang lebih buruk tidak mengunci
