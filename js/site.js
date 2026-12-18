@@ -131,7 +131,8 @@ export function siteCalc(spec, site) {
     const near = ['kantor', 'mess', 'besi'].filter((id) => R[id] && gapM(spec, R.bbm, R[id]) < FIRE_GAP);
     if (near.length) fail('api', `Tangki BBM ${Math.round(Math.min(...near.map((id) => gapM(spec, R.bbm, R[id]))))} m dari ${near.map((id) => FAC[id].short.toLowerCase()).join(' dan ')} (min ${FIRE_GAP} m)`);
   }
-  if (R.toilet && gapM(spec, R.toilet, B) > TOILET_GAP) fail('toilet', `Toilet ${Math.round(gapM(spec, R.toilet, B))} m dari bangunan (maks ${TOILET_GAP} m): pekerja hilang waktu`);
+  const tg = spec.toiletGap || TOILET_GAP;
+  if (R.toilet && gapM(spec, R.toilet, B) > tg) fail('toilet', `Toilet ${Math.round(gapM(spec, R.toilet, B))} m dari bangunan (maks ${tg} m): pekerja hilang waktu`);
   const moved = [];
   for (const z of spec.zones.pindah || []) for (const id of Object.keys(R)) if (overlap(R[id], z)) moved.push({ id, zone: z });
   if (moved.length) fail('pindah', `${[...new Set(moved.map((m) => FAC[m.id].short))].join(', ')} di ${moved[0].zone.name}`);
@@ -199,3 +200,76 @@ export function siteLine(c) {
   return `${bad ? `${bad} masalah` : 'bersih'} · angkut ${fmtM(c.haul)} m·rit/hari${c.tc && c.tc.center ? ` · TC ${c.tc.radius} m` : ''}`;
 }
 const fmtM = (v) => Math.round(v).toLocaleString('id-ID');
+
+/* ---------------- penilaian gaya ArsitekSim: kriteria berbobot, total 100, lulus 80 ---------------- */
+
+/** Kriteria penilaian: bobot, syarat, penjelasan, dan acuan. Bobot dinormalkan ke 100 sesuai kriteria yang berlaku di level. */
+export const CRITERIA = {
+  lengkap: { w: 10, title: 'Semua fasilitas terpasang', req: 'Setiap fasilitas yang diminta ada di dalam tapak.',
+    why: 'Fasilitas yang tidak disediakan di tapak harus disewa di luar, sehingga material dan pekerja bolak-balik jauh.', ref: 'Permen PUPR 10/2021 (SMKK): fasilitas sarana dan prasarana K3 di lapangan' },
+  gerbang: { w: 10, title: 'Posisi gerbang aman', req: 'Gerbang tidak di mulut simpang, halte, atau jalur ambulans.',
+    why: 'Truk yang berbelok atau antre di jalan umum mengganggu lalu lintas dan rawan tabrakan. Gerbang di tengah muka tapak memberi ruang manuver.', ref: 'Rencana manajemen lalu lintas proyek (Andalalin)' },
+  pos: { w: 6, title: 'Pos satpam di gerbang', req: 'Pos satpam menempel jalur truk di gerbang.',
+    why: 'Pos di gerbang adalah titik kontrol surat jalan, tamu, dan material keluar masuk. Pos yang jauh membuat pencurian sulit dicegah.', ref: 'Praktik pengamanan proyek' },
+  kantor: { w: 8, title: 'Kantor dekat gerbang', req: `Kantor paling jauh ${OFFICE_GAP} m dari gerbang.`,
+    why: 'Tamu, pemasok, dan konsultan cukup sampai kantor tanpa melewati area kerja dan tanpa APD.', ref: 'Permen PUPR 10/2021 (SMKK): pengendalian akses area kerja' },
+  banjir: { w: 12, title: 'Bebas genangan', req: 'Kantor, gudang, mess, BBM, dan TPS tidak di area yang tergenang saat hujan.',
+    why: 'Semen yang pernah basah menggumpal dan menurunkan mutu beton; tangki BBM dan limbah B3 yang terendam mencemari tanah.', ref: 'Baca kontur dan titik rendah tapak sebelum menata fasilitas' },
+  api: { w: 15, title: 'Jarak aman tangki BBM', req: `Tangki BBM dan genset minimal ${FIRE_GAP} m dari kantor, mess, dan area las besi.`, critical: true,
+    why: 'Percikan las dan gerinda bisa terbang beberapa meter. Bahan bakar harus jauh dari sumber api dan dari tempat orang berkumpul.', ref: 'Permenaker 04/1980 dan Permen PU 26/2008 (pengamanan kebakaran); angka 15 m contoh untuk pembelajaran' },
+  toilet: { w: 5, title: 'Toilet dekat area kerja', req: `Toilet paling jauh ${TOILET_GAP} m dari bangunan.`,
+    why: 'Toilet yang jauh menghabiskan jam kerja dan mendorong pekerja buang air sembarangan.', ref: 'Permen PUPR 10/2021 (SMKK): fasilitas sanitasi pekerja' },
+  pindah: { w: 10, title: 'Tidak menghalangi pekerjaan berikutnya', req: 'Tidak ada fasilitas di area yang nanti digali atau dibangun (ground tank, septic tank, ramp).',
+    why: 'Fasilitas yang berdiri di lokasi pekerjaan berikutnya harus dibongkar dan dipindah di tengah proyek: biaya dobel dan pekerjaan tertunda.', ref: 'Rencana site facility mengikuti urutan pekerjaan (phasing)' },
+  galian: { w: 10, title: 'Tepi galian bebas beban', req: 'Gudang dan stockyard besi tidak menempel tepi galian basement.', critical: true,
+    why: 'Tumpukan material di tepi galian menambah tekanan tanah ke dinding penahan dan bisa memicu longsor.', ref: 'SNI 8460:2017 Persyaratan perancangan geoteknik (beban tambahan permukaan)' },
+  jangkau: { w: 10, title: 'Jangkauan tower crane', req: 'Jib menjangkau keempat sudut bangunan dan stockyard besi.',
+    why: 'Bagian yang tidak terjangkau harus dilayani crane tambahan atau dilangsir manual.', ref: 'Rencana pengangkatan (lifting plan)' },
+  sutm: { w: 12, title: 'Jarak aman jalur SUTM', req: 'Ujung jib minimal 5 m dari kabel SUTM.', critical: true,
+    why: 'Sling atau beban yang terayun angin ke dekat kabel tegangan menengah bisa memicu loncatan listrik yang fatal.', ref: 'Permenaker 8/2020 (K3 pesawat angkat); koordinasi PLN, jarak 5 m contoh untuk pembelajaran' },
+  ayun: { w: 10, title: 'Beban tidak melintas di atas orang', req: 'Lingkaran jib tidak menaungi mess, kantor, atau bangunan tetangga.',
+    why: 'Beban tidak boleh melintas di atas tempat orang berkumpul atau bangunan yang beroperasi.', ref: 'Permenaker 8/2020 (K3 pesawat angkat)' },
+  angkut: { w: 14, title: 'Efisiensi angkut material', req: 'Jarak angkut harian (rit × jarak) tidak melebihi acuan level.',
+    why: 'Gudang dan stockyard di antara gerbang dan gedung memperpendek setiap rit. Jarak dua kali acuan berarti nilai nol.', ref: 'Prinsip tata letak lapangan: minimalkan perpindahan material' },
+};
+
+/** Batas skor bila ada pelanggaran K3 berat (BBM dekat api, beban di tepi galian, jib dekat SUTM). */
+export const CRITICAL_CAP = 70;
+
+/** Peran yang dicatat untuk hasil penataan (Kepala Lapangan / Site Manager menyusun rencana site facility). */
+export const SITE_ROLE = 'pelaksana';
+
+/**
+ * Nilai tata letak per kriteria. Mengembalikan { total, grade, passed, rows, capped, calc }.
+ * rows: { key, title, w (bobot setelah dinormalkan), got, ok, value, req, why, ref }.
+ */
+export function siteScore(spec, site) {
+  const c = siteCalc(spec, site);
+  const keys = [...c.checks.map((x) => x.key), 'angkut'];
+  const sumW = keys.reduce((s, k) => s + CRITERIA[k].w, 0);
+  const rows = keys.map((k) => {
+    const C = CRITERIA[k];
+    const w = (C.w * 100) / sumW;
+    let frac, value;
+    if (k === 'angkut') {
+      frac = Math.max(0, Math.min(1, 2 - c.haul / spec.haulRef));
+      value = `${Math.round(c.haul).toLocaleString('id-ID')} m·rit per hari (acuan ${spec.haulRef.toLocaleString('id-ID')})`;
+    } else if (k === 'lengkap') {
+      frac = (spec.facilities.length - c.missing.length) / spec.facilities.length;
+      value = c.missing.length ? `Belum ditempatkan: ${c.missing.map((id) => FAC[id].short).join(', ')}` : `${spec.facilities.length} fasilitas terpasang`;
+    } else {
+      frac = c.fails[k] ? 0 : 1;
+      const chk = c.checks.find((x) => x.key === k);
+      value = c.fails[k] ? chk.text : 'Memenuhi';
+    }
+    const req = k === 'toilet' ? `Toilet paling jauh ${spec.toiletGap || TOILET_GAP} m dari bangunan.` : C.req;
+    return { key: k, title: C.title, w: Math.round(w * 10) / 10, got: Math.round(w * frac * 10) / 10, ok: frac >= 0.999, value, req, why: C.why, ref: C.ref, critical: !!C.critical };
+  });
+  let total = Math.round(rows.reduce((s, r) => s + r.got, 0));
+  // fasilitas yang belum lengkap tidak boleh lulus, dan pelanggaran K3 berat membatasi skor
+  const capped = rows.some((r) => r.critical && !r.ok);
+  if (capped) total = Math.min(total, CRITICAL_CAP);
+  if (c.missing.length) total = Math.min(total, 60);
+  const grade = total >= 85 ? 'A' : total >= 70 ? 'B' : total >= 55 ? 'C' : 'D';
+  return { total, grade, passed: total >= 80, rows, capped, calc: c };
+}

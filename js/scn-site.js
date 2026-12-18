@@ -1,7 +1,7 @@
-// Jalur Penataan Site Facility. Setiap level berisi denah tapak (grid sel), bangunan yang akan dibangun, zona
-// (genangan, area pekerjaan berikutnya, SUTM, tetangga), pilihan gerbang, dan fasilitas yang harus ditata. Biaya
-// fasilitas dan jarak angkut material dihitung dari Tata Letak (js/site.js), jadi nilai kontrak disusun dari tata
-// letak acuan yang baik. Semua angka biaya dalam juta rupiah (Rp jt), waktu dalam minggu.
+// Jalur Penataan Site Facility (gaya ArsitekSim): pemain menggeser fasilitas sementara di denah tapak lalu menekan
+// Periksa. Tata letak dinilai per kriteria (js/site.js, siteScore), total 100, lulus 80. Setiap level berisi denah tapak
+// (grid sel), bangunan yang akan dibangun, zona (genangan, area pekerjaan berikutnya, SUTM, tetangga), pilihan gerbang,
+// dan fasilitas yang harus ditata. Paket pekerjaan dan nilai kontrak hanya dipakai untuk kartu level dan ringkasan.
 import { costed, forward, buffer, rpMiliar, r10 } from './scn-util.js';
 import { cleanSite, siteCalc } from './site.js';
 
@@ -22,7 +22,7 @@ const LEVELS = [
     building: { x: 2, y: 1, w: 8, h: 3, name: 'gedung sekolah', floors: 3 },
     zones: {
       banjir: [{ x: 9, y: 5, w: 3, h: 3, name: 'cekungan tergenang saat hujan' }],
-      pindah: [{ x: 0, y: 0, w: 2, h: 4, name: 'lokasi ground tank dan septic tank', act: 'S6' }],
+      pindah: [{ x: 0, y: 0, w: 2, h: 4, name: 'ground tank dan septic tank', act: 'S6' }],
       tetangga: [], sutm: [],
     },
     gates: [
@@ -31,13 +31,13 @@ const LEVELS = [
       { x: 10, note: 'ujung timur' },
     ],
     facilities: ['kantor', 'pos', 'gudang', 'besi', 'toilet', 'parkir', 'bbm'],
-    tc: null, haulRef: 130, haulRate: 0.4, farM: 120, costK: 1,
+    tc: null, toiletGap: 10, haulRef: 130, haulRate: 0.4, farM: 120, costK: 1,
     haulActs: ['S2', 'S3', 'S5'],
     ref: { gate: 6, fac: { kantor: [0, 5, 0], pos: [5, 7, 0], gudang: [3, 4, 0], besi: [6, 4, 0], toilet: [7, 6, 1], parkir: [10, 6, 1], bbm: [3, 0, 1] } },
     default: { gate: 1, fac: { kantor: [2, 5, 0], pos: [0, 7, 0], gudang: [9, 5, 0], besi: [5, 5, 0], toilet: [0, 0, 0], parkir: [10, 0, 0], bbm: [5, 7, 0] } },
   },
   {
-    key: 'site2', level: 2, base: 120000, slack: 2,
+    key: 'site2', level: 2, base: 120000, slack: 2, draft: true, // prototipe: belum dibuka di jalur
     short: 'Rumah sakit 8 lantai + basement', title: 'Rumah Sakit 8 Lantai dan 1 Basement di Samping RS Lama',
     location: 'Kota Semarang, Jawa Tengah', owner: 'Pemerintah Kota (RSUD)',
     focus: 'Tapak 100 × 70 m diapit SUTM 20 kV di barat dan RS lama yang tetap beroperasi di timur. Letakkan tower crane jib 35 m agar menjangkau seluruh gedung dan stockyard besi tanpa melintas di atas RS lama, mess pekerja, atau mendekati SUTM. Tepi galian basement harus bebas beban.',
@@ -98,7 +98,7 @@ function build(c) {
   const base = costed(acts(c).map(([id, name, dur, w, deps]) => ({ id, name, dur, w, deps })), c.base * 0.9);
   const site = {
     level: c.level, cols: c.cols, rows: c.rows, cell: c.cell, building: c.building, zones: c.zones, gates: c.gates,
-    facilities: c.facilities, tc: c.tc, haulRef: c.haulRef, haulRate: c.haulRate, farM: c.farM, costK: c.costK,
+    facilities: c.facilities, tc: c.tc, toiletGap: c.toiletGap, haulRef: c.haulRef, haulRate: c.haulRate, farM: c.farM, costK: c.costK,
     haulActs: c.haulActs, act: SITE_ACT, default: c.default, ref: c.ref,
   };
   // jadwal dan kontrak dari tata letak acuan, supaya kontrak cocok dengan rencana yang baik
@@ -111,15 +111,16 @@ function build(c) {
   const m = c.cols * c.cell, n = c.rows * c.cell;
 
   const scenario = {
+    site: true,
     id: c.key, key: c.key, level: c.level,
     short: c.short, tagline: c.focus, title: c.title, location: c.location, owner: c.owner,
     contract, deadline,
     penaltyPerWeek: Math.round(contract * 0.007),
     costScale: k,
     brief: [
-      `${c.title}, ${c.location}.`,
-      `Nilai kontrak ${rpMiliar(contract)}, durasi ${deadline} minggu. Denda keterlambatan 1 permil nilai kontrak per hari.`,
-      `Tapak ${m} × ${n} m, jalan umum di sisi depan. ${c.facilities.length} fasilitas harus ditata. Biaya fasilitas dan ongkos angkut material dihitung dari Tata Letak Site Anda.`,
+      `${c.title}, ${c.location}. Nilai kontrak ${rpMiliar(contract)}.`,
+      `Tapak ${m} × ${n} m, jalan umum di sisi depan. Geser ${c.facilities.length} fasilitas sementara ke posisi terbaik, pilih gerbang, lalu tekan Periksa.`,
+      'Tata letak dinilai per kriteria (total 100): akses gerbang, kontrol keamanan, genangan, jarak aman BBM, sanitasi, urutan pekerjaan, dan efisiensi angkut material. Lulus dengan skor 80.',
       c.focus,
     ],
   };
@@ -180,5 +181,8 @@ function build(c) {
   return { scenario, activities: base, materials, risks, defaultPlan, constraints: CT, clashes, siteGame, site };
 }
 
-export const SITE_LEVELS = LEVELS.map((c) => c.key);
-export const SITES = Object.fromEntries(LEVELS.map((c) => [c.key, build(c)]));
+const LIVE = LEVELS.filter((c) => !c.draft);
+export const SITE_LEVELS = LIVE.map((c) => c.key);
+export const SITES = Object.fromEntries(LIVE.map((c) => [c.key, build(c)]));
+/** Level yang sudah dirancang tetapi belum dibuka (dipakai uji dan pengembangan level berikutnya). */
+export const SITE_DRAFTS = Object.fromEntries(LEVELS.filter((c) => c.draft).map((c) => [c.key, build(c)]));

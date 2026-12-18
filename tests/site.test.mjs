@@ -1,189 +1,131 @@
-// Uji jalur Penataan Site Facility: hitungan Tata Letak, integrasi mesin, keseimbangan, kecelakaan, dan putar ulang.
+// Uji jalur Penataan Site Facility (gaya ArsitekSim): hitungan tata letak, penilaian per kriteria, dan API hasil.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { newGame, advanceWeek, decide, optionStatus, score, planSummary, buildSchedule, lookahead, makeReady, workable, openConstraints, harm, mrCapacity, effectivePlan } from '../js/engine.js';
-import { useScenario } from '../js/scenario.js';
+import { DatabaseSync } from 'node:sqlite';
 import * as D from '../js/data.js';
-import { eventById } from '../js/events.js';
-import { SITE_EVENTS } from '../js/events-site.js';
-import { FAC, cleanSite, siteCalc, rectOf, blockedReason } from '../js/site.js';
-import { replay, recordOf, cleanPlan } from '../js/replay.js';
-import { PASS_SCORE, achievementsFor, summarizeLevels } from '../js/progress.js';
+import { SITES, SITE_DRAFTS } from '../js/scn-site.js';
+import { FAC, CRITERIA, CRITICAL_CAP, cleanSite, siteCalc, siteScore, rectOf, blockedReason } from '../js/site.js';
+import { siteAchievementsFor, summarizeLevels, achievementById } from '../js/progress.js';
+import { handle } from '../functions/api/[[path]].js';
+import { signSession, COOKIE } from '../functions/_lib/auth.js';
+import { resetRateLimit } from '../functions/_lib/ratelimit.js';
 
-const LV = D.PATHS.find((p) => p.id === 'site').scns;
-const dp = () => JSON.parse(JSON.stringify(D.DEFAULT_PLAN));
-const ref = () => cleanSite(D.SITE, D.SITE.ref);
+const L1 = SITES.site1.site;
+const L2 = SITE_DRAFTS.site2.site;
+const with_ = (S, fac) => cleanSite(S, { ...S.ref, fac: { ...S.ref.fac, ...fac } });
 
-const expertHarm = (o, s) => { const e = o.effect(s) || {}; return harm(e) + (e.chain ? 60 : 0) + Math.max(0, -(e.quality || 0)) * 2 + (e.incidents || 0) * 60 + Math.max(0, -(e.owner || 0)) + (e.fatigue > 0 ? 15 : 0) - (o.requires ? 5 : 0) + (e.siteLog ? 40 : 0); };
-const expert = (avail, s) => avail.reduce((b, x) => (expertHarm(x[0], s) < expertHarm(b[0], s) ? x : b));
-const first = (avail) => avail[0];
-const reckless = (avail) => avail[avail.length - 1];
-const rnd = (avail) => avail[Math.floor(Math.random() * avail.length)];
-
-function play(role, plan, pick, lean) {
-  const s = newGame(role, plan);
-  let guard = 0;
-  while (!s.finished && guard++ < 300) {
-    if (s.currentEvent) {
-      const ev = eventById(s.currentEvent);
-      const avail = ev.options.map((o, i) => [o, i]).filter(([o]) => optionStatus(s, o).ok);
-      decide(s, pick(avail, s)[1]);
-    }
-    if (lean) {
-      for (const l of lookahead(s).sort((a, b) => a.start - b.start)) for (const c of l.constraints) if (!c.cleared && s.mrUsed < mrCapacity(s)) makeReady(s, c.id);
-      s.commit = workable(s).filter((a) => !openConstraints(s, a.id).length).map((a) => a.id);
-    }
-    advanceWeek(s);
-  }
-  return s;
-}
-
-const expertPlan = () => {
-  const p = { ...dp(), risks: ['r_banjir', 'r_api', 'r_k3', 'r_kas'], bim: 'koordinasi', site: ref() };
-  while (!planSummary(p).valid && p.contingencyPct > 0) p.contingencyPct -= 1;
-  return p;
-};
+test('prototipe: jalur Penataan Site Facility berisi 1 level, tanpa peran dan tanpa permainan mingguan', () => {
+  const p = D.PATHS.find((x) => x.id === 'site');
+  assert.deepEqual(p.scns, ['site1']);
+  assert.ok(D.SCENARIOS.site1.scenario.site);
+  assert.ok(!D.SCENARIOS.site2, 'level 2 masih draf');
+  for (const id of L1.facilities) assert.ok(FAC[id], id);
+  for (const k of Object.keys(CRITERIA)) assert.ok(CRITERIA[k].ref && CRITERIA[k].why && CRITERIA[k].req, k);
+});
 
 test('hitungan tata letak: tabrakan, genangan, jarak api, jarak angkut, dan jangkauan tower crane', () => {
-  useScenario('site1');
-  try {
-    const S = D.SITE;
-    // fasilitas di atas tapak gedung, di jalur truk, atau bertumpuk dibuang saat dibersihkan
-    assert.ok(blockedReason(S, 'gudang', rectOf('gudang', [3, 1, 0]), 6));
-    assert.ok(blockedReason(S, 'pos', rectOf('pos', [6, 7, 0]), 6));
-    const c0 = cleanSite(S, { gate: 6, fac: { gudang: [3, 1, 0], kantor: [0, 5, 0], pos: [0, 5, 0], besi: [99, 0, 0] } });
-    assert.deepEqual(Object.keys(c0.fac), ['kantor']);
-    // gerbang yang tidak dikenal diganti gerbang bawaan
-    assert.equal(cleanSite(S, { gate: 4 }).gate, S.default.gate);
-    // tata letak acuan bersih, tata letak bawaan NPC punya beberapa masalah
-    const good = siteCalc(S, ref());
-    assert.ok(good.checks.every((x) => x.ok), good.checks.filter((x) => !x.ok).map((x) => x.text).join('; '));
-    assert.equal(good.durF, 1);
-    const npc = siteCalc(S, cleanSite(S, S.default));
-    for (const k of ['gerbang', 'banjir', 'api', 'pindah']) assert.ok(npc.fails[k], k);
-    // gudang dipindah ke ujung tapak: jarak angkut naik dan pekerjaan struktur melambat
-    const far = siteCalc(S, cleanSite(S, { ...S.ref, fac: { ...S.ref.fac, gudang: [9, 0, 1], besi: [0, 0, 1] } }));
-    assert.ok(far.haul > good.haul && far.durF > 1);
-    // fasilitas yang belum ditempatkan dianggap disewa di luar tapak
-    const none = siteCalc(S, cleanSite(S, { gate: 6, fac: {} }));
-    assert.ok(none.fails.lengkap && none.haul > far.haul);
-  } finally { useScenario('gedung'); }
-  useScenario('site2');
-  try {
-    const S = D.SITE;
-    const good = siteCalc(S, ref());
-    assert.ok(good.checks.every((x) => x.ok), good.checks.filter((x) => !x.ok).map((x) => x.text).join('; '));
-    assert.equal(good.tc.cover, 1);
-    assert.ok(good.tc.besi && good.tc.sutmGap >= S.tc.sutmClear && !good.tc.over.length);
-    // tower crane boleh berdiri di dalam tapak gedung, fasilitas lain tidak
-    assert.equal(blockedReason(S, 'tc', rectOf('tc', [9, 5, 0]), 10), null);
-    assert.ok(blockedReason(S, 'gudang', rectOf('gudang', [9, 5, 0]), 10));
-    // hanya parkir yang boleh di bawah SUTM
-    assert.ok(blockedReason(S, 'bbm', rectOf('bbm', [0, 3, 0]), 10));
-    assert.equal(blockedReason(S, 'parkir', rectOf('parkir', [0, 3, 0]), 10), null);
-    // TC dekat SUTM, dekat RS lama, atau di pojok: masalah keselamatan dan jangkauan
-    const west = siteCalc(S, cleanSite(S, { ...S.ref, fac: { ...S.ref.fac, tc: [6, 5, 0] } }));
-    assert.ok(west.fails.sutm);
-    const east = siteCalc(S, cleanSite(S, { ...S.ref, fac: { ...S.ref.fac, tc: [13, 5, 0] } }));
-    assert.ok(east.fails.ayun);
-    const corner = siteCalc(S, cleanSite(S, { ...S.ref, fac: { ...S.ref.fac, tc: [16, 12, 0] } }));
-    assert.ok(corner.fails.jangkau);
-    // material berat di tepi galian basement
-    const edge = siteCalc(S, cleanSite(S, { ...S.ref, fac: { ...S.ref.fac, gudang: [7, 8, 0] } }));
-    assert.ok(edge.fails.galian);
-  } finally { useScenario('gedung'); }
+  // fasilitas di atas tapak gedung, di jalur truk, atau bertumpuk dibuang saat dibersihkan
+  assert.ok(blockedReason(L1, 'gudang', rectOf('gudang', [3, 1, 0]), 6));
+  assert.ok(blockedReason(L1, 'pos', rectOf('pos', [6, 7, 0]), 6));
+  const c0 = cleanSite(L1, { gate: 6, fac: { gudang: [3, 1, 0], kantor: [0, 5, 0], pos: [0, 5, 0], besi: [99, 0, 0] } });
+  assert.deepEqual(Object.keys(c0.fac), ['kantor']);
+  assert.equal(cleanSite(L1, { gate: 4 }).gate, L1.default.gate);
+  assert.deepEqual(cleanSite(L1, 'sampah'), { gate: L1.default.gate, fac: {} });
+  const good = siteCalc(L1, cleanSite(L1, L1.ref));
+  assert.ok(good.checks.every((x) => x.ok), good.checks.filter((x) => !x.ok).map((x) => x.text).join('; '));
+  const npc = siteCalc(L1, cleanSite(L1, L1.default));
+  for (const k of ['gerbang', 'banjir', 'api', 'pindah']) assert.ok(npc.fails[k], k);
+  const far = siteCalc(L1, with_(L1, { gudang: [10, 0, 1] }));
+  assert.ok(far.haul > good.haul);
+  // level 2 (draf): tower crane, SUTM, RS lama, tepi galian
+  const g2 = siteCalc(L2, cleanSite(L2, L2.ref));
+  assert.ok(g2.checks.every((x) => x.ok));
+  assert.equal(blockedReason(L2, 'tc', rectOf('tc', [9, 5, 0]), 10), null);
+  assert.ok(blockedReason(L2, 'bbm', rectOf('bbm', [0, 3, 0]), 10));
+  assert.equal(blockedReason(L2, 'parkir', rectOf('parkir', [0, 3, 0]), 10), null);
+  assert.ok(siteCalc(L2, with_(L2, { tc: [6, 5, 0] })).fails.sutm);
+  assert.ok(siteCalc(L2, with_(L2, { tc: [13, 5, 0] })).fails.ayun);
+  assert.ok(siteCalc(L2, with_(L2, { tc: [16, 12, 0] })).fails.jangkau);
+  assert.ok(siteCalc(L2, with_(L2, { gudang: [7, 8, 0] })).fails.galian);
 });
 
-test('jalur Penataan Site Facility: level prototipe, kontrak naik, rencana bawaan dan ahli muat di kontrak', () => {
-  assert.deepEqual(LV, ['site1', 'site2']);
-  let prev = 0;
-  for (const k of LV) {
-    useScenario(k);
-    try {
-      assert.ok(D.SCENARIO.contract > prev); prev = D.SCENARIO.contract;
-      const sum = planSummary(dp());
-      assert.ok(sum.valid, `${k} rencana bawaan melebihi kontrak`);
-      assert.ok(sum.site.checks.some((c) => !c.ok), `${k} tata letak bawaan seharusnya punya masalah untuk dibereskan`);
-      assert.ok(planSummary(expertPlan()).valid, `${k} rencana ahli tidak muat`);
-      // tata letak yang baik memperpendek pekerjaan struktur
-      const a = buildSchedule(dp());
-      const b = buildSchedule(expertPlan());
-      const sumDur = (s) => D.SITE.haulActs.reduce((t, id) => t + s.find((x) => x.id === id).dur, 0);
-      assert.ok(sumDur(b) <= sumDur(a));
-      const ids = new Set();
-      const risks = new Set(D.RISKS.map((r) => r.id));
-      for (const ev of SITE_EVENTS[k]) {
-        assert.ok(ev.id.startsWith(k + '_'), ev.id);
-        assert.ok(!ids.has(ev.id), `${ev.id} ganda`); ids.add(ev.id);
-        for (const o of ev.options) if (o.requires && o.requires.risk) assert.ok(risks.has(o.requires.risk), `${ev.id} merujuk ${o.requires.risk}`);
-      }
-      for (const id of D.SITE.facilities) assert.ok(FAC[id], id);
-    } finally { useScenario('gedung'); }
+test('penilaian per kriteria: total 100, denah awal NPC gagal, pelanggaran K3 berat dibatasi, fasilitas kurang tidak lulus', () => {
+  for (const S of [L1, L2]) {
+    const ref = siteScore(S, cleanSite(S, S.ref));
+    assert.equal(ref.total, 100);
+    assert.ok(ref.passed && ref.rows.every((r) => r.ok));
+    assert.ok(Math.abs(ref.rows.reduce((s, r) => s + r.w, 0) - 100) < 0.6);
+    const npc = siteScore(S, cleanSite(S, S.default));
+    assert.ok(!npc.passed && npc.total < 60, `denah NPC ${npc.total}`);
+    assert.ok(npc.capped);
+    const empty = siteScore(S, cleanSite(S, { gate: S.ref.gate, fac: {} }));
+    assert.ok(empty.total <= 60 && !empty.passed);
   }
+  // hanya BBM yang salah: semua kriteria lain penuh, tetapi skor dibatasi
+  const api = siteScore(L1, with_(L1, { bbm: [5, 6, 0] }));
+  assert.ok(api.rows.find((r) => r.key === 'api').got === 0);
+  assert.ok(api.capped && api.total === CRITICAL_CAP && !api.passed);
+  // pelanggaran ringan (toilet jauh) masih bisa lulus
+  const toilet = siteScore(L1, with_(L1, { toilet: [0, 7, 0] }));
+  assert.ok(!toilet.rows.find((r) => r.key === 'toilet').ok);
+  assert.ok(toilet.passed && toilet.total < 100);
+  // jarak angkut: makin jauh makin kecil nilainya
+  const far = siteScore(L1, with_(L1, { gudang: [10, 0, 1] }));
+  const ang = (r) => r.rows.find((x) => x.key === 'angkut').got;
+  assert.ok(ang(far) < ang(siteScore(L1, cleanSite(L1, L1.ref))));
 });
 
-test('ketiga peran menata site sendiri', () => {
-  useScenario('site1');
-  try {
-    const mine = { ...dp(), site: ref() };
-    for (const r of ['pm', 'pelaksana', 'gudang']) assert.deepEqual(effectivePlan(r, mine).site, ref());
-  } finally { useScenario('gedung'); }
+test('pencapaian penataan', () => {
+  const res = siteScore(L1, cleanSite(L1, L1.ref));
+  const levels = summarizeLevels([{ scn: 'site1', role: 'pelaksana', best: 100, grade: 'A', attempts: 1 }]);
+  const got = siteAchievementsFor({ scn: 'site1', res, levels });
+  for (const id of ['lulus:site1', 'site_planner', 'tuntas_site', 'teladan']) assert.ok(got.includes(id), id);
+  for (const id of got) assert.ok(achievementById(id), id);
+  const bad = siteScore(L1, cleanSite(L1, L1.default));
+  assert.deepEqual(siteAchievementsFor({ scn: 'site1', res: bad, levels: {} }), []);
 });
 
-test('semua level bisa diselesaikan semua peran dengan pilihan acak', () => {
-  for (const k of LV) {
-    useScenario(k);
-    try {
-      for (const role of ['pm', 'pelaksana', 'gudang']) for (let i = 0; i < 3; i++) {
-        const plan = i === 2 ? expertPlan() : { ...dp(), risks: ['r_k3', 'r_kas'] };
-        const s = play(role, plan, rnd, i % 2 === 0);
-        assert.ok(s.finished, `${k} ${role} tidak selesai`);
-        assert.ok(s.log.every((l) => l.eventId.startsWith(k + '_')), `${k} memakai kejadian level lain`);
-        const sc = score(s);
-        assert.ok(sc.total >= 0 && sc.total <= 100);
-      }
-    } finally { useScenario('gedung'); }
-  }
-});
+/* ---------------- API ---------------- */
 
-test('keseimbangan: ahli lulus, tata letak NPC asal-asalan tidak, membiarkan bahaya berujung kecelakaan dan level gagal', () => {
-  const rows = [];
-  for (const k of LV) {
-    useScenario(k);
-    try {
-      const gs = play('pm', expertPlan(), expert, true);
-      const good = score(gs);
-      const careless = score(play('pm', dp(), first, false));
-      const forced = play('pm', { ...expertPlan(), site: dp().site }, reckless, false);
-      const fs = score(forced);
-      rows.push(`${k}: ahli ${good.total} / asal ${careless.total} / abaikan ${fs.total}`);
-      assert.ok(good.total >= PASS_SCORE, `${k}: pemain ahli hanya ${good.total}`);
-      assert.equal(good.parts.tata, 100);
-      assert.ok(careless.total < PASS_SCORE, `${k}: pemain asal-asalan ${careless.total} sudah lulus`);
-      assert.ok(fs.collapse, `${k}: bahaya yang dibiarkan tidak berujung kecelakaan`);
-      assert.ok(fs.total < PASS_SCORE && fs.parts.k3 === 0 && fs.parts.tata === 0);
-      const levels = summarizeLevels([{ scn: k, role: 'pm', best: fs.total, grade: fs.grade, attempts: 1 }]);
-      assert.ok(!achievementsFor({ scn: k, state: forced, sc: fs, levels }).includes(`lulus:${k}`));
-      const lv2 = summarizeLevels([{ scn: k, role: 'pm', best: good.total, grade: good.grade, attempts: 1 }]);
-      assert.ok(achievementsFor({ scn: k, state: gs, sc: good, levels: lv2 }).includes('site_planner'));
-    } finally { useScenario('gedung'); }
-  }
-  console.log(rows.join(' | '));
-});
+function d1() {
+  const sql = new DatabaseSync(':memory:');
+  const stmt = (q, args = []) => ({
+    bind: (...a) => stmt(q, a),
+    first: async () => { const r = sql.prepare(q).get(...args); return r ? { ...r } : null; },
+    all: async () => ({ results: sql.prepare(q).all(...args).map((r) => ({ ...r })) }),
+    run: async () => { const r = sql.prepare(q).run(...args); return { meta: { changes: r.changes } }; },
+  });
+  return { prepare: (q) => stmt(q), batch: async (list) => Promise.all(list.map((s) => s.run())) };
+}
+const SECRET = 'rahasia-uji-yang-cukup-panjang-1234567890';
+let clock = Date.UTC(2026, 11, 18, 1, 0, 0);
+async function api(env, cookie, route, body) {
+  const m = body !== undefined ? 'POST' : 'GET';
+  const h = { cookie, 'cf-connecting-ip': '8.8.8.8' };
+  const init = { method: m, headers: h };
+  if (m === 'POST') { h['content-type'] = 'application/json'; h['x-requested-with'] = 'projectsim'; init.body = JSON.stringify(body); }
+  clock += 1000;
+  const res = await handle(new Request('https://projectsim.test/api/' + route, init), env, { now: clock });
+  const t = await res.text();
+  return { status: res.status, json: t ? JSON.parse(t) : null };
+}
 
-test('putar ulang rekaman level site menghasilkan skor yang sama', () => {
-  for (const k of LV) {
-    useScenario(k);
-    try {
-      for (const [plan, pick] of [[expertPlan(), expert], [{ ...expertPlan(), site: dp().site }, reckless]]) {
-        const s = play('pm', plan, pick, true);
-        const r = replay(JSON.parse(JSON.stringify(recordOf(s))));
-        assert.equal(score(r).total, score(s).total);
-        assert.equal(!!score(r).collapse, !!score(s).collapse);
-        useScenario(k);
-      }
-      // tata letak dari luar dibersihkan sebelum diputar ulang
-      assert.deepEqual(cleanPlan(k, { site: { gate: 'x', fac: { kantor: [-5, 0, 0] } } }).site, { gate: D.SCENARIOS[k].site.default.gate, fac: {} });
-    } finally { useScenario('gedung'); }
-  }
+test('API: tata letak dinilai ulang di server, skor dari browser diabaikan', async () => {
+  resetRateLimit();
+  const env = { SESSION_SECRET: SECRET, LOGIN_LOG_ENDPOINT: 'off', DB: d1() };
+  const sari = `${COOKIE}=${encodeURIComponent(await signSession({ email: 'sari@example.com', name: 'Sari Lestari' }, { SESSION_SECRET: SECRET }, clock))}`;
+  let r = await api(env, sari, 'result', { scn: 'site1', site: L1.default, total: 100 });
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  assert.equal(r.json.passed, false);
+  assert.ok(r.json.total < 60);
+  r = await api(env, sari, 'result', { scn: 'site1', site: L1.ref });
+  assert.equal(r.json.total, 100);
+  assert.equal(r.json.levels.site1.attempts, 2);
+  assert.equal(r.json.levels.site1.best, 100);
+  assert.ok(r.json.newAchievements.includes('lulus:site1'));
+  assert.ok(r.json.newAchievements.includes('site_planner'));
+  r = await api(env, sari, 'save', { scn: 'site1', site: L1.ref });
+  assert.equal(r.status, 400);
+  r = await api(env, sari, 'fame');
+  assert.equal(r.json.levels.site1[0].best, 100);
 });
