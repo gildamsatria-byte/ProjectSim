@@ -37,7 +37,31 @@ const LEVELS = [
     default: { gate: 1, fac: { kantor: [2, 5, 0], pos: [0, 7, 0], gudang: [9, 5, 0], besi: [5, 5, 0], toilet: [0, 0, 0], parkir: [10, 0, 0], bbm: [5, 7, 0] } },
   },
   {
-    key: 'site2', level: 2, base: 120000, slack: 2, draft: true, // prototipe: belum dibuka di jalur
+    key: 'site2', level: 2, base: 45000, slack: 2,
+    short: 'Apartemen 6 lantai + basement', title: 'Apartemen 6 Lantai dan 1 Basement di Kawasan Padat',
+    location: 'Kota Depok, Jawa Barat', owner: 'Pengembang swasta',
+    focus: 'Tapak 80 × 50 m diapit permukiman warga di barat dan sekolah di depan. Selain fasilitas level 1, ada mess pekerja dan TPS limbah. Galian basement membuat tepi gedung terlarang untuk gudang dan stockyard besi, dan jalur ramp di timur harus tetap kosong.',
+    cols: 16, rows: 10, cell: 5,
+    building: { x: 4, y: 1, w: 8, h: 5, name: 'gedung apartemen', floors: 6, basement: true },
+    zones: {
+      banjir: [{ x: 13, y: 7, w: 3, h: 3, name: 'titik rendah tergenang saat hujan' }],
+      pindah: [{ x: 12, y: 2, w: 2, h: 3, name: 'jalur ramp basement', act: 'S4' }],
+      tetangga: [{ x: 0, y: 0, w: 2, h: 6, name: 'permukiman warga' }],
+      sutm: [],
+    },
+    gates: [
+      { x: 2, note: 'depan gerbang sekolah', bad: 'truk melintas saat jam antar jemput siswa' },
+      { x: 8, note: 'tengah muka tapak' },
+      { x: 14, note: 'ujung timur' },
+    ],
+    facilities: ['kantor', 'pos', 'gudang', 'besi', 'toilet', 'parkir', 'bbm', 'mess', 'tps'],
+    tc: null, haulRef: 180, haulRate: 1.5, farM: 160, costK: 1.8,
+    haulActs: ['S4', 'S5', 'S7'],
+    ref: { gate: 8, fac: { kantor: [5, 8, 0], pos: [9, 9, 0], gudang: [2, 7, 0], besi: [9, 7, 0], toilet: [12, 5, 0], parkir: [14, 8, 0], bbm: [3, 0, 0], mess: [14, 0, 1], tps: [8, 6, 0] } },
+    default: { gate: 2, fac: { kantor: [13, 7, 0], pos: [0, 9, 0], gudang: [4, 6, 0], besi: [12, 2, 1], toilet: [15, 6, 0], parkir: [9, 6, 0], bbm: [14, 4, 0], mess: [14, 0, 1], tps: [7, 8, 0] } },
+  },
+  {
+    key: 'site3', level: 3, base: 120000, slack: 2,
     short: 'Rumah sakit 8 lantai + basement', title: 'Rumah Sakit 8 Lantai dan 1 Basement di Samping RS Lama',
     location: 'Kota Semarang, Jawa Tengah', owner: 'Pemerintah Kota (RSUD)',
     focus: 'Tapak 100 × 70 m diapit SUTM 20 kV di barat dan RS lama yang tetap beroperasi di timur. Letakkan tower crane jib 35 m agar menjangkau seluruh gedung dan stockyard besi tanpa melintas di atas RS lama, mess pekerja, atau mendekati SUTM. Tepi galian basement harus bebas beban.',
@@ -63,6 +87,19 @@ const LEVELS = [
 ];
 
 function acts(c) {
+  if (c.key === 'site2') {
+    return [
+      ['S1', 'Mobilisasi, pagar, dan site facility', 2, 3, []],
+      ['S2', 'Bored pile dan pile cap', 5, 9, ['S1']],
+      ['S3', 'Dinding penahan tanah dan galian basement', 5, 8, ['S2']],
+      ['S4', 'Struktur basement, raft, dan ramp', 5, 10, ['S3']],
+      ['S5', 'Struktur atas 6 lantai', 12, 26, ['S4']],
+      ['S6', 'MEP dan plumbing unit', 9, 16, ['S4']],
+      ['S7', 'Dinding, fasad, dan finishing unit', 9, 20, ['S5']],
+      ['S8', 'Lansekap, drainase, dan jalan lingkungan', 2, 4, ['S7']],
+      ['S9', 'Testing, commissioning, dan serah terima', 1, 4, ['S6', 'S8']],
+    ];
+  }
   if (c.level === 1) {
     return [
       ['S1', 'Mobilisasi, pagar proyek, dan site facility', 2, 4, []],
@@ -126,7 +163,7 @@ function build(c) {
   };
 
   const materials = [
-    { id: 'semen', name: 'Semen dan material kering di gudang', usedBy: c.level === 1 ? ['S2', 'S3', 'S5'] : ['S4', 'S5', 'S8'], levels: buffer(S, 20, 45) },
+    { id: 'semen', name: 'Semen dan material kering di gudang', usedBy: c.level === 1 ? ['S2', 'S3', 'S5'] : ['S4', 'S5', c.key === 'site2' ? 'S7' : 'S8'], levels: buffer(S, 20, 45) },
     { id: 'besi', name: 'Besi beton di stockyard', usedBy: c.level === 1 ? ['S2', 'S3'] : ['S2', 'S4', 'S5'], levels: buffer(S, 25, 60) },
     { id: 'bbm', name: 'Solar genset dan alat berat', usedBy: c.level === 1 ? ['S1', 'S2'] : ['S1', 'S2', 'S3'], levels: buffer(S, 8, 18) },
   ];
@@ -150,7 +187,13 @@ function build(c) {
     site: cleanSite(site, c.default),
   };
 
-  const CT = c.level === 1 ? {
+  const CT = c.key === 'site2' ? {
+    S1: [{ type: 'izin', name: 'Izin lingkungan dan sosialisasi warga sekitar' }, { type: 'gambar', name: 'Denah site facility disetujui konsultan' }],
+    S3: [{ type: 'gambar', name: 'Desain dinding penahan dan dewatering disetujui' }, { type: 'inspeksi', name: 'Survei rumah warga sebelum galian' }],
+    S4: [{ type: 'area', name: 'Jalur ramp basement bebas fasilitas' }, { type: 'material', name: 'Besi raft dan waterstop tiba' }],
+    S5: [{ type: 'alat', name: 'Mobile crane dan concrete pump siap' }],
+    S7: [{ type: 'material', name: 'Material fasad dan keramik unit disetujui' }],
+  } : c.level === 1 ? {
     S1: [{ type: 'izin', name: 'Izin pemakaian bahu jalan untuk gerbang proyek' }, { type: 'gambar', name: 'Denah site facility disetujui konsultan' }],
     S2: [{ type: 'gambar', name: 'Gambar pondasi revisi dari perencana' }, { type: 'alat', name: 'Molen dan vibrator siap' }],
     S3: [{ type: 'material', name: 'Besi beton tiba di stockyard' }, { type: 'inspeksi', name: 'Pemeriksaan bekisting dan tulangan kolom' }],
