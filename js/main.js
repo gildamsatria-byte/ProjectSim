@@ -1,7 +1,9 @@
 // Antarmuka Project Sim. Semua tombol memakai data-action (tanpa onclick inline, sesuai CSP).
-import { SCENARIO, SCENARIOS, ROLES, MODES, MATERIALS, RISKS, MAX_RISKS, DEFAULT_PLAN, MATERI, LEAN, CONSTRAINT_TYPES, BIM_LEVELS, CLASHES, PATHS, pathOf, LIFT } from './data.js';
+import { SCENARIO, SCENARIOS, ROLES, MODES, MATERIALS, RISKS, MAX_RISKS, DEFAULT_PLAN, MATERI, LEAN, CONSTRAINT_TYPES, BIM_LEVELS, CLASHES, PATHS, pathOf, LIFT, SITE } from './data.js';
 import { EQUIP, METHODS, RIGS, MATS, liftCalc, cleanLift, methodFits, pctU, liftLine } from './lift.js';
 import { safestAlt } from './events-erection.js';
+import { FAC, cleanSite, rectOf, blockedReason, siteLine } from './site.js';
+import { siteTab, sitePair, siteIcon, siteReport } from './site-ui.js';
 import { useScenario } from './scenario.js';
 import { scoreCanvas, shareLinks, captionFull, canvasBlob } from './share.js';
 import { eventById } from './events.js';
@@ -229,7 +231,7 @@ function viewHome() {
     const l = lv[k];
     const pass = isPassed(k, lv);
     const stat = !ok ? `<span class="tile-lock" title="${esc(lockText(k))}">🔒 Skor ${PASS_SCORE} di Level ${n - 1}</span>` : l && l.best >= 0 ? `<span class="tile-score ${pass ? 'pass' : ''}">${pass ? '✓ Lulus' : 'Belum lulus'} · terbaik ${l.best}</span>` : '<span class="tile-score">Belum dimainkan</span>';
-    const simple = pathOf(k).path.scns.length > 3;
+    const simple = pathOf(k).path.scns.length > 3 || !!SCENARIOS[k].site;
     return `<button class="tile ${simple ? 'simple' : k} ${S.scn === k ? 'on' : ''} ${ok ? '' : 'is-locked'}" data-action="scn" data-scn="${k}" aria-pressed="${S.scn === k}" aria-label="${ok ? 'Pilih' : 'Terkunci:'} Level ${n} ${esc(sc.title)}">
       <span class="tile-badge">${S.scn === k ? `✓ Level ${n}` : `Level ${n}`}</span>
       ${simple ? `<span class="tile-ico">${levelIcon(k)}</span>` : ''}
@@ -311,6 +313,8 @@ function levelIcon(k) {
     if (ICON_BRIDGE[k] && k !== 'jalan' && k !== 'jembatan3' && k !== 'jembatan5') b = `<rect class="i-bs" x="12" y="${g}" width="40" height="4" rx="1"/>` + b;
     return svg(b);
   }
+  const st = SCENARIOS[k] && SCENARIOS[k].site;
+  if (st) return siteIcon(st, svg, g);
   const ex = SCENARIOS[k] && SCENARIOS[k].erection;
   if (ex) {
     const dy = 38 - ex.level * 2;
@@ -433,6 +437,8 @@ function erectionSvg(e, done) {
     <text x="${W / 2}" y="34" font-size="11" fill="#A3AECB" text-anchor="middle">${esc(`${e.girder.count} × ${e.girder.name}, ${e.girder.weight} t`)}</text>
   </svg><figcaption>${done ? 'Rencana hasil akhir (potongan skematik)' : 'Tahap erection (potongan skematik)'}</figcaption></figure>`;
 }
+
+const overlapR = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
 /* ---------------- Rencana Angkat ---------------- */
 
@@ -763,7 +769,7 @@ function viewFame() {
 
 const BASE_TABS = { jadwal: 'Jadwal', material: 'Material', risiko: 'Risk register', kontingensi: 'Kontingensi', bim: 'BIM' };
 /** Modul perencanaan level aktif: level erection menambah modul Rencana Angkat. */
-const tabs = () => (LIFT ? { angkat: 'Rencana Angkat', ...BASE_TABS } : BASE_TABS);
+const tabs = () => (LIFT ? { angkat: 'Rencana Angkat', ...BASE_TABS } : SITE ? { tata: 'Tata Letak Site', ...BASE_TABS } : BASE_TABS);
 
 /** Gambar desain skematik: kondisi awal dan rencana hasil akhir. Klik untuk membuka ukuran penuh. */
 function designPair(key) {
@@ -771,6 +777,8 @@ function designPair(key) {
   if (t) return `<div class="design">${towerSvg(t, false)}${towerSvg(t, true)}</div>`;
   const br = SCENARIOS[key] && SCENARIOS[key].bridge;
   if (br) return `<div class="design">${bridgeSvg(br, false)}${bridgeSvg(br, true)}</div>`;
+  const sg = SCENARIOS[key] && SCENARIOS[key].siteGame;
+  if (sg) return sitePair(SCENARIOS[key]);
   const er = SCENARIOS[key] && SCENARIOS[key].erection;
   if (er) return `<div class="design">${erectionSvg(er, false)}${erectionSvg(er, true)}</div>`;
   const dm = SCENARIOS[key] && SCENARIOS[key].dam;
@@ -780,7 +788,7 @@ function designPair(key) {
 }
 
 function viewPlan() {
-  if (!tabs()[S.tab]) S.tab = LIFT ? 'angkat' : 'jadwal';
+  if (!tabs()[S.tab]) S.tab = LIFT ? 'angkat' : SITE ? 'tata' : 'jadwal';
   const role = ROLES[S.role];
   const plan = effectivePlan(S.role, S.plan);
   const sum = planSummary(plan);
@@ -807,6 +815,9 @@ function viewPlan() {
       <p class="small muted">${plan.risks.length} dari ${MAX_RISKS} dipilih.</p>`;
   } else if (S.tab === 'angkat' && LIFT) {
     body = `${lockNote('angkat')}${liftTab(plan, sum, dis('angkat'))}`;
+  } else if (S.tab === 'tata' && SITE) {
+    body = `${lockNote('tata')}${siteTab(SITE, plan, sum, dis('tata'), { pick: S.sitePick, msg: S.siteMsg })}`;
+    S.siteMsg = null;
   } else if (S.tab === 'bim') {
     const lv = plan.bim || 'tanpa';
     const direct = buildSchedule({ ...plan, bim: 'tanpa' }).reduce((t, x) => t + x.cost, 0);
@@ -843,6 +854,7 @@ function viewPlan() {
       <div class="costline"><span>Material</span><span>stok pengaman Rp${fmt(sum.buffer)} jt</span></div>
       <div class="costline"><span>BIM</span><span>${esc(BIM_LEVELS[plan.bim || 'tanpa'].label.split(':')[0])}</span></div>
       ${sum.lift ? `<div class="costline"><span>Rencana angkat</span><span>${esc(liftLine(sum.lift))}</span></div>` : ''}
+      ${sum.site ? `<div class="costline"><span>Tata letak site</span><span>${esc(siteLine(sum.site))}</span></div>` : ''}
       <div class="costline"><span>Risiko dan kontingensi</span><span>${plan.risks.length} risiko · ${plan.contingencyPct}%</span></div>
       <div class="costline total"><span>Nilai kesiapan</span><span>${sum.readiness}</span></div>
       ${issues.length ? `<div class="cf-warn"><b>Perlu dicek:</b><ul>${issues.map((i) => `<li>${esc(i)}</li>`).join('')}</ul></div>` : '<div class="cf-ok">Semua pemeriksaan rencana terpenuhi.</div>'}
@@ -1149,6 +1161,7 @@ function viewDebrief() {
           <div class="costline"><span>Minggu lembur</span><span>${g.otWeeks}</span></div>
         </section>
         ${g.lift ? liftReport(g, sc) : ''}
+        ${g.site && SITE ? siteReport(SITE, g, sc) : ''}
         ${sc.key ? `<section class="card"><h3>Momen kunci</h3><p><b>Minggu ${sc.key.week}: ${esc(sc.key.title)}</b></p><p>Anda memilih: ${esc(sc.key.choice)}.</p><p class="muted small">${esc(sc.key.feedback)}</p>${sc.key.best ? `<div class="feedback">Alternatif yang lebih baik saat itu: <b>${esc(sc.key.best)}</b></div>` : ''}${sc.key.locked.length ? `<p class="small">Opsi yang terkunci karena rencana: ${sc.key.locked.map(esc).join('; ')}</p>` : ''}</section>` : ''}
         <section class="card">
           <h3>Materi yang disarankan</h3>
@@ -1224,7 +1237,8 @@ app.addEventListener('click', (e) => {
     if (S.game && !S.game.finished && (S.game.scn || 'gedung') !== S.scn) S.game = null;
     useScenario(S.scn);
     S.plan = clone(DEFAULT_PLAN);
-    S.tab = ROLES[S.role].plans[0];
+    S.tab = LIFT ? 'angkat' : SITE ? 'tata' : ROLES[S.role].plans[0];
+    S.sitePick = null;
     S.visited = [S.tab];
     S.confirm = false;
     S.screen = 'plan';
@@ -1311,6 +1325,34 @@ app.addEventListener('click', (e) => {
     useScenario(S.scn);
     S.role = S.game.role;
     S.screen = 'play';
+  } else if (a.startsWith('site-') && SITE) {
+    if (!ROLES[S.role].plans.includes('tata')) return;
+    const cur = cleanSite(SITE, S.plan.site || DEFAULT_PLAN.site);
+    const fac = { ...cur.fac };
+    const id = S.sitePick;
+    const put = (pos) => {
+      const r = rectOf(id, pos);
+      const why = blockedReason(SITE, id, r, cur.gate) || (Object.entries(fac).some(([o, p]) => o !== id && overlapR(rectOf(o, p), r)) ? 'bertabrakan dengan fasilitas lain' : null);
+      if (why) { S.siteMsg = `${FAC[id].short} tidak bisa diletakkan di sana: ${why}.`; play('locked'); return; }
+      fac[id] = pos; S.plan.site = cleanSite(SITE, { gate: cur.gate, fac }); play('select');
+    };
+    if (a === 'site-pick') { S.sitePick = t.dataset.id || null; play('click'); }
+    else if (a === 'site-cell' && id) {
+      const rot = fac[id] ? fac[id][2] : 0;
+      const r = rectOf(id, [0, 0, rot]);
+      put([Math.min(Number(t.dataset.x), SITE.cols - r.w), Math.min(Number(t.dataset.y), SITE.rows - r.h), rot]);
+    } else if (a === 'site-rot' && id && fac[id]) {
+      const [x, y, rot] = fac[id];
+      const r = rectOf(id, [0, 0, rot ? 0 : 1]);
+      put([Math.min(x, SITE.cols - r.w), Math.min(y, SITE.rows - r.h), rot ? 0 : 1]);
+    } else if (a === 'site-del' && id) { delete fac[id]; S.plan.site = cleanSite(SITE, { gate: cur.gate, fac }); play('click'); }
+    else if (a === 'site-gate') {
+      const next = cleanSite(SITE, { gate: Number(t.dataset.x), fac });
+      const lost = Object.keys(fac).filter((k) => !next.fac[k]);
+      if (lost.length) S.siteMsg = `${lost.map((k) => FAC[k].short).join(', ')} dilepas karena menutup jalur truk dari gerbang baru.`;
+      S.plan.site = next; play('select');
+    } else if (a === 'site-reset') { S.plan.site = clone(DEFAULT_PLAN.site); S.sitePick = null; play('click'); }
+    else if (a === 'site-clear') { S.plan.site = { gate: cur.gate, fac: {} }; S.sitePick = null; play('click'); }
   } else if (a === 'tab') {
     play('click');
     S.tab = t.dataset.tab;
