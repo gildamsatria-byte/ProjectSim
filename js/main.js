@@ -747,6 +747,22 @@ async function saveProfile(body, okText) {
   render();
 }
 
+/** Level untuk tombol ajakan di papan kosong: level yang sedang dipilih bila terbuka, kalau tidak Level 1 jalur pertama. */
+const fameStartScn = () => (S.scn && SCENARIOS[S.scn] && unlocked(S.scn) ? S.scn : PATHS[0].scns[0]);
+
+/** Papan peringkat yang belum berisi pemain: ajakan bermain, tanpa data contoh. */
+function fameEmpty() {
+  return `<div class="fame-empty"><span class="fame-empty-ic" aria-hidden="true">🏆</span><div><b>Belum ada yang tercatat di papan peringkat.</b>
+    <p class="muted small">Jadilah yang pertama! Selesaikan satu level dengan skor minimal ${PASS_SCORE}, dan nama Anda tampil di sini.</p>
+    <button class="btn" data-action="fame-play" data-scn="${fameStartScn()}">Mulai bermain →</button></div></div>`;
+}
+
+/** Baris juara level yang masih kosong: ajak bermain level itu, atau tunjukkan syarat bukanya. */
+function fameLevelEmpty(k) {
+  if (!unlocked(k)) return `<span class="muted small">Belum ada yang tercatat. 🔒 ${esc(lockText(k))}.</span>`;
+  return `<span class="fame-lv-empty"><span class="muted small">Belum ada yang tercatat. Jadilah yang pertama!</span> <button class="linkbtn" data-action="fame-play" data-scn="${k}">Main level ini →</button></span>`;
+}
+
 function viewFame() {
   const lv = levels();
   const mine = new Set(myAch());
@@ -758,9 +774,9 @@ function viewFame() {
   else {
     const players = F.players.length ? `<table class="fame-table"><thead><tr><th>#</th><th>Pemain</th><th class="num">Level lulus</th><th class="num">Total poin</th><th class="num">Lencana</th>${F.admin ? '<th class="num">Admin</th>' : ''}</tr></thead><tbody>
       ${F.players.map((p) => `<tr class="${p.me ? 'me' : ''}"><td>${p.rank <= 3 ? ['🥇', '🥈', '🥉'][p.rank - 1] : p.rank}</td><td><span class="fame-who">${avatarHtml(p.photo, p.name)}<span>${esc(p.name)}${p.me ? ' <span class="pill">Anda</span>' : ''}</span>${socialLinks(p.links)}</span></td><td class="num">${p.passed}</td><td class="num">${fmt(p.points)}</td><td class="num">${p.badges}</td>${F.admin ? `<td class="num">${delBtn(p)}</td>` : ''}</tr>`).join('')}
-    </tbody></table>` : '<p class="muted small">Belum ada pemain di papan peringkat. Jadilah yang pertama.</p>';
-    const champs = PATHS.map((p) => `<div class="fame-path"><h4>${esc(p.name)}</h4>${p.scns.map((k, i) => { const list = F.levels[k] || []; return `<div class="fame-lv"><span class="fame-lvn">Level ${i + 1} · ${esc(SCENARIOS[k].scenario.short)}</span>${list.length ? list.map((x, j) => `<span class="fame-champ ${x.me ? 'me' : ''}">${['🥇', '🥈', '🥉'][j]} ${avatarHtml(x.photo, x.name, 'xs')} ${esc(x.name)} <b>${x.best}</b> <span class="muted small">${esc(roleName(x.role))}</span>${F.admin ? delBtn(x, true) : ''}</span>`).join('') : '<span class="muted small">belum ada</span>'}</div>`; }).join('')}</div>`).join('');
-    const recent = F.recent.length ? `<ul class="log">${F.recent.map((r) => { const a = achievementById(r.id); return a ? `<li><span class="wk">${a.icon}</span><b>${esc(r.name)}</b> meraih <b>${esc(a.name)}</b> <span class="muted small">${esc(when(r.at))}</span></li>` : ''; }).join('')}</ul>` : '<p class="muted small">Belum ada pencapaian.</p>';
+    </tbody></table>` : fameEmpty();
+    const champs = PATHS.map((p) => `<div class="fame-path"><h4>${esc(p.name)}</h4>${p.scns.map((k, i) => { const list = F.levels[k] || []; return `<div class="fame-lv"><span class="fame-lvn">Level ${i + 1} · ${esc(SCENARIOS[k].scenario.short)}</span>${list.length ? list.map((x, j) => `<span class="fame-champ ${x.me ? 'me' : ''}">${['🥇', '🥈', '🥉'][j]} ${avatarHtml(x.photo, x.name, 'xs')} ${esc(x.name)} <b>${x.best}</b> <span class="muted small">${esc(roleName(x.role))}</span>${F.admin ? delBtn(x, true) : ''}</span>`).join('') : fameLevelEmpty(k)}</div>`; }).join('')}</div>`).join('');
+    const recent = F.recent.length ? `<ul class="log">${F.recent.map((r) => { const a = achievementById(r.id); return a ? `<li><span class="wk">${a.icon}</span><b>${esc(r.name)}</b> meraih <b>${esc(a.name)}</b> <span class="muted small">${esc(when(r.at))}</span></li>` : ''; }).join('')}</ul>` : '<p class="muted small">Belum ada pencapaian yang tercatat. Lencana pertama bisa jadi milik Anda.</p>';
     board = `${delConfirm()}<section class="card"><h3>Papan peringkat pemain</h3><p class="muted small" style="margin-top:0">Diurutkan menurut jumlah level lulus (skor minimal ${PASS_SCORE}), lalu total skor terbaik di semua level.</p>${players}</section>
       <div class="grid2"><section class="card"><h3>Juara per level</h3>${champs}</section><section class="card"><h3>Pencapaian terbaru</h3>${recent}</section></div>`;
   }
@@ -1288,7 +1304,9 @@ app.addEventListener('click', (e) => {
     const h = document.getElementById('pilih-peran');
     if (h) h.scrollIntoView({ behavior: 'smooth', block: 'start' });
     return;
-  } else if (a === 'scn') {
+  } else if (a === 'scn' || a === 'fame-play') {
+    // fame-play: tombol ajakan di Wall of Fame yang kosong, membuka menu dengan level itu terpilih
+    if (a === 'fame-play') { if (!SCENARIOS[t.dataset.scn]) return; S.screen = 'home'; }
     justPicked = true;
     play(unlocked(t.dataset.scn) ? 'select' : 'locked');
     C.note = null;
