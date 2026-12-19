@@ -153,6 +153,18 @@ seperti simulasi kebakaran di Jalur Arsitek octonaut.id.
   SNI 6389:2020 (OTTV), Permen PUPR 21/2021 (Bangunan Gedung Hijau), SNI 03-6572-2001 (ventilasi alami),
   SNI 03-2396-2001 (pencahayaan alami), SNI 8456:2017 (sumur resapan).
 
+## Dokumentasi
+
+Dokumentasi lengkap ada di folder [`docs/`](docs/README.md):
+
+- [Panduan pemain](docs/panduan-pemain.md): jalur dan level, peran, Last Planner, BIM, skor, Wall of Fame
+- [Arsitektur](docs/arsitektur.md): struktur berkas, alur modul, keadaan aplikasi, model 3D
+- [Mesin simulasi](docs/mesin-simulasi.md): rumus jadwal, progres, EVM, lean, skor, rekaman tindakan
+- [Menambah skenario dan kejadian](docs/menambah-skenario.md): format data dan langkah menambah skenario
+- [Progres pemain dan Wall of Fame](docs/progres-dan-wall-of-fame.md): naik level, putar ulang, API dan tabel D1
+- [Keamanan dan deploy](docs/keamanan-dan-deploy.md): gerbang login, API, variabel lingkungan, deploy
+- [Pengujian](docs/pengujian.md): menjalankan uji dan mencoba di komputer sendiri
+
 ## Cara bermain
 
 1. **Pilih peran.** Peran menentukan modul perencanaan yang bisa Anda ubah dan bobot skor. Modul lain diatur NPC.
