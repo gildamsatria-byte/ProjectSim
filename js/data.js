@@ -182,7 +182,7 @@ export const PATHS = [
   { id: 'jalan', name: 'Jalan & Jembatan', desc: 'Dari jalan layang sederhana sampai jembatan cable-stayed bentang 450 m di atas laut. Naik level dengan skor minimal 80.', scns: ['jalan', ...BRIDGE_LEVELS], next: null },
   { id: 'air', name: 'Bendungan & Tanggul Air', desc: 'Dari bendungan irigasi dan tanggul laut sampai bendungan beton RCC 120 m dengan PLTA. Naik level dengan skor minimal 80.', scns: ['bendungan', 'seawall', ...DAM_LEVELS], next: null },
   { id: 'erection', name: 'Erection Girder', desc: 'Dari I-girder 22 t di jembatan desa sampai box girder full span 880 t dengan launching gantry. Hitung beban, kapasitas crane, tanah, dan angin. Naik level dengan skor minimal 80.', scns: ERECTION_LEVELS, next: null },
-  { id: 'site', name: 'Penataan Site Facility', desc: 'Geser gerbang, kantor, gudang, stockyard besi, mess, tangki BBM, sampai tower crane di denah tapak, lalu tekan Periksa. Penilaian per kriteria seperti ArsitekSim: akses, genangan, jarak aman BBM, urutan pekerjaan, dan jarak angkut material. Naik level dengan skor minimal 80.', scns: SITE_LEVELS, next: 'Superblok dengan dua tower crane dan base camp jalan tol dengan batching plant' },
+  { id: 'site', name: 'Penataan Site Facility', desc: 'Dari sekolah 3 lantai sampai kantor kementerian di IKN. Geser gerbang, kantor, gudang, stockyard besi, mess, tangki BBM, cuci roda, batching plant, sampai dua tower crane di denah tapak, lalu tekan Periksa. Penilaian per kriteria seperti ArsitekSim: akses, genangan, jarak aman BBM, debu, urutan pekerjaan, dan jarak angkut material. Naik level dengan skor minimal 80.', scns: SITE_LEVELS, next: null },
 ];
 export const pathOf = (key) => {
   const p = PATHS.find((x) => x.scns.includes(key)) || PATHS[0];

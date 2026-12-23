@@ -1,7 +1,7 @@
 // Tampilan jalur Penataan Site Facility (gaya ArsitekSim): editor denah dengan seret dan lepas, gambar desain, ikon level,
 // dan hasil Periksa per kriteria.
 // Semua tombol memakai data-action (tanpa skrip inline, sesuai CSP). Logika hitungan ada di js/site.js.
-import { FAC, FIRE_GAP, OFFICE_GAP, TOILET_GAP, CRITICAL_CAP, rectOf, gateLane, siteCalc, cleanSite } from './site.js';
+import { FAC, FIRE_GAP, OFFICE_GAP, TOILET_GAP, DUST_GAP, MAST_CLEAR, CRITICAL_CAP, rectOf, gateLane, siteCalc, cleanSite } from './site.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const fmt = (n) => Math.round(n).toLocaleString('id-ID');
@@ -26,7 +26,7 @@ export function siteSvg(spec, site, opts = {}) {
   for (const z of spec.zones.banjir || []) s += r2(z, 'sp-banjir') + `<text class="sp-zt" x="${(z.x + z.w / 2) * U}" y="${(z.y + z.h - 0.35) * U}">genangan</text>`;
   for (const z of spec.zones.pindah || []) s += r2(z, 'sp-pindah') + `<text class="sp-zt" x="${(z.x + z.w / 2) * U}" y="${(z.y + 0.7) * U}">${esc(z.name.split(' ').slice(0, 2).join(' '))}</text>`;
   for (const z of spec.zones.tetangga || []) s += r2(z, 'sp-tetangga') + `<text class="sp-zt" transform="translate(${(z.x + z.w / 2) * U} ${(z.y + z.h / 2) * U}) rotate(-90)">${esc(z.name)}</text>`;
-  for (const z of spec.zones.sutm || []) s += r2(z, 'sp-sutm') + `<path class="sp-sutm-l" d="M${(z.x + z.w / 2) * U} 0V${H}"/><text class="sp-zt sp-red" transform="translate(${(z.x + z.w / 2) * U + 3} ${H / 2}) rotate(-90)">SUTM 20 kV</text>`;
+  for (const z of spec.zones.sutm || []) s += r2(z, 'sp-sutm') + `<path class="sp-sutm-l" d="M${(z.x + z.w / 2) * U} ${z.y * U}V${(z.y + z.h) * U}"/><text class="sp-zt sp-red" transform="translate(${(z.x + z.w / 2) * U + 3} ${(z.y + z.h / 2) * U}) rotate(-90)">SUTM 20 kV</text>`;
   // bangunan
   s += r2(B, opts.done ? 'sp-bld done' : 'sp-bld') + `<text class="sp-bt" x="${(B.x + B.w / 2) * U}" y="${(B.y + B.h / 2) * U + 1.5}">${esc(B.name)}${B.basement ? ' + basement' : ''}</text>`;
   // jalan, pagar, gerbang
@@ -50,20 +50,22 @@ export function siteSvg(spec, site, opts = {}) {
     if (f.banjir) for (const id of Object.keys(R)) if (FAC[id].dry && (spec.zones.banjir || []).some((z) => ov(R[id], z))) badIds.add(id);
     if (f.api) { badIds.add('bbm'); }
     if (f.pos) badIds.add('pos');
+    if (f.cuci) badIds.add('cuci');
+    if (f.debu) badIds.add('bp');
     if (f.kantor) badIds.add('kantor');
     if (f.toilet) badIds.add('toilet');
     if (f.pindah) for (const id of Object.keys(R)) if ((spec.zones.pindah || []).some((z) => ov(R[id], z))) badIds.add(id);
     if (f.galian) for (const id of Object.keys(R)) if (FAC[id].heavy && near(spec, R[id], B)) badIds.add(id);
-    if (f.jangkau || f.sutm || f.ayun) badIds.add('tc');
-    if (calc.tc && calc.tc.center) {
-      const [cx, cy] = calc.tc.center.map((v) => (v / spec.cell) * U);
-      s += `<circle class="sp-jib ${f.sutm || f.ayun || f.jangkau ? 'bad' : ''}" cx="${cx}" cy="${cy}" r="${(calc.tc.radius / spec.cell) * U}"/>`;
+    if (f.jangkau || f.sutm || f.ayun || f.tabrak) { badIds.add('tc'); badIds.add('tc2'); }
+    if (calc.tc) for (const ctr of calc.tc.centers) {
+      const [cx, cy] = ctr.map((v) => (v / spec.cell) * U);
+      s += `<circle class="sp-jib ${f.sutm || f.ayun || f.jangkau || f.tabrak ? 'bad' : ''}" cx="${cx}" cy="${cy}" r="${(calc.tc.radius / spec.cell) * U}"/>`;
     }
     if (f.api && R.bbm) s += `<circle class="sp-fire" cx="${(R.bbm.x + 0.5) * U}" cy="${(R.bbm.y + 0.5) * U}" r="${(FIRE_GAP / spec.cell) * U}"/>`;
     for (const [id, r] of Object.entries(R)) {
       const F = FAC[id];
       const sel = opts.pick === id;
-      const tc = id === 'tc';
+      const tc = !!F.crane;
       s += `<g class="sp-fac ${sel ? 'sel' : ''} ${badIds.has(id) ? 'bad' : ''}" ${opts.edit ? `data-action="site-pick" data-id="${id}" data-drag="${id}" role="button" tabindex="0" aria-label="${esc(F.name)}"` : ''}>
         ${tc ? `<rect x="${r.x * U + 1.5}" y="${r.y * U + 1.5}" width="${U - 3}" height="${U - 3}" fill="${F.color}"/><path d="M${r.x * U + 1.5} ${r.y * U + 1.5}l${U - 3} ${U - 3}M${r.x * U + U - 1.5} ${r.y * U + 1.5}l${-(U - 3)} ${U - 3}" stroke="#3D4A5C" stroke-width="1"/>`
     : `<rect x="${r.x * U + 0.6}" y="${r.y * U + 0.6}" width="${r.w * U - 1.2}" height="${r.h * U - 1.2}" rx="1.2" fill="${F.color}"/>`}
@@ -100,7 +102,7 @@ export function siteIcon(spec, svg, g) {
   b += `<rect class="i-b" x="${x0 + B.x * sx}" y="${y0 + B.y * sy}" width="${B.w * sx}" height="${B.h * sy}"/>`;
   const ref = cleanSite(spec, spec.default);
   for (const [id, p] of Object.entries(ref.fac)) { const r = rectOf(id, p); b += `<rect class="i-bs" x="${x0 + r.x * sx + 0.4}" y="${y0 + r.y * sy + 0.4}" width="${r.w * sx - 0.8}" height="${r.h * sy - 0.8}"/>`; }
-  if (spec.tc) { const r = rectOf('tc', ref.fac.tc); const cx = x0 + (r.x + 0.5) * sx, cy = y0 + (r.y + 0.5) * sy; b += `<circle class="i-c" cx="${cx}" cy="${cy}" r="${(spec.tc.radius / spec.cell) * sx}" style="fill:none;stroke-dasharray:2 2"/><path class="i-c" d="M${cx} ${cy} V8 M${cx - 10} 10 H${cx + 16}"/>`; }
+  if (spec.tc) for (const tid of ['tc', 'tc2']) { if (!ref.fac[tid]) continue; const r = rectOf(tid, ref.fac[tid]); const cx = x0 + (r.x + 0.5) * sx, cy = y0 + (r.y + 0.5) * sy; b += `<circle class="i-c" cx="${cx}" cy="${cy}" r="${(spec.tc.radius / spec.cell) * sx}" style="fill:none;stroke-dasharray:2 2"/><path class="i-c" d="M${cx} ${cy} V8 M${cx - 10} 10 H${cx + 16}"/>`; }
   return svg(b);
 }
 
@@ -115,11 +117,11 @@ export function siteEditor(spec, site, ui) {
     .map(([cls, t]) => `<span class="sp-leg"><svg viewBox="0 0 10 10" width="14" height="14"><rect class="${cls}" width="10" height="10"/></svg>${t}</span>`).join('');
   const pal = spec.facilities.map((id) => {
     const F = FAC[id];
-    return `<button class="sp-palbtn ${pick === id ? 'on' : ''} ${placed(id) ? 'placed' : ''}" data-action="site-pick" data-id="${id}" data-drag="${id}"><i style="background:${F.color}"></i><span><b>${esc(F.short)}</b> <span class="muted small">${id === 'tc' ? `jib ${spec.tc.radius} m` : `${F.w * spec.cell} × ${F.h * spec.cell} m`}</span><br><span class="muted small">${esc(F.name)}</span></span><span class="small ${placed(id) ? 'ok' : 'muted'}">${placed(id) ? '✓' : 'belum'}</span></button>`;
+    return `<button class="sp-palbtn ${pick === id ? 'on' : ''} ${placed(id) ? 'placed' : ''}" data-action="site-pick" data-id="${id}" data-drag="${id}"><i style="background:${F.color}"></i><span><b>${esc(F.short)}</b> <span class="muted small">${F.crane ? `jib ${spec.tc.radius} m` : `${F.w * spec.cell} × ${F.h * spec.cell} m`}</span><br><span class="muted small">${esc(F.name)}</span></span><span class="small ${placed(id) ? 'ok' : 'muted'}">${placed(id) ? '✓' : 'belum'}</span></button>`;
   }).join('');
   const F = pick ? FAC[pick] : null;
   const tools = pick ? `<div class="sp-tools"><span class="small"><b>${esc(F.short)}</b> dipilih. Seret di denah, atau klik sel untuk menaruh sudut kiri atasnya.</span>
-      ${pick !== 'tc' && F.w !== F.h && placed(pick) ? '<button class="btn ghost small-btn" data-action="site-rot">⟳ Putar</button>' : ''}
+      ${!F.crane && F.w !== F.h && placed(pick) ? '<button class="btn ghost small-btn" data-action="site-rot">⟳ Putar</button>' : ''}
       ${placed(pick) ? '<button class="btn ghost small-btn" data-action="site-del">Lepas</button>' : ''}
       <button class="btn ghost small-btn" data-action="site-pick" data-id="">Selesai</button></div>`
     : '<div class="sp-tools small muted">Seret fasilitas di denah untuk menggesernya, atau seret dari daftar ke denah. Klik tombol bulat di jalan umum untuk memindahkan gerbang.</div>';
@@ -134,8 +136,9 @@ export function siteEditor(spec, site, ui) {
       <div class="sp-side">
         <h4>Fasilitas</h4><div class="sp-pal">${pal}</div>
         <div class="costline" style="margin-top:10px"><span>Jarak angkut material</span><span>${Math.round(c.haul).toLocaleString('id-ID')} m·rit/hari</span></div>
-        ${c.tc && c.tc.center ? `<div class="costline"><span>Jangkauan jib ${c.tc.radius} m</span><span>${Math.round(c.tc.cover * 4)} dari 4 sudut</span></div>` : ''}
-        <p class="small muted">Patokan: kantor maks ${OFFICE_GAP} m dari gerbang, tangki BBM min ${FIRE_GAP} m dari kantor, mess, dan area las, toilet maks ${spec.toiletGap || TOILET_GAP} m dari gedung.</p>
+        ${c.tc && c.tc.center ? `<div class="costline"><span>Jangkauan jib ${c.tc.radius} m</span><span>${c.tc.multi ? `${Math.round(c.tc.cover * 100)} persen bangunan` : `${Math.round(c.tc.cover * 4)} dari 4 sudut`}</span></div>` : ''}
+        ${c.tc && c.tc.mast !== null ? `<div class="costline"><span>Jarak antar tiang TC</span><span>${c.tc.mast} m (min ${c.tc.radius + MAST_CLEAR} m)</span></div>` : ''}
+        <p class="small muted">Patokan: kantor maks ${OFFICE_GAP} m dari gerbang, tangki BBM min ${FIRE_GAP} m dari kantor, mess, dan area las, toilet maks ${spec.toiletGap || TOILET_GAP} m dari gedung${spec.facilities.includes('bp') ? `, batching plant min ${DUST_GAP} m dari kantor, mess, dan tetangga` : ''}${spec.facilities.includes('cuci') ? ', cuci roda menempel jalur gerbang' : ''}.</p>
         <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn ghost small-btn" data-action="site-reset">Kembalikan denah awal</button><button class="btn ghost small-btn" data-action="site-clear">Kosongkan</button></div>
       </div>
     </div>`;

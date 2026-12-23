@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import * as D from '../js/data.js';
 import { SITES } from '../js/scn-site.js';
-import { FAC, CRITERIA, CRITICAL_CAP, cleanSite, siteCalc, siteScore, rectOf, blockedReason } from '../js/site.js';
+import { FAC, CRITERIA, CRITICAL_CAP, DUST_GAP, cleanSite, siteCalc, siteScore, rectOf, blockedReason } from '../js/site.js';
+import { siteSvg, siteEditor, siteIcon } from '../js/site-ui.js';
 import { siteAchievementsFor, summarizeLevels, achievementById } from '../js/progress.js';
 import { handle } from '../functions/api/[[path]].js';
 import { signSession, COOKIE } from '../functions/_lib/auth.js';
@@ -13,11 +14,33 @@ import { resetRateLimit } from '../functions/_lib/ratelimit.js';
 const L1 = SITES.site1.site;
 const L2 = SITES.site3.site; // rumah sakit + tower crane
 const LA = SITES.site2.site; // apartemen + basement
+const L4 = SITES.site4.site; // kantor tapak sempit + cuci roda
+const L5 = SITES.site5.site; // superblok + 2 tower crane
+const L6 = SITES.site6.site; // RSUD + batching plant
+const L7 = SITES.site7.site; // IKN: semua tantangan
+const ALL = ['site1', 'site2', 'site3', 'site4', 'site5', 'site6', 'site7'];
 const with_ = (S, fac) => cleanSite(S, { ...S.ref, fac: { ...S.ref.fac, ...fac } });
 
-test('jalur Penataan Site Facility berisi 3 level, tanpa peran dan tanpa permainan mingguan', () => {
+test('jalur Penataan Site Facility berisi 7 level, tanpa peran dan tanpa permainan mingguan', () => {
   const p = D.PATHS.find((x) => x.id === 'site');
-  assert.deepEqual(p.scns, ['site1', 'site2', 'site3']);
+  assert.deepEqual(p.scns, ALL);
+  assert.equal(p.next, null);
+  ALL.forEach((k, i) => assert.equal(SITES[k].scenario.level, i + 1, k));
+  // tantangan bertambah: cuci roda (4), dua tower crane (5), batching plant (6), semuanya (7)
+  assert.ok(L4.facilities.includes('cuci') && !L4.facilities.includes('tc2') && !L4.facilities.includes('bp'));
+  assert.ok(L5.facilities.includes('tc2') && !L5.facilities.includes('bp'));
+  assert.ok(L6.facilities.includes('bp') && !L6.facilities.includes('tc2'));
+  for (const id of ['tc', 'tc2', 'cuci', 'bp', 'mess']) assert.ok(L7.facilities.includes(id), id);
+  for (const k of ALL.slice(0, 6)) assert.ok(SITES[k].site.facilities.length < L7.facilities.length, `level 7 paling banyak fasilitas (${k})`);
+  for (const k of ALL) {
+    const a = SITES[k].activities.map((x) => x.id);
+    const S = SITES[k].site;
+    for (const id of S.haulActs) assert.ok(a.includes(id), `${k} ${id}`);
+    for (const z of S.zones.pindah) assert.ok(a.includes(z.act), `${k} ${z.act}`);
+    for (const m of SITES[k].materials) for (const id of m.usedBy) assert.ok(a.includes(id), `${k} ${m.id} ${id}`);
+    for (const id of Object.keys(SITES[k].constraints)) assert.ok(a.includes(id), `${k} ${id}`);
+    for (const c of SITES[k].clashes) assert.ok(a.includes(c.act), `${k} ${c.act}`);
+  }
   for (const k of p.scns) assert.ok(D.SCENARIOS[k].scenario.site, k);
   assert.ok(LA.building.basement && !LA.tc && L2.tc, 'level 2 basement tanpa TC, level 3 dengan TC');
   for (const id of L1.facilities) assert.ok(FAC[id], id);
@@ -55,8 +78,59 @@ test('hitungan tata letak: tabrakan, genangan, jarak api, jarak angkut, dan jang
   assert.ok(siteCalc(L2, with_(L2, { gudang: [7, 8, 0] })).fails.galian);
 });
 
+test('level 4 sampai 7: cuci roda, dua tower crane, batching plant, dan gabungan semuanya', () => {
+  // level 4: cuci roda menempel jalur gerbang, jib 30 m tidak boleh di atas gedung tetangga
+  assert.ok(siteCalc(L4, cleanSite(L4, L4.ref)).checks.every((x) => x.ok));
+  assert.ok(siteCalc(L4, with_(L4, { cuci: [12, 8, 0] })).fails.cuci);
+  assert.ok(siteCalc(L4, with_(L4, { tc: [8, 3, 0] })).fails.ayun);
+  assert.ok(siteCalc(L4, with_(L4, { gudang: [7, 6, 0] })).fails.galian);
+  assert.equal(siteCalc(L1, cleanSite(L1, L1.ref)).checks.some((x) => x.key === 'cuci'), false, 'cuci roda hanya di level yang memintanya');
+  // level 5: satu crane tidak cukup, tiang terlalu dekat, crane di atas kampung
+  const g5 = siteCalc(L5, cleanSite(L5, L5.ref));
+  assert.ok(g5.checks.every((x) => x.ok) && g5.tc.multi && g5.tc.centers.length === 2 && g5.tc.mast >= L5.tc.radius + 5);
+  const one = siteCalc(L5, cleanSite(L5, { ...L5.ref, fac: Object.fromEntries(Object.entries(L5.ref.fac).filter(([k]) => k !== 'tc2')) }));
+  assert.ok(one.fails.jangkau && one.fails.tabrak && one.fails.lengkap);
+  const close = siteScore(L5, with_(L5, { tc2: [14, 5, 0] }));
+  assert.ok(close.calc.fails.tabrak && close.capped && !close.passed, `tiang dekat ${close.calc.tc.mast} m`);
+  assert.ok(siteCalc(L5, with_(L5, { tc2: [6, 5, 0] })).fails.ayun);
+  assert.equal(blockedReason(L5, 'tc2', rectOf('tc2', [10, 5, 0]), 15), null, 'TC boleh di dalam tapak gedung');
+  // level 6: batching plant dekat permukiman, mess, atau kantor menebar debu
+  assert.ok(siteCalc(L6, cleanSite(L6, L6.ref)).checks.every((x) => x.ok));
+  const dust = siteCalc(L6, with_(L6, { bp: [2, 6, 0] }));
+  assert.ok(dust.fails.debu, dust.checks.map((x) => x.text).join('; '));
+  assert.ok(siteCalc(L6, with_(L6, { bp: [3, 11, 0] })).fails.debu);
+  assert.ok(siteCalc(L6, with_(L6, { tc: [17, 4, 0] })).fails.sutm);
+  // batching plant yang jauh dari gerbang dan gedung menambah jarak angkut
+  const farBp = siteScore(L6, with_(L6, { bp: [17, 5, 0] }));
+  assert.ok(farBp.calc.R.bp && farBp.calc.haul > siteCalc(L6, cleanSite(L6, L6.ref)).haul && farBp.total < 100);
+  assert.ok(DUST_GAP === 20 && CRITERIA.debu && CRITERIA.tabrak.critical && CRITERIA.cuci);
+  // level 7: SUTM, gedung kementerian, terowongan utilitas, dua crane, batching plant
+  assert.ok(siteCalc(L7, cleanSite(L7, L7.ref)).checks.every((x) => x.ok));
+  assert.ok(siteCalc(L7, with_(L7, { tc: [3, 5, 0] })).fails.sutm);
+  assert.ok(siteCalc(L7, with_(L7, { tc2: [24, 5, 0] })).fails.ayun);
+  assert.ok(siteCalc(L7, with_(L7, { gudang: [12, 10, 1] })).fails.pindah);
+  assert.ok(siteCalc(L7, with_(L7, { bp: [27, 13, 0] })).fails.debu);
+  for (const k of ['sutm', 'tabrak', 'debu', 'cuci', 'galian']) assert.ok(siteCalc(L7, cleanSite(L7, L7.ref)).checks.some((x) => x.key === k), k);
+});
+
+test('tampilan denah level baru: dua lingkaran jib dan semua fasilitas tergambar', () => {
+  for (const k of ALL) {
+    const S = SITES[k].site;
+    const site = cleanSite(S, S.ref);
+    const svg = siteSvg(S, site, { facilities: true });
+    assert.equal((svg.match(/class="sp-jib/g) || []).length, S.facilities.filter((id) => FAC[id].crane).length, k);
+    assert.equal((svg.match(/class="sp-fac/g) || []).length, S.facilities.length, k);
+    assert.ok(siteEditor(S, site, {}).includes('Jarak angkut material'));
+    assert.ok(siteIcon(S, (b) => `<svg>${b}</svg>`, 40).startsWith('<svg>'));
+  }
+  assert.ok(siteEditor(L5, cleanSite(L5, L5.ref), {}).includes('Jarak antar tiang TC'));
+  assert.ok(siteEditor(L6, cleanSite(L6, L6.ref), {}).includes('batching plant min 20 m'));
+});
+
 test('penilaian per kriteria: total 100, denah awal NPC gagal, pelanggaran K3 berat dibatasi, fasilitas kurang tidak lulus', () => {
-  for (const S of [L1, LA, L2]) {
+  for (const S of ALL.map((k) => SITES[k].site)) {
+    assert.equal(Object.keys(cleanSite(S, S.ref).fac).length, S.facilities.length, `acuan level ${S.level} lengkap`);
+    assert.equal(Object.keys(cleanSite(S, S.default).fac).length, S.facilities.length, `denah NPC level ${S.level} lengkap`);
     const ref = siteScore(S, cleanSite(S, S.ref));
     assert.equal(ref.total, 100);
     assert.ok(ref.passed && ref.rows.every((r) => r.ok));
@@ -86,9 +160,11 @@ test('pencapaian penataan', () => {
   const levels = summarizeLevels([{ scn: 'site1', role: 'pelaksana', best: 100, grade: 'A', attempts: 1 }]);
   const got = siteAchievementsFor({ scn: 'site1', res, levels });
   for (const id of ['lulus:site1', 'site_planner', 'teladan']) assert.ok(got.includes(id), id);
-  assert.ok(!got.includes('tuntas_site'), 'jalur belum tuntas sebelum level 3');
-  const all = summarizeLevels(['site1', 'site2', 'site3'].map((scn) => ({ scn, role: 'pelaksana', best: 90, grade: 'A', attempts: 1 })));
-  assert.ok(siteAchievementsFor({ scn: 'site3', res, levels: all }).includes('tuntas_site'));
+  assert.ok(!got.includes('tuntas_site'), 'jalur belum tuntas sebelum level 7');
+  const six = summarizeLevels(ALL.slice(0, 6).map((scn) => ({ scn, role: 'pelaksana', best: 90, grade: 'A', attempts: 1 })));
+  assert.ok(!siteAchievementsFor({ scn: 'site6', res, levels: six }).includes('tuntas_site'), 'jalur belum tuntas sebelum level 7');
+  const all = summarizeLevels(ALL.map((scn) => ({ scn, role: 'pelaksana', best: 90, grade: 'A', attempts: 1 })));
+  assert.ok(siteAchievementsFor({ scn: 'site7', res, levels: all }).includes('tuntas_site'));
   for (const id of got) assert.ok(achievementById(id), id);
   const bad = siteScore(L1, cleanSite(L1, L1.default));
   assert.deepEqual(siteAchievementsFor({ scn: 'site1', res: bad, levels: {} }), []);
@@ -137,4 +213,13 @@ test('API: tata letak dinilai ulang di server, skor dari browser diabaikan', asy
   assert.equal(r.status, 400);
   r = await api(env, sari, 'fame');
   assert.equal(r.json.levels.site1[0].best, 100);
+  // level 2 sampai 7 terbuka berurutan; level 7 yang lulus menuntaskan jalur
+  r = await api(env, sari, 'result', { scn: 'site5', site: L5.ref });
+  assert.equal(r.status, 403);
+  for (const k of ALL.slice(1)) {
+    r = await api(env, sari, 'result', { scn: k, site: SITES[k].site.ref });
+    assert.equal(r.status, 200, `${k} ${JSON.stringify(r.json)}`);
+    assert.equal(r.json.total, 100, k);
+  }
+  assert.ok(r.json.newAchievements.includes('tuntas_site'));
 });
