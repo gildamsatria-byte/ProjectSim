@@ -97,14 +97,21 @@ alasan, dan acuan. Hitungan ada di `js/site.js` (`siteScore`), editor dan hasil 
 | 1 | Gedung sekolah 3 lantai | 60 × 40 m | Gerbang, pos, kantor, gudang, stockyard besi, toilet, parkir, BBM | Gerbang dekat simpang, cekungan tergenang, lokasi ground tank yang akan digali |
 | 2 | Apartemen 6 lantai + 1 basement | 80 × 50 m | + mess pekerja, TPS limbah | Permukiman warga di barat, gerbang depan sekolah, tepi galian basement, jalur ramp, titik rendah |
 | 3 | Rumah sakit 8 lantai + 1 basement | 100 × 70 m | + tower crane jib 35 m | SUTM 20 kV di barat, RS lama beroperasi di timur, depan IGD, tepi galian, jalur ramp |
+| 4 | Kantor 15 lantai + 2 basement, Jakarta Selatan | 70 × 50 m | Level 3 tanpa mess, + area cuci roda | Tapak sempit, gedung tetangga di timur (jib 30 m tidak boleh di atasnya), halte dan putaran balik di depan, saluran kota meluap |
+| 5 | Superblok podium mal + 2 tower 30 lantai, Surabaya | 120 × 80 m | + tower crane kedua (jib 40 m) | Satu crane tidak cukup, jarak antar tiang min jib + 5 m, kampung kota di barat, JPO dan flyover di depan, titik rob |
+| 6 | RSUD 5 lantai, Merauke | 110 × 80 m | + batching plant (tanpa cuci roda, satu TC) | Debu batching plant min 20 m dari kantor, mess, dan permukiman, tetapi dekat gerbang dan gedung; rawa, SUTM, lokasi IPAL |
+| 7 | Kantor kementerian 12 lantai + 1 basement, IKN | 160 × 100 m | Semua: 2 TC, batching plant, cuci roda, mess, TPS | SUTM di barat, gedung kementerian beroperasi di timur, jalur ramp, terowongan utilitas (MUT), cekungan air hujan |
 
-Kriteria: kelengkapan, gerbang aman, pos menempel gerbang, kantor dekat gerbang, bebas genangan, jarak api BBM
-(K3 berat), jarak toilet, tidak menghalangi pekerjaan berikutnya, tepi galian (K3 berat), jangkauan, jarak aman SUTM
-(K3 berat), dan ayunan TC (untuk level dengan tower crane), serta jarak angkut material. Bobot dinormalkan ke kriteria
+Kriteria: kelengkapan, gerbang aman, pos menempel gerbang, cuci roda menempel gerbang (level 4, 5, 7), kantor dekat
+gerbang, bebas genangan, jarak api BBM (K3 berat), debu batching plant min 20 m dari kantor, mess, dan tetangga
+(level 6 dan 7), jarak toilet, tidak menghalangi pekerjaan berikutnya, tepi galian (K3 berat), jangkauan, jarak antar
+tiang dua TC min jib + 5 m (K3 berat, level 5 dan 7), jarak aman SUTM (K3 berat), dan ayunan TC (untuk level dengan
+tower crane), serta jarak angkut material. Satu TC harus menjangkau keempat sudut bangunan; dua TC bersama-sama harus
+menjangkau setiap titik grid bangunan. Bobot dinormalkan ke kriteria
 yang berlaku di level itu. Fasilitas yang belum lengkap membatasi skor 60, dan pelanggaran K3 berat membatasi skor 70.
 Server menilai ulang denah yang dikirim (`/api/result` dengan `{ scn, site }`), skor dari peramban diabaikan.
-Level berikutnya (superblok dua tower crane, base camp jalan tol dengan batching plant) bisa ditambahkan di `LEVELS`;
-level bertanda `draft: true` disimpan di `SITE_DRAFTS` dan tidak tampil di jalur.
+Level baru ditambahkan di `LEVELS` (paket pekerjaan, kendala, dan pemakaian material per level lewat `acts`, `ct`, dan
+`use`); level bertanda `draft: true` disimpan di `SITE_DRAFTS` dan tidak tampil di jalur.
 
 **Aturan naik level**: Level N+1 baru terbuka setelah skor terbaik di Level N minimal **80** (dari peran mana pun).
 Level 1 setiap jalur selalu terbuka, percobaan ulang tidak dibatasi, dan percobaan yang lebih buruk tidak mengunci
