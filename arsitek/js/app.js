@@ -105,8 +105,9 @@ function render() {
 }
 
 const cloudDot = () => (C.state === 'on' ? '<span class="cloud-dot on" title="Skor tersimpan di akun Anda">☁ akun</span>' + (owner() ? ' <span class="cloud-dot on" title="Akun pemilik: semua level terbuka">🔓 mode pemilik</span>' : '') : C.state === 'off' ? '<span class="cloud-dot" title="Skor hanya tersimpan di perangkat ini">💾 lokal</span>' : '');
+const fameBtn = () => '<button class="linkbtn" data-action="fame" title="Wall of Fame dan pencapaian">🏆 Wall of Fame</button>';
 function renderTop() {
-  top.innerHTML = cloudDot() + (S.screen === 'home' ? '<button class="linkbtn" data-action="fame">🏆 Wall of Fame</button>' : '<button class="linkbtn" data-action="home">Menu</button>');
+  top.innerHTML = cloudDot() + (S.screen === 'home' ? fameBtn() : S.screen === 'fame' ? '<button class="linkbtn" data-action="home">Menu</button>' : '<button class="linkbtn" data-action="home">Menu</button>' + fameBtn());
 }
 
 /* ---------------- beranda ---------------- */
@@ -135,7 +136,7 @@ function viewHome() {
       <div class="kicker">OCTONAUT ACADEMY · JALUR ARSITEK · PERSIAPAN STRA</div>
       <h1>ArsitekSim</h1>
       <p>Latihan skenario arsitek: Anda menerima brief dan aturan, lalu merancang sendiri. Sistem memeriksa rancangan terhadap KRK dan Permen PUPR, memberi skor 0 sampai 100, dan menjelaskan setiap kriteria beserta acuannya.</p>
-      <div class="row small"><span class="pill">${passed} dari ${ALL_SCNS.length} level lulus</span><span class="pill">${badges.length} lencana</span>${C.state === 'off' ? '<span class="pill gray">Skor tersimpan di perangkat ini</span>' : ''}</div>
+      <div class="row small"><span class="pill">${passed} dari ${ALL_SCNS.length} level lulus</span><span class="pill">${badges.length} lencana</span>${C.state === 'off' ? '<span class="pill gray">Skor tersimpan di perangkat ini</span>' : ''}<span class="spacer"></span><button class="btn ghost" data-action="fame">🏆 Wall of Fame</button></div>
     </section>
     <p class="muted small" style="margin:0">Raih skor minimal <b>${PASS_SCORE}</b> untuk membuka level berikutnya. Skor terbaik yang dipakai, jadi percobaan ulang tidak mengunci kembali level. Jalurnya mengikuti modul kisi-kisi DAI: tapak dan regulasi, aksesibilitas, keselamatan kebakaran, dan sustainability.</p>
     <div class="paths ars-paths">${PATHS.map(pathCard).join('')}</div>
@@ -486,7 +487,7 @@ function renderResult() {
   const nextScn = levelInfo(S.scn).next;
   box.innerHTML = `<section class="card ars-score ${R.passed ? 'pass' : 'fail'}">
     <div class="row"><div class="ars-big">${R.total}<small>/100</small></div><div><div class="ars-grade">Nilai ${R.grade} · ${R.passed ? '✓ Lulus' : `Belum lulus (ambang ${PASS_SCORE})`}</div><div class="row small" style="margin-top:4px">${status}</div></div><span class="spacer"></span>
-      ${nextScn && (next || isUnlocked(nextScn, levels(), owner())) ? `<button class="btn" data-action="play" data-scn="${nextScn}">Level berikutnya →</button>` : ''}<button class="btn ghost" data-action="home">Menu</button></div>
+      ${nextScn && (next || isUnlocked(nextScn, levels(), owner())) ? `<button class="btn" data-action="play" data-scn="${nextScn}">Level berikutnya →</button>` : ''}${R.passed && C.state === 'on' ? '<button class="btn ghost" data-action="fame">🏆 Wall of Fame</button>' : ''}<button class="btn ghost" data-action="home">Menu</button></div>
     ${R.capped ? `<p class="ars-cap">⚠ ${esc(R.capped)}</p>` : ''}
     ${next ? `<p class="ars-unlock">🔓 Level ${levelInfo(next).level} terbuka: <b>${esc(SCENARIOS[next].title)}</b></p>` : ''}
     ${fresh.length ? `<div class="new-ach">${fresh.map((a) => `<span class="pill" title="${esc(a.desc)}">${a.icon} ${esc(a.name)}</span>`).join('')}</div>` : ''}
@@ -516,27 +517,68 @@ function changed() {
 const initials = (name) => esc(String(name || '?').trim().charAt(0).toUpperCase() || '?');
 const avatarHtml = (photo, name, cls = '') => (photo ? `<img class="ava-s ${cls}" src="${esc(photo)}" alt="" loading="lazy">` : `<span class="ava-s ava-i ${cls}" aria-hidden="true">${initials(name)}</span>`);
 const when = (ts) => { const d = new Date(ts); return Number.isFinite(d.getTime()) ? d.toLocaleDateString('id-ID', { day: 'numeric', month: 'short' }) : ''; };
+const SOCIALS = [{ k: 'ig', name: 'Instagram', short: 'IG' }, { k: 'fb', name: 'Facebook', short: 'FB' }, { k: 'x', name: 'X', short: 'X' }, { k: 'li', name: 'LinkedIn', short: 'in' }];
+const socialLinks = (links) => {
+  const l = links || {};
+  const out = SOCIALS.filter((s) => typeof l[s.k] === 'string' && /^https:\/\/(www\.)?(instagram\.com|facebook\.com|x\.com|linkedin\.com)\//.test(l[s.k]))
+    .map((s) => `<a class="soc soc-${s.k}" href="${esc(l[s.k])}" target="_blank" rel="noopener noreferrer nofollow ugc" title="${s.name}" aria-label="${s.name}">${s.short}</a>`);
+  return out.length ? `<span class="socs">${out.join('')}</span>` : '';
+};
+
+/** Level untuk tombol ajakan: level yang sedang dipilih bila terbuka dan belum lulus, kalau tidak level terbuka pertama yang belum lulus, kalau semua lulus Level 1 jalur pertama. */
+const fameStartScn = () => {
+  const lv = levels();
+  if (S.scn && SCENARIOS[S.scn] && unlocked(S.scn) && !isPassed(S.scn, lv)) return S.scn;
+  return ALL_SCNS.find((k) => unlocked(k) && !isPassed(k, lv)) || PATHS[0].scns[0];
+};
+const startLabel = (k) => { const { path, level } = levelInfo(k); return `${path.name} · Level ${level}`; };
+
+/** Papan peringkat yang belum berisi arsitek: ajakan bermain, tanpa data contoh. */
+function fameEmpty() {
+  const k = fameStartScn();
+  return `<div class="fame-empty"><span class="fame-empty-ic" aria-hidden="true">🏆</span><div><b>Belum ada arsitek yang tercatat di papan peringkat.</b>
+    <p class="muted small">Jadilah yang pertama! Selesaikan satu level dengan skor minimal ${PASS_SCORE}, dan nama Anda tampil di sini.</p>
+    <button class="btn" data-action="play" data-scn="${k}">Mulai bermain →</button> <span class="muted small">${esc(startLabel(k))}</span></div></div>`;
+}
+
+/** Ajakan di bawah papan yang sudah berisi: tantang pemain untuk naik peringkat. */
+function fameChallenge() {
+  const k = fameStartScn();
+  return `<div class="fame-empty fame-cta"><span class="fame-empty-ic" aria-hidden="true">📐</span><div><b>Mau namamu ada di sini?</b>
+    <p class="muted small">Setiap level yang lulus (skor minimal ${PASS_SCORE}) menaikkan peringkat Anda. Skor terbaik yang dipakai, jadi coba lagi kapan saja.</p>
+    <button class="btn" data-action="play" data-scn="${k}">Main sekarang →</button> <span class="muted small">${esc(startLabel(k))}</span></div></div>`;
+}
+
+/** Baris juara level yang masih kosong: ajak bermain level itu, atau tunjukkan syarat bukanya. */
+function fameLevelEmpty(k) {
+  if (!unlocked(k)) { const { level } = levelInfo(k); return `<span class="muted small">Belum ada yang tercatat. 🔒 Raih skor ${PASS_SCORE} di Level ${level - 1} untuk membuka.</span>`; }
+  return `<span class="fame-lv-empty"><span class="muted small">Belum ada yang tercatat. Jadilah yang pertama!</span> <button class="linkbtn" data-action="play" data-scn="${k}">Main level ini →</button></span>`;
+}
 
 function viewFame() {
   if (C.state === 'on' && !C.fame && C.fameState !== 'loading' && C.fameState !== 'error') loadFame();
   const F = C.fame;
   let board;
-  if (C.state !== 'on') board = '<section class="card"><h3>Papan peringkat</h3><p class="muted small">Wall of Fame membutuhkan penyimpanan akun. Saat ini skor hanya tersimpan di perangkat ini.</p></section>';
+  if (C.state !== 'on') board = `<section class="card"><h3>Papan peringkat</h3><p class="muted small">Wall of Fame membutuhkan penyimpanan akun. Saat ini skor hanya tersimpan di perangkat ini.</p><button class="btn" data-action="play" data-scn="${fameStartScn()}">Mulai bermain →</button></section>`;
   else if (!F) board = `<section class="card"><h3>Papan peringkat</h3><p class="muted small">${C.fameState === 'error' ? 'Wall of Fame tidak bisa dimuat. Coba lagi nanti.' : 'Memuat Wall of Fame…'}</p></section>`;
   else {
     const players = F.players.length ? `<table class="fame-table"><thead><tr><th>#</th><th>Arsitek</th><th class="num">Level lulus</th><th class="num">Total poin</th><th class="num">Lencana</th></tr></thead><tbody>
-      ${F.players.map((p) => `<tr class="${p.me ? 'me' : ''}"><td>${p.rank <= 3 ? ['🥇', '🥈', '🥉'][p.rank - 1] : p.rank}</td><td><span class="fame-who">${avatarHtml(p.photo, p.name)}<span>${esc(p.name)}${p.me ? ' <span class="pill">Anda</span>' : ''}</span></span></td><td class="num">${p.passed}</td><td class="num">${p.points}</td><td class="num">${p.badges}</td></tr>`).join('')}</tbody></table>` : '<p class="muted small">Belum ada pemain. Jadilah yang pertama!</p>';
-    const champs = PATHS.map((p) => `<div class="fame-path"><h4>${p.icon} ${esc(p.name)}</h4>${p.scns.map((k, i) => { const list = F.levels[k] || []; return `<div class="fame-lv"><span class="fame-lvn">Level ${i + 1} · ${esc(SCENARIOS[k].short)}</span>${list.length ? list.map((x, j) => `<span class="fame-champ ${x.me ? 'me' : ''}">${['🥇', '🥈', '🥉'][j]} ${avatarHtml(x.photo, x.name, 'xs')} ${esc(x.name)} <b>${x.best}</b></span>`).join('') : '<span class="muted small">belum ada</span>'}</div>`; }).join('')}</div>`).join('');
-    const recent = F.recent.length ? `<ul class="log">${F.recent.map((r) => { const a = achievementById(r.id); return a ? `<li><span class="wk">${a.icon}</span><b>${esc(r.name)}</b> meraih <b>${esc(a.name)}</b> <span class="muted small">${esc(when(r.at))}</span></li>` : ''; }).join('')}</ul>` : '<p class="muted small">Belum ada pencapaian.</p>';
-    board = `<section class="card"><h3>Papan peringkat ArsitekSim</h3>${players}</section><div class="grid2"><section class="card"><h3>Juara tiap level</h3>${champs}</section><section class="card"><h3>Pencapaian terbaru</h3>${recent}</section></div>`;
+      ${F.players.map((p) => `<tr class="${p.me ? 'me' : ''}"><td>${p.rank <= 3 ? ['🥇', '🥈', '🥉'][p.rank - 1] : p.rank}</td><td><span class="fame-who">${avatarHtml(p.photo, p.name)}<span>${esc(p.name)}${p.me ? ' <span class="pill">Anda</span>' : ''}</span>${socialLinks(p.links)}</span></td><td class="num">${p.passed}</td><td class="num">${p.points}</td><td class="num">${p.badges}</td></tr>`).join('')}</tbody></table>${fameChallenge()}` : fameEmpty();
+    const champs = PATHS.map((p) => `<div class="fame-path"><h4>${p.icon} ${esc(p.name)}</h4>${p.scns.map((k, i) => { const list = F.levels[k] || []; return `<div class="fame-lv"><span class="fame-lvn">Level ${i + 1} · ${esc(SCENARIOS[k].short)}</span>${list.length ? list.map((x, j) => `<span class="fame-champ ${x.me ? 'me' : ''}">${['🥇', '🥈', '🥉'][j]} ${avatarHtml(x.photo, x.name, 'xs')} ${esc(x.name)} <b>${x.best}</b></span>`).join('') : fameLevelEmpty(k)}</div>`; }).join('')}</div>`).join('');
+    const recent = F.recent.length ? `<ul class="log">${F.recent.map((r) => { const a = achievementById(r.id); return a ? `<li><span class="wk">${a.icon}</span><b>${esc(r.name)}</b> meraih <b>${esc(a.name)}</b> <span class="muted small">${esc(when(r.at))}</span></li>` : ''; }).join('')}</ul>` : '<p class="muted small">Belum ada pencapaian yang tercatat. Lencana pertama bisa jadi milik Anda.</p>';
+    board = `<section class="card"><h3>Papan peringkat ArsitekSim</h3><p class="muted small" style="margin-top:0">Diurutkan menurut jumlah level lulus (skor minimal ${PASS_SCORE}), lalu total skor terbaik di semua level.</p>${players}</section><div class="grid2"><section class="card"><h3>Juara tiap level</h3>${champs}</section><section class="card"><h3>Pencapaian terbaru</h3>${recent}</section></div>`;
   }
   const show = !C.me || C.me.showInFame;
   const mine = new Set(myAch());
+  const lv = levels();
   return `<div class="stack">
     <section class="card row fame-head"><div><div class="kicker">OCTONAUT ARSITEKSIM</div><h1 style="margin:2px 0">🏆 Wall of Fame</h1><p class="muted" style="margin:0">Arsitek terbaik, juara tiap level, dan pencapaian terbaru. Yang tampil hanya nama depan dan inisial, serta foto bila Anda mengisinya. Email tidak pernah ditampilkan.</p></div><span class="spacer"></span><button class="btn ghost" data-action="home">Kembali ke menu</button></section>
     ${C.state === 'on' ? `<label class="toggle fame-opt"><input type="checkbox" data-action="show-fame" ${show ? 'checked' : ''}><span><b>Tampilkan saya di Wall of Fame</b><br><span class="small muted">Pengaturan ini berlaku juga di Project Sim. Foto dan tautan media sosial diatur di <a href="/">Wall of Fame Project Sim</a>.</span></span></label>` : ''}
     ${board}
     <section class="card"><h3>Semua lencana (${mine.size} dari ${ACHIEVEMENTS.length})</h3><div class="ars-badges">${ACHIEVEMENTS.map((a) => `<div class="ars-badge ${mine.has(a.id) ? 'on' : ''}"><span class="ico">${a.icon}</span><div><b>${esc(a.name)}</b><div class="small muted">${esc(a.desc)}</div></div></div>`).join('')}</div></section>
+    <section class="card"><h3>Skor terbaik saya per level</h3>
+      ${PATHS.map((p) => `<div class="fame-path"><h4>${p.icon} ${esc(p.name)}</h4>${p.scns.map((k, i) => { const l = lv[k]; return `<div class="costline"><span>Level ${i + 1} · ${esc(SCENARIOS[k].short)}</span><span>${!unlocked(k) ? '🔒 terkunci' : l && l.best >= 0 ? `${isPassed(k, lv) ? '✓' : '✗'} ${l.best} (${esc(l.grade || '-')})${l.attempts ? ` · ${l.attempts} percobaan` : ''}` : `<button class="linkbtn" data-action="play" data-scn="${k}">Mainkan →</button>`}</span></div>`; }).join('')}</div>`).join('')}
+    </section>
   </div>`;
 }
 

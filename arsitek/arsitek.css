@@ -220,3 +220,6 @@
 .ars-brief-h { display: flex; align-items: center; gap: 10px; }
 .brief-ico { flex: none; width: 34px; height: 34px; padding: 6px; border-radius: 10px; color: #9CC4FF; background: rgba(61, 139, 255, .14); border: 1px solid rgba(140, 185, 255, .25); }
 @media (min-width: 901px) { .ars-hero p { max-width: min(760px, 56%); } .ars-hero-art { width: min(38%, 420px); opacity: .75; } }
+
+/* Wall of Fame: ajakan di bawah papan yang sudah berisi */
+.fame-cta { margin-top: 14px; border-color: rgba(61, 139, 255, .45); background: rgba(61, 139, 255, .07); }
