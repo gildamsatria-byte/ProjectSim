@@ -302,13 +302,17 @@ export async function deletePlayerData(db, email) {
 }
 
 /** Data Wall of Fame. Hanya pemain yang tidak menyembunyikan diri; email diganti nama publik dan penanda "me". */
-// app: 'ps' (ProjectSim, bawaan) atau 'ars' (ArsitekSim). Keduanya berbagi tabel, dibedakan dari awalan "ars-" pada
-// kode level dan id pencapaian, supaya papan peringkat masing-masing tidak tercampur.
+// app: 'ps' (ProjectSim, bawaan), 'ars' (ArsitekSim), atau 'bim' (BIMSim). Semuanya berbagi tabel, dibedakan dari
+// awalan "ars-" dan "bim-" pada kode level dan id pencapaian, supaya papan peringkat masing-masing tidak tercampur.
 export const ARS_PREFIX = 'ars-';
+export const BIM_PREFIX = 'bim-';
 export const isArs = (key) => String(key || '').slice(0, 4) === ARS_PREFIX;
+export const isBim = (key) => String(key || '').slice(0, 4) === BIM_PREFIX;
+/** Milik aplikasi pendamping (ArsitekSim atau BIMSim), bukan Project Sim. */
+export const isSub = (key) => isArs(key) || isBim(key);
 export async function fame(db, email, scns, { refOf, app = 'ps' } = {}) {
-  const op = app === 'ars' ? '=' : '<>';
-  const mine = (col) => `substr(${col}, 1, 4) ${op} '${ARS_PREFIX}'`;
+  const pre = { ars: ARS_PREFIX, bim: BIM_PREFIX }[app];
+  const mine = (col) => (pre ? `substr(${col}, 1, 4) = '${pre}'` : `substr(${col}, 1, 4) NOT IN ('${ARS_PREFIX}', '${BIM_PREFIX}')`);
   const players = await all(db.prepare(
     `SELECT p.email, p.name, COUNT(*) AS levels, SUM(CASE WHEN b.best >= ${PASS} THEN 1 ELSE 0 END) AS passed, SUM(b.best) AS points,
             MAX(b.last_at) AS last_at,

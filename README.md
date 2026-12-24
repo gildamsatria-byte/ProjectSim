@@ -8,7 +8,8 @@ Game terdiri atas lima jalur: **Gedung Tinggi** (7 level, sampai gedung 36 lanta
 top-down), **Jalan & Jembatan** (7 level, sampai jembatan cable-stayed bentang 450 m), **Bendungan & Tanggul Air** (7 level,
 sampai bendungan beton RCC 120 m dengan PLTA), dan **Erection Girder** (5 level, sampai box girder full span 880 t
 dengan launching gantry), dan **Penataan Site Facility** (teka-teki tata letak ala ArsitekSim, 3 level). Tiga peran bisa dimainkan: Project Manager, Kepala Lapangan
-(Site Manager), dan Manajer Gudang.
+(Site Manager), dan Manajer Gudang. Ada juga dua aplikasi pendamping dengan akun dan database yang sama: **ArsitekSim** (`/arsitek/`)
+dan **BIMSim** (`/bim/`, tiga peran BIM × 7 level).
 
 ## Jalur Gedung Tinggi (7 level)
 
@@ -160,6 +161,52 @@ seperti simulasi kebakaran di Jalur Arsitek octonaut.id.
   SNI 6389:2020 (OTTV), Permen PUPR 21/2021 (Bangunan Gedung Hijau), SNI 03-6572-2001 (ventilasi alami),
   SNI 03-2396-2001 (pencahayaan alami), SNI 8456:2017 (sumur resapan).
 
+## BIMSim (`/bim/`)
+
+Latihan pekerjaan BIM menurut peran, dengan login, profil, database, dan aturan naik level (skor 80) yang sama dengan
+Project Sim. Setiap level adalah tabel keputusan nyata (elemen, file, clash, butir BEP, deliverable); sistem menilai
+per kriteria (total 100) dan menjelaskan setiap jawaban yang salah beserta acuannya. Level dengan denah menampilkan
+penanda bernomor yang bisa diketuk untuk melompat ke barisnya.
+
+| Peran | Level | Skenario | Kompetensi |
+|---|---|---|---|
+| BIM Modeller | 1 | Rumah tipe 36 | Kelas IFC tiap elemen (tanpa proxy) |
+| | 2 | Ruko 2 lantai | IsExternal, LoadBearing, FireRating (rating api salah membatasi skor 70) |
+| | 3 | Klinik pratama | Review model sendiri sebelum dibagikan |
+| | 4 | Sekolah 2 gedung | Nama container (volume, level, tipe, peran) |
+| | 5 | Kantor 5 lantai | Review model MEP sebelum Shared |
+| | 6 | Rumah sakit | Kelas IFC dan sistem MEP ruang operasi |
+| | 7 | Gedung negara | Quality control: container mana yang siap naik ke S1 |
+| BIM Coordinator | 1 | Rumah 2 lantai | Memilah clash: asli, toleransi, duplikat, bukaan, placeholder |
+| | 2 | Ruko 3 lantai | Status clash dan tim yang memperbaiki |
+| | 3 | Sekolah | QC container masuk Shared: nama, status, revisi, format, koordinat, LOIN |
+| | 4 | Klinik | Review model terfederasi: grid dan titik acuan, elemen ganda, FFL vs SSL |
+| | 5 | Kantor 8 lantai | Koordinasi desain: status, tim, prioritas |
+| | 6 | Rumah sakit | Cek LOIN tahap DED (kurang dan berlebih) |
+| | 7 | Gedung 30 lantai | Sesi koordinasi besar: ruang servis, ruang bebas ramp dan koridor evakuasi |
+| BIM Manager | 1 | Rumah dinas | BEP pra-kontrak menjawab EIR |
+| | 2 | Sekolah 2 gedung | BEP pasca-kontrak |
+| | 3 | Gudang logistik | TIDP tim struktur: lingkup, milestone, urutan |
+| | 4 | Kantor 8 lantai | MIDP dari semua tim dengan ketergantungan antar tim |
+| | 5 | Rumah sakit | Alur persetujuan di CDE (WIP, Shared, Published, otorisasi, revisi) |
+| | 6 | Rumah sakit rujukan | BEP: klasifikasi, COBie, keamanan informasi, vendor alat medis |
+| | 7 | Gedung negara | MIDP lima milestone termasuk simulasi energi BGH dan volume 5D |
+
+- Data level dan kunci jawaban ada di `bim/js/levels.js`; mesin penilaian murni di `bim/js/engine.js`; tampilan di
+  `bim/js/app.js` dan `bim/bim.css` (memakai gaya ArsitekSim).
+- Penilaian: jawaban setengah benar (masalah ditandai dengan jenis yang salah) mendapat setengah poin. Kriteria dipisah
+  supaya strategi asal-asalan tidak lulus: semua clash dianggap asli, semua container ditolak, atau semua deliverable
+  dimasukkan selalu di bawah 80. Kesalahan kritis (rating api kompartemen, model bergeser yang lolos, jalur evakuasi,
+  informasi terbit tanpa otorisasi) membatasi skor 70.
+- API: `GET /api/bim-progress`, `POST /api/bim-result` (server menilai ulang isian, skor dari browser diabaikan),
+  `GET /api/bim-fame`. Kode level dan id pencapaian berawalan `bim-`, sehingga progres, lencana, dan Wall of Fame BIMSim
+  terpisah dari Project Sim dan ArsitekSim walaupun tabelnya sama.
+- Mode tamu: bila `/api/bim-progress` menjawab 401, Level 1 tiap peran bisa dimainkan dan skor disimpan di perangkat;
+  pemain diajak masuk untuk menyimpan skor ke Wall of Fame. Gerbang login perlu meloloskan `/bim/*` untuk tamu.
+- Halaman masuk bermerek BIMSim untuk `/bim/`; subdomain `bimsim.*` (bila dipasang) diarahkan ke `/bim/`.
+- Acuan: ISO 19650-1, -2, dan -5, Lampiran Nasional UK (penamaan, status, revisi), IFC4 (ISO 16739-1) dan Pset_*Common,
+  ISO 7817-1 (LOIN), Permen PUPR 22/PRT/M/2018, Permen PUPR 21/2021 (BGH). Kode proyek, perusahaan, dan isi EIR adalah contoh.
+
 ## Cara bermain
 
 1. **Pilih peran.** Peran menentukan modul perencanaan yang bisa Anda ubah dan bobot skor. Modul lain diatur NPC.
@@ -212,15 +259,15 @@ hasil yang tertunda karena koneksi putus dikirim ulang otomatis.
 Sama seperti LiteBIM: aplikasi harus di-host di **Cloudflare Pages** karena folder `functions/` tidak berjalan di GitHub Pages.
 
 - Login Google diverifikasi di server, lalu server menerbitkan cookie sesi bertanda tangan (`__Host-projectsim`, HttpOnly, Secure, 7 hari).
-- **Main sebagai tamu** (bawaan): berkas game terkirim tanpa login, dan Level 1 setiap jalur Project Sim dan
-  ArsitekSim bisa langsung dimainkan. Level berikutnya, simpanan di akun, dan Wall of Fame butuh login. Hasil tamu
-  disimpan di antrean lokal dan dikirim ke `/api/result` atau `/api/ars-result` setelah login; server tetap memutar
+- **Main sebagai tamu** (bawaan): berkas game terkirim tanpa login, dan Level 1 setiap jalur Project Sim,
+  ArsitekSim, dan BIMSim bisa langsung dimainkan. Level berikutnya, simpanan di akun, dan Wall of Fame butuh login. Hasil tamu
+  disimpan di antrean lokal dan dikirim ke `/api/result`, `/api/ars-result`, atau `/api/bim-result` setelah login; server tetap memutar
   ulang atau menilai ulang sendiri. Halaman masuk ada di `/masuk?next=/alamat-kembali`. `GUEST_PLAY=off` mengembalikan
   perilaku lama (berkas game tidak terkirim sebelum login).
 - Pola tamu untuk gim baru (mis. BIMSim) ada di `js/guest.js`: `cloudState`, `guestOpen`, `queue`, `loginUrl`.
-- **Wall of Fame publik**: `/wall-of-fame` dan `/arsitek/wall-of-fame` dirender di server (`functions/_lib/famePage.js`)
+- **Wall of Fame publik**: `/wall-of-fame`, `/arsitek/wall-of-fame`, dan `/bim/wall-of-fame` dirender di server (`functions/_lib/famePage.js`)
   dengan judul, meta description, canonical, Open Graph, dan data terstruktur (WebPage, VideoGame, ItemList,
-  BreadcrumbList), lalu didaftarkan di `robots.txt` dan `sitemap.xml`. `GET /api/fame` dan `/api/ars-fame` tanpa login
+  BreadcrumbList), lalu didaftarkan di `robots.txt` dan `sitemap.xml`. `GET /api/fame`, `/api/ars-fame`, dan `/api/bim-fame` tanpa login
   menjawab versi publik. Versi publik hanya berisi nama tampilan (nama depan + inisial), skor, level lulus, lencana,
   dan waktu; tanpa email, id akun, foto, atau tautan media sosial.
 - Gagal tertutup bila `SESSION_SECRET` belum diisi (tidak ada yang bisa masuk; tamu tetap bisa main Level 1), CSP bernonce, HSTS, perlindungan CSRF, pembatas laju login.

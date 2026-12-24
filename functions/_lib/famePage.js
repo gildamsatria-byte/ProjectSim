@@ -12,6 +12,7 @@ import * as store from './store.js';
 import { PATHS, SCENARIOS } from '../../js/data.js';
 import { achievementById } from '../../js/progress.js';
 import * as ARS from '../../arsitek/js/engine.js';
+import * as BIM from '../../bim/js/engine.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
@@ -48,6 +49,23 @@ export const FAME_APPS = {
     paths: () => ARS.PATHS.map((p) => ({ name: `${p.icon || ''} ${p.name}`.trim(), scns: p.scns })),
     levelName: (k) => (ARS.SCENARIOS[k] ? ARS.SCENARIOS[k].short : k),
     badge: (id) => { const a = ARS.achievementById(id); return a ? `${a.icon} ${a.name}` : ''; },
+    other: { href: '/wall-of-fame', text: 'Wall of Fame Project Sim' },
+  },
+  bim: {
+    store: 'bim',
+    name: 'BIMSim',
+    path: '/bim/wall-of-fame',
+    play: '/bim/',
+    title: 'Wall of Fame BIMSim: Peringkat Latihan BIM Modeller, Coordinator, dan Manager',
+    h1: 'Wall of Fame BIMSim',
+    description: 'Papan peringkat BIMSim, latihan BIM gratis berbahasa Indonesia dari Octonaut Academy untuk peran BIM Modeller, BIM Coordinator, dan BIM Manager: IFC, clash detection, CDE, BEP, TIDP dan MIDP.',
+    intro: 'BIMSim adalah latihan peran BIM berbahasa Indonesia. Pemain memilih jalur BIM Modeller (kelas dan properti IFC, cek model, penamaan container), BIM Coordinator (memilah clash, QC container di CDE, review model terfederasi, LOIN), atau BIM Manager (BEP yang menjawab EIR, TIDP dan MIDP, alur persetujuan CDE). Setiap isian diperiksa per kriteria lengkap dengan penjelasannya. Di halaman ini tercatat pemain terbaik dan juara setiap level.',
+    keywords: 'latihan BIM, BIM modeller, BIM coordinator, BIM manager, IFC, clash detection, CDE ISO 19650, BEP EIR, TIDP MIDP, Octonaut',
+    genre: 'Simulasi Building Information Modeling',
+    scns: () => BIM.ALL_SCNS,
+    paths: () => BIM.PATHS.map((p) => ({ name: `${p.icon || ''} ${p.name}`.trim(), scns: p.scns })),
+    levelName: (k) => (BIM.SCENARIOS[k] ? BIM.SCENARIOS[k].short || BIM.SCENARIOS[k].title : k),
+    badge: (id) => { const a = BIM.achievementById(id); return a ? `${a.icon} ${a.name}` : ''; },
     other: { href: '/wall-of-fame', text: 'Wall of Fame Project Sim' },
   },
 };

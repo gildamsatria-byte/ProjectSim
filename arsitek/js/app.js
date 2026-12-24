@@ -155,7 +155,7 @@ function viewHome() {
     <p class="muted small" style="margin:0">Raih skor minimal <b>${PASS_SCORE}</b> untuk membuka level berikutnya. Skor terbaik yang dipakai, jadi percobaan ulang tidak mengunci kembali level. Jalurnya mengikuti modul kisi-kisi DAI: tapak dan regulasi, aksesibilitas, keselamatan kebakaran, dan sustainability.</p>
     <div class="paths ars-paths">${PATHS.map(pathCard).join('')}</div>
     ${badges.length ? `<section class="card"><h3>Lencana saya</h3><div class="jr-badges">${badges.map((a) => `<span class="pill" title="${esc(a.desc)}">${a.icon} ${esc(a.name)}</span>`).join('')}</div></section>` : ''}
-    <section class="card small muted">Simulasi uji keselamatan kebakaran dari Jalur Arsitek octonaut.id kini menjadi jalur Keselamatan Kebakaran di sini, jadi skornya tersimpan di akun dan ikut Wall of Fame. Segera hadir: tata ruang dan zoning, struktur dan utilitas, serta praktik profesi. Ingin berlatih manajemen proyek? Buka <a href="/">Project Sim</a>.</section>
+    <section class="card small muted">Simulasi uji keselamatan kebakaran dari Jalur Arsitek octonaut.id kini menjadi jalur Keselamatan Kebakaran di sini, jadi skornya tersimpan di akun dan ikut Wall of Fame. Segera hadir: tata ruang dan zoning, struktur dan utilitas, serta praktik profesi. Ingin berlatih manajemen proyek atau BIM? Buka <a href="/">Project Sim</a> atau <a href="/bim/">BIMSim</a>.</section>
   </div>`;
 }
 

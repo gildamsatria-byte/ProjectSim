@@ -16,7 +16,7 @@ import { loginPage } from './_lib/loginPage.js';
 // karena Cloudflare Pages mengalihkan /privacy.html ke /privacy.
 // Halaman Wall of Fame publik (functions/wall-of-fame, functions/arsitek/wall-of-fame) dan sitemap juga publik,
 // juga saat GUEST_PLAY=off, karena dibaca mesin pencari.
-const FAME_PAGES = ['/wall-of-fame', '/arsitek/wall-of-fame'];
+const FAME_PAGES = ['/wall-of-fame', '/arsitek/wall-of-fame', '/bim/wall-of-fame'];
 const PUBLIC = new Set(['/privacy', '/privacy.html', '/favicon.ico', '/favicon.svg', '/robots.txt', '/sitemap.xml', '/assets/hero.svg', '/assets/fonts/plus-jakarta-sans-latin-wght-normal.woff2', ...FAME_PAGES]);
 
 /** Halaman masuk. Tamu dibawa ke sini saat ingin menyimpan skor; setelah login kembali ke `next`. */
@@ -59,13 +59,17 @@ export async function gate(request, env, nextFn) {
   // API menangani autentikasinya sendiri dan menambahkan header-nya sendiri.
   if (path === '/api' || path.startsWith('/api/')) return nextFn();
 
-  // Subdomain arsiteksim.* (bila dipasang sebagai custom domain proyek Pages yang sama) langsung membuka ArsitekSim.
+  // Subdomain arsiteksim.* atau bimsim.* (bila dipasang sebagai custom domain proyek Pages yang sama) langsung membuka ArsitekSim.
   if (url.hostname.startsWith('arsiteksim.') && path === '/' && (method === 'GET' || method === 'HEAD')) {
     return new Response(null, { status: 302, headers: { location: '/arsitek/' + url.search, 'cache-control': 'no-store', ...sec } });
   }
+  if (url.hostname.startsWith('bimsim.') && path === '/' && (method === 'GET' || method === 'HEAD')) {
+    return new Response(null, { status: 302, headers: { location: '/bim/' + url.search, 'cache-control': 'no-store', ...sec } });
+  }
   const isLogin = path === LOGIN_PATH;
   const next = isLogin ? safeNext(url.searchParams.get('next')) : path + url.search;
-  const app = next === '/arsitek' || next.startsWith('/arsitek/') || next.startsWith('/arsitek?') ? 'ars' : 'ps';
+  const under = (pre) => next === pre || next.startsWith(pre + '/') || next.startsWith(pre + '?');
+  const app = under('/arsitek') ? 'ars' : under('/bim') ? 'bim' : 'ps';
 
   if (method !== 'GET' && method !== 'HEAD') {
     return new Response('Metode tidak diizinkan.', { status: 405, headers: { allow: 'GET, HEAD', 'content-type': 'text/plain; charset=utf-8', ...sec } });
