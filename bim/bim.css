@@ -1,0 +1,38 @@
+/* BIMSim: memakai gaya ArsitekSim (arsitek.css), ditambah tabel keputusan, denah penanda, dan pratinjau nama. */
+.bim-paths { grid-template-columns: 1fr; }
+.bim-ico { font-size: 26px; line-height: 1; }
+.ars-tile .bim-ico { display: block; margin: 2px 0 4px; }
+.brief-ico.bim-ico { margin-right: 8px; }
+.bim-work { align-items: start; }
+.bim-rows { display: flex; flex-direction: column; gap: 10px; }
+.bim-row { border: 1px solid var(--glass-border, var(--line)); border-radius: 12px; padding: 10px 12px; background: rgba(255, 255, 255, .04); cursor: default; }
+.bim-row.done { border-color: rgba(127, 214, 174, .35); }
+.bim-row.focus { border-color: rgba(243, 213, 155, .75); box-shadow: 0 0 0 2px rgba(243, 213, 155, .18); }
+.bim-rh { display: flex; gap: 10px; align-items: flex-start; }
+.bim-rh > div { flex: 1 1 auto; min-width: 0; }
+.bim-no { flex: 0 0 auto; width: 26px; height: 26px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700; background: rgba(243, 213, 155, .9); color: #2A2210; }
+.bim-mark { font-weight: 800; font-size: 18px; }
+.bim-mark.ok { color: var(--green); }
+.bim-mark.bad { color: var(--red); }
+.bim-fields { display: flex; flex-wrap: wrap; gap: 8px 12px; margin-top: 8px; padding-left: 36px; }
+.bim-f { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); flex: 1 1 200px; min-width: 0; }
+.bim-f select { width: 100%; font: inherit; font-size: 14px; color: var(--ink); background: rgba(10, 14, 36, .55); border: 1px solid var(--glass-border, var(--line)); border-radius: 8px; padding: 7px 8px; }
+.bim-f.off { opacity: .45; }
+.bim-name { display: inline-block; margin-top: 4px; font-size: 12.5px; padding: 2px 8px; border-radius: 6px; background: rgba(127, 168, 240, .14); color: #CFE0FF; letter-spacing: .02em; }
+.bim-name i { color: var(--amber); font-style: normal; }
+.bim-info dl { margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: 6px 12px; font-size: 13.5px; }
+.bim-info dt { font-weight: 700; color: var(--gold); }
+.bim-info dd { margin: 0; color: var(--ink); }
+.bim-plan svg { width: 100%; height: auto; display: block; }
+.bim-plan .bim-site { fill: rgba(127, 168, 240, .06); stroke: rgba(160, 190, 255, .6); stroke-width: 2; }
+.bim-plan .bim-room { fill: none; stroke: rgba(160, 190, 255, .35); stroke-width: 1.2; }
+.bim-plan .bim-rt { fill: #9FB3DA; font-size: 11px; text-anchor: middle; dominant-baseline: middle; }
+.bim-plan .bim-pin { cursor: pointer; }
+.bim-plan .bim-pin circle { fill: #5B6787; stroke: #fff; stroke-width: 1.5; }
+.bim-plan .bim-pin.done circle { fill: #3E8F6C; }
+.bim-plan .bim-pin.flag circle { fill: #D9534F; }
+.bim-plan .bim-pin.focus circle { stroke: #F3D59B; stroke-width: 3.5; }
+.bim-plan .bim-pin text { fill: #fff; font-size: 12px; font-weight: 700; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+.bim-salah { margin: 6px 0; padding-left: 18px; font-size: 13.5px; }
+.bim-salah li { margin: 3px 0; }
+@media (max-width: 600px) { .bim-fields { padding-left: 0; } .bim-info dl { grid-template-columns: 1fr; } }

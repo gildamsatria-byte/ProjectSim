@@ -17,10 +17,11 @@ const LOGIN_ERRORS = {
   format: 'Login tidak lengkap. Coba lagi.',
 };
 
-// Teks halaman masuk per aplikasi. ArsitekSim (/arsitek/) memakai login yang sama dengan Project Sim.
+// Teks halaman masuk per aplikasi. ArsitekSim (/arsitek/) dan BIMSim (/bim/) memakai login yang sama dengan Project Sim.
 const APPS = {
   ps: { title: 'Project Sim', lede: 'Masuk dengan akun Gmail Anda untuk memainkan simulasi manajemen proyek ini.', home: '/' },
   ars: { title: 'ArsitekSim', lede: 'Masuk dengan akun Gmail Anda untuk berlatih skenario arsitek persiapan STRA: tapak dan regulasi, aksesibilitas, keselamatan kebakaran, dan sustainability.', home: '/arsitek/' },
+  bim: { title: 'BIMSim', lede: 'Masuk dengan akun Gmail Anda untuk berlatih peran BIM Modeller, BIM Coordinator, dan BIM Manager: review model, quality control, BEP, MIDP dan TIDP, serta koordinasi desain.', home: '/bim/' },
 };
 
 export function loginPage({ nonce, clientId, notice, loginError, app = 'ps' }) {
