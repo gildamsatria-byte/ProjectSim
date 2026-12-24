@@ -653,3 +653,4 @@ svg.site-plan { display: block; width: 100%; height: auto; background: #101A3C; 
 .sp-palbtn .ok { color: var(--green); font-weight: 700; }
 a.cloud-dot { color: var(--amber); text-decoration: none; }
 a.cloud-dot:hover { text-decoration: underline; }
+a.btn { text-decoration: none; display: inline-flex; align-items: center; }

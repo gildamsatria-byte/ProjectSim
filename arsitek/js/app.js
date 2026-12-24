@@ -570,7 +570,7 @@ function fameLevelEmpty(k) {
 }
 
 function viewFame() {
-  if (C.state === 'on' && !C.fame && C.fameState !== 'loading' && C.fameState !== 'error') loadFame();
+  if ((C.state === 'on' || isGuest()) && !C.fame && C.fameState !== 'loading' && C.fameState !== 'error') loadFame();
   const F = C.fame;
   let board;
   if (C.state !== 'on' && !isGuest()) board = `<section class="card"><h3>Papan peringkat</h3><p class="muted small">Wall of Fame membutuhkan penyimpanan akun. Saat ini skor hanya tersimpan di perangkat ini.</p><button class="btn" data-action="play" data-scn="${fameStartScn()}">Mulai bermain →</button></section>`;
