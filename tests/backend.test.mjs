@@ -310,11 +310,20 @@ test('gerbang GUEST_PLAY=off: cookie palsu diperlakukan seperti tanpa sesi', asy
   assert.match(await res.text(), /gsi\/client/);
 });
 
-test('gerbang: tanpa SESSION_SECRET gagal tertutup (503), meski ada cookie', async () => {
+test('gerbang GUEST_PLAY=off: tanpa SESSION_SECRET gagal tertutup (503), meski ada cookie', async () => {
   const cookie = await loginOk();
-  const { res, n } = await page('/', { cookie, headers: NAV, env: {} });
+  const { res, n } = await page('/', { cookie, headers: NAV, env: { GUEST_PLAY: 'off' } });
   assert.equal(res.status, 503);
   assert.equal(n.state.called, 0);
+});
+
+test('gerbang tamu: tanpa SESSION_SECRET aplikasi tetap untuk tamu, tetapi login ditutup (503)', async () => {
+  let { res, n } = await page('/', { headers: NAV, env: {} });
+  assert.equal(res.status, 200);
+  assert.equal(n.state.called, 1);
+  ({ res, n } = await page('/masuk?next=%2F', { headers: NAV, env: {} }));
+  assert.equal(res.status, 503);
+  assert.equal((await call('me', { cookie: await loginOk(), env: {} })).status, 401);
 });
 
 test('gerbang: metode selain GET/HEAD ke berkas statis ditolak 405', async () => {

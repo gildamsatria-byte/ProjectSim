@@ -223,7 +223,7 @@ Sama seperti LiteBIM: aplikasi harus di-host di **Cloudflare Pages** karena fold
   BreadcrumbList), lalu didaftarkan di `robots.txt` dan `sitemap.xml`. `GET /api/fame` dan `/api/ars-fame` tanpa login
   menjawab versi publik. Versi publik hanya berisi nama tampilan (nama depan + inisial), skor, level lulus, lencana,
   dan waktu; tanpa email, id akun, foto, atau tautan media sosial.
-- Gagal tertutup bila `SESSION_SECRET` belum diisi, CSP bernonce, HSTS, perlindungan CSRF, pembatas laju login.
+- Gagal tertutup bila `SESSION_SECRET` belum diisi (tidak ada yang bisa masuk; tamu tetap bisa main Level 1), CSP bernonce, HSTS, perlindungan CSRF, pembatas laju login.
 
 ### Langkah deploy
 

@@ -81,8 +81,9 @@ export async function gate(request, env, nextFn) {
     return withHeaders(isHtml(res) ? addNonceToInlineScripts(res, nonce) : res, sec);
   }
 
-  if (!secretReady(env)) {
-    // Gagal tertutup: tanpa SESSION_SECRET tidak ada yang boleh masuk, dan aplikasi tidak dikirim.
+  // Gagal tertutup: tanpa SESSION_SECRET tidak ada yang bisa masuk. Bila tamu boleh bermain, aplikasi tetap dikirim
+  // (tanpa sesi apa pun, readSession selalu null), sehingga hanya halaman masuk yang ditutup.
+  if (!secretReady(env) && (isLogin || !guestPlay(env))) {
     return new Response('Project Sim belum dikonfigurasi: SESSION_SECRET belum diisi di Cloudflare.', {
       status: 503,
       headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store', ...sec },
