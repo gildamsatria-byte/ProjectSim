@@ -14,6 +14,7 @@ import { handle } from '../functions/api/[[path]].js';
 import { signSession, COOKIE } from '../functions/_lib/auth.js';
 import { resetRateLimit } from '../functions/_lib/ratelimit.js';
 import { publicName } from '../functions/_lib/store.js';
+import { famePageHandler } from '../functions/_lib/famePage.js';
 
 const LEVELS = D.PATHS.find((p) => p.id === 'gedung').scns;
 const dp = () => JSON.parse(JSON.stringify(D.DEFAULT_PLAN));
@@ -469,6 +470,23 @@ test('API profil: foto JPEG kecil, tautan media sosial dinormalisasi, tampil di 
   assert.equal(row.photo, photoUrl);
   assert.equal(row.links.li, 'https://www.linkedin.com/in/sari-wulandari');
   assert.equal(r.json.levels.gedung[0].photo, photoUrl);
+
+  // tanpa login: Wall of Fame publik hanya nama tampilan dan skor, tanpa foto, tautan, atau email
+  r = await api(env, '', 'fame');
+  assert.equal(r.status, 200);
+  assert.equal(r.json.public, true);
+  const pub = r.json.players.find((p) => p.name === 'Sari W.');
+  assert.ok(pub && pub.passed === 1);
+  const pubText = JSON.stringify(r.json);
+  for (const bad of ['@', 'photo', 'links', 'linkedin', 'avatar', 'ref', 'sari.w']) assert.ok(!pubText.includes(bad), bad);
+  assert.equal((await api(env, '', 'avatar?p=x')).status, 401, 'foto tetap butuh login');
+  const page = await famePageHandler('ps')({ request: new Request('https://projectsim.test/wall-of-fame'), env });
+  const html = await page.text();
+  assert.equal(page.status, 200);
+  assert.ok(html.includes('<link rel="canonical" href="https://projectsim.test/wall-of-fame">'));
+  assert.ok(html.includes('application/ld+json'));
+  assert.ok(html.includes('Sari W.'));
+  for (const bad of ['@example.com', 'avatar', 'linkedin.com/in']) assert.ok(!html.includes(bad), bad);
 
   // foto bisa diambil pemain lain sebagai image/jpeg
   const res = await handle(new Request('https://projectsim.test' + photoUrl, { headers: { cookie: budi } }), env, { now: clock });

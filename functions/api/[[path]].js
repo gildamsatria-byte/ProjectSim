@@ -14,17 +14,17 @@
 //   POST /api/result        kirim rekaman permainan selesai; server memutar ulang dan menghitung skor sendiri.
 //                           Level Penataan Site Facility mengirim { scn, site } dan dinilai ulang dengan js/site.js.
 //   POST /api/profile       tampil atau sembunyi di Wall of Fame
-//   GET  /api/fame          Wall of Fame
+//   GET  /api/fame          Wall of Fame (tanpa login: versi publik, nama tampilan dan skor saja)
 //
 // ArsitekSim (/arsitek/) memakai login, profil, dan database yang sama, dengan papan peringkat sendiri:
 //   GET  /api/ars-progress  progres level dan pencapaian ArsitekSim
 //   POST /api/ars-result    kirim rancangan { scn, design }; server menilai ulang dengan arsitek/js/engine.js
-//   GET  /api/ars-fame      Wall of Fame ArsitekSim
+//   GET  /api/ars-fame      Wall of Fame ArsitekSim (tanpa login: versi publik)
 //
 // BIMSim (/bim/) memakai pola yang sama dengan awalan bim-:
 //   GET  /api/bim-progress  progres level dan pencapaian BIMSim
 //   POST /api/bim-result    kirim isian { scn, design }; server menilai ulang dengan bim/js/engine.js
-//   GET  /api/bim-fame      Wall of Fame BIMSim
+//   GET  /api/bim-fame      Wall of Fame BIMSim (tanpa login: versi publik)
 
 import { readSession, signSession, sessionCookie, verifyGoogleIdToken, isAllowed, isOwner, playerRef, secretReady } from '../_lib/auth.js';
 import { allow } from '../_lib/ratelimit.js';
@@ -157,7 +157,7 @@ async function loginRedirect(request, env, opts) {
   const back = (code, cookie) => new Response(null, {
     status: 303,
     headers: {
-      location: code ? '/?login_error=' + code : '/',
+      location: code ? '/masuk?login_error=' + code : '/',
       'cache-control': 'no-store',
       ...securityHeaders({ csp: false, env }),
       ...(cookie ? { 'set-cookie': cookie } : {}),
@@ -184,6 +184,7 @@ const nowMs = (now) => (now === undefined ? Date.now() : now);
 
 async function data(route, request, env, url, body, { fail, ok, now }) {
   const who = await readSession(request, env, now);
+  if (!who && (route === 'fame' || route === 'ars-fame' || route === 'bim-fame')) return publicFameRoute(route, request, env, { fail, ok, now });
   if (!who) return fail(401, 'Belum masuk.');
   const db = env && env.DB;
   if (!db || typeof db.prepare !== 'function') return fail(503, 'Penyimpanan cloud belum diaktifkan. Progres disimpan di perangkat ini saja.', { 'x-cloud': 'off' });
@@ -334,6 +335,21 @@ async function data(route, request, env, url, body, { fail, ok, now }) {
   } catch (e) {
     console.error('projectsim data', route, e && e.message);
     return fail(500, 'Penyimpanan cloud sedang bermasalah. Progres tetap tersimpan di perangkat ini.');
+  }
+}
+
+/** Wall of Fame tanpa login: nama tampilan dan skor saja (lihat store.publicFame). */
+async function publicFameRoute(route, request, env, { fail, ok, now }) {
+  const db = env && env.DB;
+  if (!db || typeof db.prepare !== 'function') return fail(503, 'Wall of Fame belum tersedia.', { 'x-cloud': 'off' });
+  const ip = request.headers.get('cf-connecting-ip') || 'anon';
+  if (!allow('fame|' + ip, { limit: 60, windowMs: 60 * 1000, now })) return fail(429, 'Terlalu banyak permintaan. Coba lagi sebentar lagi.', { 'retry-after': '60' });
+  try {
+    await store.ensureSchema(db);
+    const F = route === 'ars-fame' ? await store.publicFame(db, ARS.ALL_SCNS, 'ars') : route === 'bim-fame' ? await store.publicFame(db, BIM.ALL_SCNS, 'bim') : await store.publicFame(db, ALL_SCNS, 'ps');
+    return ok({ cloud: true, public: true, admin: false, ...F });
+  } catch (e) {
+    return fail(500, 'Wall of Fame tidak bisa dimuat.');
   }
 }
 

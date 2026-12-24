@@ -7,6 +7,7 @@ import {
   cleanHijau, hijauNumbers, SIDES, SIDE_NAME, SF, GLASS, WALL, COLOR, ROOF, SHADE, FIXTURE, WELL, OTTV_MAX,
 } from './engine.js';
 import * as cloud from '/js/cloud.js';
+import { loginUrl, cloudState, guestOpen, GUEST_LOCK, queue } from '/js/guest.js';
 import { SCN_ICON, HERO_ART } from './icons.js';
 import { mountKebakaran, showResult as showKebakaran } from './kebakaran-ui.js';
 
@@ -23,10 +24,16 @@ function save() { try { localStorage.setItem(KEY, JSON.stringify(L)); } catch (e
 /* ---------------- keadaan ---------------- */
 const C = { state: 'loading', levels: {}, achievements: [], me: null, fame: null, fameState: null };
 const S = { screen: 'home', scn: null, result: null, sent: null, drag: null, stale: false };
+// Rancangan yang diuji tamu (belum masuk). Dikirim ke /api/ars-result setelah login; server menilai ulang.
+const GUEST_RESULTS = queue('arsiteksim_pending_v1');
 
 const levels = () => (C.state === 'on' ? C.levels : summarizeLevels(L.rows));
 const owner = () => C.state === 'on' && !!(C.me && C.me.owner);
-const unlocked = (scn) => isUnlocked(scn, levels(), owner());
+// C.state 'guest' = belum masuk: Level 1 setiap jalur terbuka, skor disimpan di perangkat dan dikirim setelah login.
+const isGuest = () => C.state === 'guest';
+const unlocked = (scn) => (isGuest() ? guestOpen(levelInfo(scn).level) : isUnlocked(scn, levels(), owner()));
+const lockMsg = (scn) => { const { level } = levelInfo(scn); return isGuest() && isUnlocked(scn, levels()) ? GUEST_LOCK : `Raih skor ${PASS_SCORE} di Level ${level - 1}${isGuest() ? ', lalu masuk dengan Google' : ''}`; };
+const loginBtn = (label = 'Masuk dengan Google') => `<a class="btn" href="${esc(loginUrl())}">${esc(label)}</a>`;
 const myAch = () => (C.state === 'on' ? C.achievements.map((a) => a.id) : L.ach.map((a) => a.id));
 
 function blankDesign(scn) {
@@ -45,15 +52,20 @@ const draft = () => (L.drafts[S.scn] || (L.drafts[S.scn] = blankDesign(S.scn)));
 async function initCloud() {
   try {
     const r = await cloud.api('/api/ars-progress');
-    if (r.status === 200 && r.json && r.json.cloud) {
-      C.state = 'on'; C.levels = r.json.levels || {}; C.achievements = r.json.achievements || []; C.me = r.json.me || null;
-    } else C.state = 'off';
+    C.state = cloudState(r);
+    if (C.state === 'on') {
+      C.levels = r.json.levels || {}; C.achievements = r.json.achievements || []; C.me = r.json.me || null;
+      // skor yang diraih sebagai tamu sebelum masuk
+      const done = await GUEST_RESULTS.flush((rec) => cloud.api('/api/ars-result', rec));
+      const last = done[done.length - 1];
+      if (last) { C.levels = last.levels || C.levels; C.achievements = last.achievements || C.achievements; }
+    }
   } catch (e) { C.state = 'off'; }
   render();
 }
 
 async function loadFame() {
-  if (C.state !== 'on') return;
+  if (C.state !== 'on' && C.state !== 'guest') return; // tamu melihat versi publik (nama tampilan dan skor)
   C.fameState = 'loading';
   try {
     const r = await cloud.api('/api/ars-fame');
@@ -77,7 +89,8 @@ async function submit(scn, design, res) {
   const before = levels();
   const { fresh, after } = recordLocal(scn, res);
   const next = levelInfo(scn).next;
-  S.sent = { status: C.state === 'on' ? 'sending' : 'local', fresh, unlocked: next && isUnlocked(next, after) && !isUnlocked(next, before, owner()) ? next : null };
+  S.sent = { status: C.state === 'on' ? 'sending' : isGuest() ? 'guest' : 'local', fresh, unlocked: next && isUnlocked(next, after) && !isUnlocked(next, before, owner()) ? next : null };
+  if (isGuest()) GUEST_RESULTS.add({ scn, design: JSON.parse(JSON.stringify(design)) });
   if (C.state !== 'on') return;
   try {
     const r = await cloud.api('/api/ars-result', { scn, design });
@@ -104,7 +117,7 @@ function render() {
   window.scrollTo({ top: 0 });
 }
 
-const cloudDot = () => (C.state === 'on' ? '<span class="cloud-dot on" title="Skor tersimpan di akun Anda">☁ akun</span>' + (owner() ? ' <span class="cloud-dot on" title="Akun pemilik: semua level terbuka">🔓 mode pemilik</span>' : '') : C.state === 'off' ? '<span class="cloud-dot" title="Skor hanya tersimpan di perangkat ini">💾 lokal</span>' : '');
+const cloudDot = () => (C.state === 'on' ? '<span class="cloud-dot on" title="Skor tersimpan di akun Anda">☁ akun</span>' + (owner() ? ' <span class="cloud-dot on" title="Akun pemilik: semua level terbuka">🔓 mode pemilik</span>' : '') : C.state === 'off' ? '<span class="cloud-dot" title="Skor hanya tersimpan di perangkat ini">💾 lokal</span>' : isGuest() ? `<a class="cloud-dot" href="${esc(loginUrl())}" title="Anda bermain sebagai tamu. Masuk untuk menyimpan skor dan tampil di Wall of Fame">👤 tamu · masuk</a>` : '');
 const fameBtn = () => '<button class="linkbtn" data-action="fame" title="Wall of Fame dan pencapaian">🏆 Wall of Fame</button>';
 function renderTop() {
   top.innerHTML = cloudDot() + (S.screen === 'home' ? fameBtn() : S.screen === 'fame' ? '<button class="linkbtn" data-action="home">Menu</button>' : '<button class="linkbtn" data-action="home">Menu</button>' + fameBtn());
@@ -120,7 +133,7 @@ function viewHome() {
     const ok = unlocked(k);
     const l = lv[k];
     const pass = isPassed(k, lv);
-    const stat = !ok ? `<span class="tile-lock">🔒 Skor ${PASS_SCORE} di Level ${n - 1}</span>` : l && l.best >= 0 ? `<span class="tile-score ${pass ? 'pass' : ''}">${pass ? '✓ Lulus' : 'Belum lulus'} · terbaik ${l.best}</span>` : '<span class="tile-score">Belum dimainkan</span>';
+    const stat = !ok ? `<span class="tile-lock" title="${esc(lockMsg(k))}">🔒 ${isGuest() && isUnlocked(k, lv) ? 'Masuk untuk membuka' : `Skor ${PASS_SCORE} di Level ${n - 1}`}</span>` : l && l.best >= 0 ? `<span class="tile-score ${pass ? 'pass' : ''}">${pass ? '✓ Lulus' : 'Belum lulus'} · terbaik ${l.best}</span>` : '<span class="tile-score">Belum dimainkan</span>';
     return `<button class="ars-tile ${ok ? '' : 'is-locked'}" data-action="play" data-scn="${k}" ${ok ? '' : 'aria-disabled="true"'} aria-label="${ok ? 'Mainkan' : 'Terkunci:'} Level ${n} ${esc(sc.title)}">
       <span class="tile-badge">Level ${n}</span><span class="tile-ico">${SCN_ICON[k] || ''}</span><span class="ars-tile-t">${esc(sc.title)}</span><span class="muted small">${esc(sc.short)}</span>${stat}</button>`;
   };
@@ -138,6 +151,7 @@ function viewHome() {
       <p>Latihan skenario arsitek: Anda menerima brief dan aturan, lalu merancang sendiri. Sistem memeriksa rancangan terhadap KRK dan Permen PUPR, memberi skor 0 sampai 100, dan menjelaskan setiap kriteria beserta acuannya.</p>
       <div class="row small"><span class="pill">${passed} dari ${ALL_SCNS.length} level lulus</span><span class="pill">${badges.length} lencana</span>${C.state === 'off' ? '<span class="pill gray">Skor tersimpan di perangkat ini</span>' : ''}<span class="spacer"></span><button class="btn ghost" data-action="fame">🏆 Wall of Fame</button></div>
     </section>
+    ${isGuest() ? `<section class="card row guest-cta"><div style="flex:1 1 320px"><span class="pill amber">👤 Main sebagai tamu</span><div class="muted small" style="margin-top:4px">Level 1 setiap jalur bisa langsung dimainkan tanpa login. Masuk dengan Google untuk menyimpan skor ke Wall of Fame, membuka level berikutnya, dan lanjut di perangkat lain. Rancangan dan skor Anda sebagai tamu ikut tersimpan.</div></div>${loginBtn()}</section>` : ''}
     <p class="muted small" style="margin:0">Raih skor minimal <b>${PASS_SCORE}</b> untuk membuka level berikutnya. Skor terbaik yang dipakai, jadi percobaan ulang tidak mengunci kembali level. Jalurnya mengikuti modul kisi-kisi DAI: tapak dan regulasi, aksesibilitas, keselamatan kebakaran, dan sustainability.</p>
     <div class="paths ars-paths">${PATHS.map(pathCard).join('')}</div>
     ${badges.length ? `<section class="card"><h3>Lencana saya</h3><div class="jr-badges">${badges.map((a) => `<span class="pill" title="${esc(a.desc)}">${a.icon} ${esc(a.name)}</span>`).join('')}</div></section>` : ''}
@@ -483,11 +497,11 @@ function renderResult() {
   const sent = S.sent || {};
   const next = sent.unlocked;
   const fresh = (sent.fresh || []).map(achievementById).filter(Boolean);
-  const status = sent.status === 'sending' ? '<span class="pill gray">Mengirim ke akun…</span>' : sent.status === 'ok' ? `<span class="pill green">☁ Tercatat di akun${sent.total != null && sent.total !== R.total ? ` (skor server ${sent.total})` : ''}</span>` : sent.status === 'error' ? `<span class="pill red">${esc(sent.error)}</span>` : '<span class="pill gray">💾 Tersimpan di perangkat ini</span>';
+  const status = sent.status === 'sending' ? '<span class="pill gray">Mengirim ke akun…</span>' : sent.status === 'ok' ? `<span class="pill green">☁ Tercatat di akun${sent.total != null && sent.total !== R.total ? ` (skor server ${sent.total})` : ''}</span>` : sent.status === 'error' ? `<span class="pill red">${esc(sent.error)}</span>` : sent.status === 'guest' ? `<span class="pill amber">👤 Skor tamu tersimpan di perangkat ini</span> <span>Masuk dengan Google untuk menyimpan skor ini ke Wall of Fame${R.passed && levelInfo(S.scn).next ? ` dan membuka Level ${levelInfo(S.scn).level + 1}` : ''}.</span>` : '<span class="pill gray">💾 Tersimpan di perangkat ini</span>';
   const nextScn = levelInfo(S.scn).next;
   box.innerHTML = `<section class="card ars-score ${R.passed ? 'pass' : 'fail'}">
     <div class="row"><div class="ars-big">${R.total}<small>/100</small></div><div><div class="ars-grade">Nilai ${R.grade} · ${R.passed ? '✓ Lulus' : `Belum lulus (ambang ${PASS_SCORE})`}</div><div class="row small" style="margin-top:4px">${status}</div></div><span class="spacer"></span>
-      ${nextScn && (next || isUnlocked(nextScn, levels(), owner())) ? `<button class="btn" data-action="play" data-scn="${nextScn}">Level berikutnya →</button>` : ''}${R.passed && C.state === 'on' ? '<button class="btn ghost" data-action="fame">🏆 Wall of Fame</button>' : ''}<button class="btn ghost" data-action="home">Menu</button></div>
+      ${nextScn && (next || isUnlocked(nextScn, levels(), owner())) ? `<button class="btn" data-action="play" data-scn="${nextScn}">Level berikutnya →</button>` : ''}${sent.status === 'guest' ? loginBtn(R.passed ? 'Masuk & simpan skor' : 'Masuk dengan Google') : ''}${R.passed && C.state === 'on' ? '<button class="btn ghost" data-action="fame">🏆 Wall of Fame</button>' : ''}<button class="btn ghost" data-action="home">Menu</button></div>
     ${R.capped ? `<p class="ars-cap">⚠ ${esc(R.capped)}</p>` : ''}
     ${next ? `<p class="ars-unlock">🔓 Level ${levelInfo(next).level} terbuka: <b>${esc(SCENARIOS[next].title)}</b></p>` : ''}
     ${fresh.length ? `<div class="new-ach">${fresh.map((a) => `<span class="pill" title="${esc(a.desc)}">${a.icon} ${esc(a.name)}</span>`).join('')}</div>` : ''}
@@ -551,15 +565,15 @@ function fameChallenge() {
 
 /** Baris juara level yang masih kosong: ajak bermain level itu, atau tunjukkan syarat bukanya. */
 function fameLevelEmpty(k) {
-  if (!unlocked(k)) { const { level } = levelInfo(k); return `<span class="muted small">Belum ada yang tercatat. 🔒 Raih skor ${PASS_SCORE} di Level ${level - 1} untuk membuka.</span>`; }
+  if (!unlocked(k)) return `<span class="muted small">Belum ada yang tercatat. 🔒 ${esc(lockMsg(k))}.</span>`;
   return `<span class="fame-lv-empty"><span class="muted small">Belum ada yang tercatat. Jadilah yang pertama!</span> <button class="linkbtn" data-action="play" data-scn="${k}">Main level ini →</button></span>`;
 }
 
 function viewFame() {
-  if (C.state === 'on' && !C.fame && C.fameState !== 'loading' && C.fameState !== 'error') loadFame();
+  if ((C.state === 'on' || isGuest()) && !C.fame && C.fameState !== 'loading' && C.fameState !== 'error') loadFame();
   const F = C.fame;
   let board;
-  if (C.state !== 'on') board = `<section class="card"><h3>Papan peringkat</h3><p class="muted small">Wall of Fame membutuhkan penyimpanan akun. Saat ini skor hanya tersimpan di perangkat ini.</p><button class="btn" data-action="play" data-scn="${fameStartScn()}">Mulai bermain →</button></section>`;
+  if (C.state !== 'on' && !isGuest()) board = `<section class="card"><h3>Papan peringkat</h3><p class="muted small">Wall of Fame membutuhkan penyimpanan akun. Saat ini skor hanya tersimpan di perangkat ini.</p><button class="btn" data-action="play" data-scn="${fameStartScn()}">Mulai bermain →</button></section>`;
   else if (!F) board = `<section class="card"><h3>Papan peringkat</h3><p class="muted small">${C.fameState === 'error' ? 'Wall of Fame tidak bisa dimuat. Coba lagi nanti.' : 'Memuat Wall of Fame…'}</p></section>`;
   else {
     const players = F.players.length ? `<table class="fame-table"><thead><tr><th>#</th><th>Arsitek</th><th class="num">Level lulus</th><th class="num">Total poin</th><th class="num">Lencana</th></tr></thead><tbody>
@@ -572,7 +586,8 @@ function viewFame() {
   const mine = new Set(myAch());
   const lv = levels();
   return `<div class="stack">
-    <section class="card row fame-head"><div><div class="kicker">OCTONAUT ARSITEKSIM</div><h1 style="margin:2px 0">🏆 Wall of Fame</h1><p class="muted" style="margin:0">Arsitek terbaik, juara tiap level, dan pencapaian terbaru. Yang tampil hanya nama depan dan inisial, serta foto bila Anda mengisinya. Email tidak pernah ditampilkan.</p></div><span class="spacer"></span><button class="btn ghost" data-action="home">Kembali ke menu</button></section>
+    <section class="card row fame-head"><div><div class="kicker">OCTONAUT ARSITEKSIM</div><h1 style="margin:2px 0">🏆 Wall of Fame</h1><p class="muted" style="margin:0">Arsitek terbaik, juara tiap level, dan pencapaian terbaru. Yang tampil hanya nama depan dan inisial, serta foto bila Anda mengisinya (foto hanya terlihat oleh pemain yang masuk). Email tidak pernah ditampilkan. Papan ini juga bisa dibuka tanpa login di <a href="/arsitek/wall-of-fame">projectsim.octonaut.id/arsitek/wall-of-fame</a>.</p></div><span class="spacer"></span><button class="btn ghost" data-action="home">Kembali ke menu</button></section>
+    ${isGuest() ? `<section class="card row guest-cta"><div style="flex:1 1 320px"><b>Mau namamu ada di sini?</b><div class="muted small">Mainkan Level 1 tanpa login, raih skor minimal ${PASS_SCORE}, lalu masuk dengan Google untuk menyimpan skor ke Wall of Fame.</div></div>${loginBtn()}</section>` : ''}
     ${C.state === 'on' ? `<label class="toggle fame-opt"><input type="checkbox" data-action="show-fame" ${show ? 'checked' : ''}><span><b>Tampilkan saya di Wall of Fame</b><br><span class="small muted">Pengaturan ini berlaku juga di Project Sim. Foto dan tautan media sosial diatur di <a href="/">Wall of Fame Project Sim</a>.</span></span></label>` : ''}
     ${board}
     <section class="card"><h3>Semua lencana (${mine.size} dari ${ACHIEVEMENTS.length})</h3><div class="ars-badges">${ACHIEVEMENTS.map((a) => `<div class="ars-badge ${mine.has(a.id) ? 'on' : ''}"><span class="ico">${a.icon}</span><div><b>${esc(a.name)}</b><div class="small muted">${esc(a.desc)}</div></div></div>`).join('')}</div></section>
@@ -592,7 +607,11 @@ document.addEventListener('click', (e) => {
   else if (a === 'play') {
     const scn = b.dataset.scn;
     if (!SCENARIOS[scn]) return;
-    if (!unlocked(scn)) { const { level } = levelInfo(scn); alertNote(`Level ${level} masih terkunci. Raih skor ${PASS_SCORE} di Level ${level - 1} lebih dulu.`); return; }
+    if (!unlocked(scn)) {
+      const { level } = levelInfo(scn);
+      if (isGuest()) { S.screen = 'home'; render(); alertNote(`Level ${level} terbuka untuk pemain yang sudah masuk. Sebagai tamu, Anda bisa memainkan Level 1 setiap jalur. Masuk dengan Google untuk membuka level berikutnya.`); return; }
+      alertNote(`Level ${level} masih terkunci. Raih skor ${PASS_SCORE} di Level ${level - 1} lebih dulu.`); return;
+    }
     S.screen = 'play'; S.scn = scn; S.result = null; S.stale = false; S.sent = null; render();
   } else if (a === 'test') runTest();
   else if (a === 'reset') { L.drafts[S.scn] = blankDesign(S.scn); save(); S.result = null; render(); }

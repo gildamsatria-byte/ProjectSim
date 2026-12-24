@@ -8,6 +8,7 @@ import { handle } from '../functions/api/[[path]].js';
 import { signSession, COOKIE } from '../functions/_lib/auth.js';
 import { resetRateLimit } from '../functions/_lib/ratelimit.js';
 import { gate } from '../functions/_middleware.js';
+import { famePageHandler } from '../functions/_lib/famePage.js';
 
 const key = (k) => B.answerKey(k);
 const clone = (x) => JSON.parse(JSON.stringify(x));
@@ -191,15 +192,33 @@ test('API BIMSim: skor dari server, level terkunci, papan peringkat terpisah dar
   // tanpa login ditolak
   r = await api(env, '', 'bim-progress');
   assert.equal(r.status, 401);
+
+  // Wall of Fame publik: tanpa login hanya nama tampilan dan skor
+  r = await api(env, '', 'bim-fame');
+  assert.equal(r.status, 200);
+  assert.equal(r.json.public, true);
+  assert.equal(r.json.players[0].name, 'Budi S.');
+  assert.ok(!JSON.stringify(r.json).includes('@'));
+  const page = await famePageHandler('bim')({ request: new Request('https://projectsim.test/bim/wall-of-fame'), env });
+  const html = await page.text();
+  assert.ok(html.includes('<link rel="canonical" href="https://projectsim.test/bim/wall-of-fame">'));
+  assert.ok(html.includes('Budi S.'));
+  assert.ok(!html.includes('@example.com'));
 });
 
-test('halaman masuk /bim/ bermerek BIMSim, subdomain bimsim diarahkan ke /bim/', async () => {
+test('halaman masuk untuk /bim/ bermerek BIMSim, subdomain bimsim diarahkan ke /bim/', async () => {
   const env = { SESSION_SECRET: SECRET };
-  const nav = (url) => gate(new Request(url, { headers: { 'sec-fetch-dest': 'document' } }), env, async () => new Response('app'));
-  const res = await nav('https://projectsim.octonaut.id/bim/');
-  const html = await res.text();
+  const nav = (url, e = env) => gate(new Request(url, { headers: { 'sec-fetch-dest': 'document' } }), e, async () => new Response('app'));
+  let res = await nav('https://projectsim.octonaut.id/masuk?next=%2Fbim%2F');
+  let html = await res.text();
   assert.ok(html.includes('<h1>BIMSim</h1>'));
   assert.ok(html.includes('data-home="/bim/"'));
+  // tamu langsung mendapat aplikasi BIMSim (Level 1 bisa dimainkan)
+  res = await nav('https://projectsim.octonaut.id/bim/');
+  assert.equal(await res.text(), 'app');
+  // GUEST_PLAY=off: halaman /bim/ sendiri yang menampilkan login bermerek BIMSim
+  res = await nav('https://projectsim.octonaut.id/bim/', { ...env, GUEST_PLAY: 'off' });
+  assert.ok((await res.text()).includes('<h1>BIMSim</h1>'));
   const red = await nav('https://bimsim.octonaut.id/');
   assert.equal(red.status, 302);
   assert.equal(red.headers.get('location'), '/bim/');

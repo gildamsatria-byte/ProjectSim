@@ -6,12 +6,15 @@ import {
   ACHIEVEMENTS, achievementById, achievementsFor, colsOf, colActive, clean,
 } from './engine.js';
 import * as cloud from '/js/cloud.js';
+import { loginUrl, cloudState, guestOpen, queue } from '/js/guest.js';
 
 const KEY = 'bimsim_v1';
 // Mode tamu: bila server menjawab 401 (belum masuk), hanya Level 1 tiap peran yang bisa dimainkan dan skor disimpan
 // di perangkat. Login diminta saat pemain ingin menyimpan skor ke Wall of Fame. Alamat halaman masuk mengikuti
-// mekanisme tamu bersama Project Sim dan ArsitekSim.
-const LOGIN_URL = '/bim/?masuk=1';
+// mekanisme tamu bersama Project Sim dan ArsitekSim (js/guest.js): /masuk?next=<halaman ini>.
+const LOGIN_URL = loginUrl('/bim/');
+// Isian yang diperiksa tamu. Dikirim ke /api/bim-result setelah login; server menilai ulang.
+const GUEST_RESULTS = queue('bimsim_pending_v1');
 const app = document.getElementById('app');
 const top = document.getElementById('topinfo');
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -28,7 +31,7 @@ const S = { screen: 'home', scn: null, result: null, sent: null, stale: false, f
 const levels = () => (C.state === 'on' ? C.levels : summarizeLevels(L.rows));
 const owner = () => C.state === 'on' && !!(C.me && C.me.owner);
 const guest = () => C.state === 'guest';
-const unlocked = (scn) => (guest() ? levelInfo(scn).level === 1 : isUnlocked(scn, levels(), owner()));
+const unlocked = (scn) => (guest() ? guestOpen(levelInfo(scn).level) : isUnlocked(scn, levels(), owner()));
 const myAch = () => (C.state === 'on' ? C.achievements.map((a) => a.id) : L.ach.map((a) => a.id));
 const draft = () => (L.drafts[S.scn] || (L.drafts[S.scn] = clean(SCENARIOS[S.scn], {})));
 
@@ -36,15 +39,20 @@ const draft = () => (L.drafts[S.scn] || (L.drafts[S.scn] = clean(SCENARIOS[S.scn
 async function initCloud() {
   try {
     const r = await cloud.api('/api/bim-progress');
-    if (r.status === 200 && r.json && r.json.cloud) {
-      C.state = 'on'; C.levels = r.json.levels || {}; C.achievements = r.json.achievements || []; C.me = r.json.me || null;
-    } else C.state = r.status === 401 ? 'guest' : 'off';
+    C.state = cloudState(r);
+    if (C.state === 'on') {
+      C.levels = r.json.levels || {}; C.achievements = r.json.achievements || []; C.me = r.json.me || null;
+      // skor yang diraih sebagai tamu sebelum masuk
+      const done = await GUEST_RESULTS.flush((rec) => cloud.api('/api/bim-result', rec));
+      const last = done[done.length - 1];
+      if (last) { C.levels = last.levels || C.levels; C.achievements = last.achievements || C.achievements; }
+    }
   } catch (e) { C.state = 'off'; }
   render();
 }
 
 async function loadFame() {
-  if (C.state !== 'on') return;
+  if (C.state !== 'on' && !guest()) return; // tamu melihat versi publik (nama tampilan dan skor)
   C.fameState = 'loading';
   try {
     const r = await cloud.api('/api/bim-fame');
@@ -69,6 +77,7 @@ async function submit(scn, design, res) {
   const { fresh, after } = recordLocal(scn, res);
   const next = levelInfo(scn).next;
   S.sent = { status: C.state === 'on' ? 'sending' : guest() ? 'guest' : 'local', fresh, unlocked: !guest() && next && isUnlocked(next, after) && !isUnlocked(next, before, owner()) ? next : null };
+  if (guest()) GUEST_RESULTS.add({ scn, design: JSON.parse(JSON.stringify(design)) });
   if (C.state !== 'on') return;
   try {
     const r = await cloud.api('/api/bim-result', { scn, design });
@@ -311,11 +320,11 @@ function fameLevelEmpty(k) {
 }
 
 function viewFame() {
-  if (C.state === 'on' && !C.fame && C.fameState !== 'loading' && C.fameState !== 'error') loadFame();
+  if ((C.state === 'on' || guest()) && !C.fame && C.fameState !== 'loading' && C.fameState !== 'error') loadFame();
   const F = C.fame;
   let board;
-  if (guest()) board = guestNote('Wall of Fame hanya untuk pemain yang masuk.');
-  else if (C.state !== 'on') board = `<section class="card"><h3>Papan peringkat</h3><p class="muted small">Wall of Fame membutuhkan penyimpanan akun. Saat ini skor hanya tersimpan di perangkat ini.</p><button class="btn" data-action="play" data-scn="${fameStartScn()}">Mulai bermain →</button></section>`;
+  const guestCta = guest() ? guestNote('Mau namamu ada di sini?') : '';
+  if (C.state !== 'on' && !guest()) board = `<section class="card"><h3>Papan peringkat</h3><p class="muted small">Wall of Fame membutuhkan penyimpanan akun. Saat ini skor hanya tersimpan di perangkat ini.</p><button class="btn" data-action="play" data-scn="${fameStartScn()}">Mulai bermain →</button></section>`;
   else if (!F) board = `<section class="card"><h3>Papan peringkat</h3><p class="muted small">${C.fameState === 'error' ? 'Wall of Fame tidak bisa dimuat. Coba lagi nanti.' : 'Memuat Wall of Fame…'}</p></section>`;
   else {
     const players = F.players.length ? `<table class="fame-table"><thead><tr><th>#</th><th>Pemain</th><th class="num">Level lulus</th><th class="num">Total poin</th><th class="num">Lencana</th></tr></thead><tbody>
@@ -330,6 +339,7 @@ function viewFame() {
   return `<div class="stack">
     <section class="card row fame-head"><div><div class="kicker">OCTONAUT BIMSIM</div><h1 style="margin:2px 0">🏆 Wall of Fame</h1><p class="muted" style="margin:0">Profesional BIM terbaik, juara tiap level, dan pencapaian terbaru. Yang tampil hanya nama depan dan inisial, serta foto bila Anda mengisinya. Email tidak pernah ditampilkan.</p></div><span class="spacer"></span><button class="btn ghost" data-action="home">Kembali ke menu</button></section>
     ${C.state === 'on' ? `<label class="toggle fame-opt"><input type="checkbox" data-action="show-fame" ${show ? 'checked' : ''}><span><b>Tampilkan saya di Wall of Fame</b><br><span class="small muted">Pengaturan ini berlaku juga di Project Sim dan ArsitekSim. Foto dan tautan media sosial diatur di <a href="/">Wall of Fame Project Sim</a>.</span></span></label>` : ''}
+    ${guestCta}
     ${board}
     <section class="card"><h3>Semua lencana (${mine.size} dari ${ACHIEVEMENTS.length})</h3><div class="ars-badges">${ACHIEVEMENTS.map((a) => `<div class="ars-badge ${mine.has(a.id) ? 'on' : ''}"><span class="ico">${a.icon}</span><div><b>${esc(a.name)}</b><div class="small muted">${esc(a.desc)}</div></div></div>`).join('')}</div></section>
     <section class="card"><h3>Skor terbaik saya per level</h3>

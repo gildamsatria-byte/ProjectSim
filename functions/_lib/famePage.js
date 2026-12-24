@@ -1,0 +1,197 @@
+// Halaman Wall of Fame publik yang dirender di server, untuk pengunjung tanpa login dan mesin pencari.
+//
+// Isinya hanya nama tampilan pemain (nama depan dan inisial), skor, jumlah level lulus, dan lencana
+// (store.publicFame). Tidak ada email, id akun, foto, atau tautan media sosial.
+//
+// Menambah gim baru (mis. BIMSim): tambahkan satu entri di FAME_APPS (judul, deskripsi, jalur, nama level, kunci
+// app di store.fame), lalu buat berkas functions/<jalur>/wall-of-fame/index.js berisi
+//   export const onRequestGet = famePageHandler('<kunci>');
+// dan tambahkan alamatnya ke PUBLIC di functions/_middleware.js, robots.txt, dan sitemap.xml.
+
+import * as store from './store.js';
+import { PATHS, SCENARIOS } from '../../js/data.js';
+import { achievementById } from '../../js/progress.js';
+import * as ARS from '../../arsitek/js/engine.js';
+import * as BIM from '../../bim/js/engine.js';
+
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+
+export const FAME_APPS = {
+  ps: {
+    store: 'ps',
+    name: 'Project Sim',
+    path: '/wall-of-fame',
+    play: '/',
+    title: 'Wall of Fame Project Sim: Papan Peringkat Game Simulasi Manajemen Proyek Konstruksi',
+    h1: 'Wall of Fame Project Sim',
+    description: 'Papan peringkat pemain Project Sim, game simulasi manajemen proyek konstruksi gratis dari Octonaut Academy. Lihat skor terbaik tiap level Gedung Tinggi, Jalan & Jembatan, Bendungan, Erection Girder, dan Site Facility.',
+    intro: 'Project Sim adalah game simulasi manajemen proyek konstruksi berbahasa Indonesia. Pemain berperan sebagai Project Manager, Kepala Lapangan, atau Manajer Gudang, menyusun jadwal dan risk register, lalu menghadapi masalah lapangan minggu demi minggu. Setiap keputusan dinilai dengan kurva S, EVM (SPI dan CPI), mutu, K3, dan logistik. Di halaman ini tercatat pemain terbaik dan juara setiap level.',
+    keywords: 'simulasi manajemen proyek, game manajemen proyek konstruksi, project manager konstruksi, kurva S, EVM, SPI CPI, K3 konstruksi, latihan site manager, Octonaut',
+    genre: 'Simulasi manajemen proyek konstruksi',
+    scns: () => PATHS.flatMap((p) => p.scns),
+    paths: () => PATHS.map((p) => ({ name: p.name, scns: p.scns })),
+    levelName: (k) => (SCENARIOS[k] && SCENARIOS[k].scenario ? SCENARIOS[k].scenario.short : k),
+    badge: (id) => { const a = achievementById(id); return a ? `${a.icon} ${a.name}` : ''; },
+    other: { href: '/arsitek/wall-of-fame', text: 'Wall of Fame ArsitekSim' },
+  },
+  ars: {
+    store: 'ars',
+    name: 'ArsitekSim',
+    path: '/arsitek/wall-of-fame',
+    play: '/arsitek/',
+    title: 'Wall of Fame ArsitekSim: Peringkat Latihan Arsitek dan Persiapan STRA',
+    h1: 'Wall of Fame ArsitekSim',
+    description: 'Papan peringkat ArsitekSim, latihan arsitek gratis untuk persiapan STRA dari Octonaut Academy: KDB, KLB, KDH dan GSB, aksesibilitas, keselamatan kebakaran, dan bangunan gedung hijau.',
+    intro: 'ArsitekSim adalah latihan skenario arsitek berbahasa Indonesia untuk persiapan STRA. Pemain menerima brief dan aturan, merancang sendiri, lalu rancangannya diperiksa per kriteria lengkap dengan acuan peraturan: tapak dan regulasi (KDB, KLB, KDH, GSB), aksesibilitas (ram, toilet, parkir disabilitas), keselamatan kebakaran (eksit dan jarak tempuh), serta sustainability (OTTV dan bangunan gedung hijau). Di halaman ini tercatat arsitek terbaik dan juara setiap level.',
+    keywords: 'latihan STRA arsitek, simulasi arsitek, KDB KLB KDH GSB, aksesibilitas bangunan, keselamatan kebakaran gedung, OTTV, bangunan gedung hijau, Octonaut',
+    genre: 'Simulasi desain arsitektur',
+    scns: () => ARS.ALL_SCNS,
+    paths: () => ARS.PATHS.map((p) => ({ name: `${p.icon || ''} ${p.name}`.trim(), scns: p.scns })),
+    levelName: (k) => (ARS.SCENARIOS[k] ? ARS.SCENARIOS[k].short : k),
+    badge: (id) => { const a = ARS.achievementById(id); return a ? `${a.icon} ${a.name}` : ''; },
+    other: { href: '/wall-of-fame', text: 'Wall of Fame Project Sim' },
+  },
+  bim: {
+    store: 'bim',
+    name: 'BIMSim',
+    path: '/bim/wall-of-fame',
+    play: '/bim/',
+    title: 'Wall of Fame BIMSim: Peringkat Latihan BIM Modeller, Coordinator, dan Manager',
+    h1: 'Wall of Fame BIMSim',
+    description: 'Papan peringkat BIMSim, latihan BIM gratis berbahasa Indonesia dari Octonaut Academy untuk peran BIM Modeller, BIM Coordinator, dan BIM Manager: IFC, clash detection, CDE, BEP, TIDP dan MIDP.',
+    intro: 'BIMSim adalah latihan peran BIM berbahasa Indonesia. Pemain memilih jalur BIM Modeller (kelas dan properti IFC, cek model, penamaan container), BIM Coordinator (memilah clash, QC container di CDE, review model terfederasi, LOIN), atau BIM Manager (BEP yang menjawab EIR, TIDP dan MIDP, alur persetujuan CDE). Setiap isian diperiksa per kriteria lengkap dengan penjelasannya. Di halaman ini tercatat pemain terbaik dan juara setiap level.',
+    keywords: 'latihan BIM, BIM modeller, BIM coordinator, BIM manager, IFC, clash detection, CDE ISO 19650, BEP EIR, TIDP MIDP, Octonaut',
+    genre: 'Simulasi Building Information Modeling',
+    scns: () => BIM.ALL_SCNS,
+    paths: () => BIM.PATHS.map((p) => ({ name: `${p.icon || ''} ${p.name}`.trim(), scns: p.scns })),
+    levelName: (k) => (BIM.SCENARIOS[k] ? BIM.SCENARIOS[k].short || BIM.SCENARIOS[k].title : k),
+    badge: (id) => { const a = BIM.achievementById(id); return a ? `${a.icon} ${a.name}` : ''; },
+    other: { href: '/wall-of-fame', text: 'Wall of Fame Project Sim' },
+  },
+};
+
+const fmtDate = (ms) => {
+  if (!ms) return '';
+  try { return new Date(ms).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Jakarta' }); } catch (e) { return ''; }
+};
+
+/** HTML lengkap halaman Wall of Fame publik. F = hasil store.publicFame, atau null bila database belum tersedia. */
+export function famePageHtml(key, F, origin) {
+  const A = FAME_APPS[key];
+  const url = origin + A.path;
+  const players = (F && F.players) || [];
+  const lv = (F && F.levels) || {};
+  const recent = ((F && F.recent) || []).slice(0, 10);
+
+  const table = players.length
+    ? `<table><caption>Peringkat pemain ${esc(A.name)}</caption><thead><tr><th scope="col">#</th><th scope="col">Pemain</th><th scope="col" class="n">Level lulus</th><th scope="col" class="n">Total poin</th><th scope="col" class="n">Lencana</th></tr></thead><tbody>
+${players.map((p) => `<tr><td>${p.rank <= 3 ? ['🥇', '🥈', '🥉'][p.rank - 1] : p.rank}</td><td>${esc(p.name)}</td><td class="n">${p.passed}</td><td class="n">${p.points}</td><td class="n">${p.badges}</td></tr>`).join('\n')}
+</tbody></table>`
+    : `<p class="empty">Belum ada pemain yang tercatat. Jadilah yang pertama!</p>`;
+
+  const champs = A.paths().map((p) => `<section class="path"><h3>${esc(p.name)}</h3><ol class="lv">
+${p.scns.map((k, i) => { const list = lv[k] || []; return `<li><span class="lvn">Level ${i + 1}: ${esc(A.levelName(k))}</span> ${list.length ? list.map((x, j) => `<span class="champ">${['🥇', '🥈', '🥉'][j]} ${esc(x.name)} <b>${x.best}</b></span>`).join(' ') : '<span class="muted">Belum ada juara</span>'}</li>`; }).join('\n')}
+</ol></section>`).join('\n');
+
+  const rec = recent.length
+    ? `<ul class="recent">${recent.map((r) => `<li>${esc(r.name)} meraih <b>${esc(A.badge(r.id) || r.id)}</b>${r.at ? ` <span class="muted">· ${esc(fmtDate(r.at))}</span>` : ''}</li>`).join('')}</ul>`
+    : '<p class="muted">Belum ada pencapaian yang tercatat.</p>';
+
+  const ld = [
+    {
+      '@context': 'https://schema.org', '@type': 'WebPage', name: A.title, description: A.description, url, inLanguage: 'id-ID',
+      isPartOf: { '@type': 'WebSite', name: 'Octonaut Academy', url: 'https://octonaut.id/' },
+      about: { '@type': 'VideoGame', name: A.name, url: origin + A.play, genre: A.genre, inLanguage: 'id-ID', isAccessibleForFree: true, gamePlatform: 'Web browser', applicationCategory: 'Game', publisher: { '@type': 'Organization', name: 'Octonaut', url: 'https://octonaut.id/' } },
+      mainEntity: { '@type': 'ItemList', name: `Peringkat pemain ${A.name}`, numberOfItems: players.length, itemListElement: players.slice(0, 10).map((p) => ({ '@type': 'ListItem', position: p.rank, name: `${p.name}: ${p.passed} level lulus, ${p.points} poin` })) },
+    },
+    {
+      '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: [
+        { '@type': 'ListItem', position: 1, name: 'Octonaut', item: 'https://octonaut.id/' },
+        { '@type': 'ListItem', position: 2, name: A.name, item: origin + A.play },
+        { '@type': 'ListItem', position: 3, name: 'Wall of Fame', item: url },
+      ],
+    },
+  ];
+
+  return `<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(A.title)}</title>
+<meta name="description" content="${esc(A.description)}">
+<meta name="keywords" content="${esc(A.keywords)}">
+<meta name="robots" content="index, follow">
+<link rel="canonical" href="${esc(url)}">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="id_ID">
+<meta property="og:site_name" content="Octonaut Academy">
+<meta property="og:title" content="${esc(A.title)}">
+<meta property="og:description" content="${esc(A.description)}">
+<meta property="og:url" content="${esc(url)}">
+<meta name="twitter:card" content="summary">
+<script type="application/ld+json">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script>
+<style>
+@font-face{font-family:'Plus Jakarta Sans';font-weight:200 800;font-display:swap;src:url(/assets/fonts/plus-jakarta-sans-latin-wght-normal.woff2) format('woff2')}
+*{box-sizing:border-box}
+body{margin:0;font-family:'Plus Jakarta Sans',system-ui,-apple-system,'Segoe UI',sans-serif;color:#E6EAF5;background:linear-gradient(180deg,#1A2040,#141932) fixed;line-height:1.6}
+a{color:#A9C4F5}
+header,main,footer{max-width:920px;margin:0 auto;padding:16px}
+.brand{font-weight:700;letter-spacing:.14em;font-size:12px;color:#F3D59B;text-decoration:none}
+h1{font-size:clamp(28px,6vw,42px);line-height:1.1;margin:8px 0 6px;letter-spacing:-.02em;color:#fff}
+h2{font-size:22px;margin:28px 0 10px;color:#fff}
+h3{font-size:17px;margin:18px 0 6px;color:#F3D59B}
+.lede{color:#C9D2EA;margin:0 0 14px}
+.cta{display:inline-block;font-weight:700;background:#F2C98A;color:#1A2040;text-decoration:none;border-radius:999px;padding:10px 18px;margin:4px 8px 4px 0}
+.cta.ghost{background:transparent;color:#F2C98A;border:1px solid #F2C98A}
+.card{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:14px 16px;margin:12px 0}
+table{width:100%;border-collapse:collapse;font-size:15px}
+caption{text-align:left;color:#A3AECB;font-size:13px;padding-bottom:6px}
+th,td{padding:8px 6px;border-bottom:1px solid rgba(255,255,255,.1);text-align:left}
+.n{text-align:right}
+ol.lv{list-style:none;padding:0;margin:0}
+ol.lv li{padding:6px 0;border-bottom:1px solid rgba(255,255,255,.08)}
+.lvn{display:block;font-size:14px;color:#C9D2EA}
+.champ{display:inline-block;margin-right:10px}
+.muted,.empty{color:#A3AECB}
+ul.recent{padding-left:18px}
+footer{font-size:13px;color:#A3AECB}
+</style>
+</head>
+<body>
+<header>
+<a class="brand" href="https://octonaut.id/">OCTONAUT ACADEMY</a>
+<nav aria-label="Remah roti" class="muted" style="font-size:13px"><a href="https://octonaut.id/">Octonaut</a> › <a href="${esc(A.play)}">${esc(A.name)}</a> › Wall of Fame</nav>
+</header>
+<main>
+<h1>🏆 ${esc(A.h1)}</h1>
+<p class="lede">${esc(A.intro)}</p>
+<p><a class="cta" href="${esc(A.play)}">Main gratis sekarang, tanpa login →</a><a class="cta ghost" href="${esc(A.other.href)}">${esc(A.other.text)}</a></p>
+${F ? '' : '<p class="card muted">Papan peringkat sedang tidak bisa dimuat. Coba lagi nanti.</p>'}
+<section class="card"><h2>Pemain terbaik ${esc(A.name)}</h2>${table}</section>
+<section class="card"><h2>Juara tiap level</h2>${champs}</section>
+<section class="card"><h2>Pencapaian terbaru</h2>${rec}</section>
+<section class="card"><h2>Cara masuk Wall of Fame</h2><p>Mainkan Level 1 di jalur mana pun tanpa login. Raih skor minimal 80 untuk lulus, lalu masuk dengan akun Google untuk menyimpan skor, membuka level berikutnya, dan tampil di papan ini. Yang tampil hanya nama depan dan inisial nama belakang. Pemain bisa memilih tidak tampil kapan saja.</p></section>
+</main>
+<footer><a href="https://octonaut.id/">octonaut.id</a> · <a href="${esc(A.play)}">${esc(A.name)}</a> · <a href="/privacy.html">Privasi</a></footer>
+</body>
+</html>`;
+}
+
+/** Handler Pages Function untuk halaman Wall of Fame publik sebuah gim. */
+export function famePageHandler(key) {
+  return async ({ request, env }) => {
+    const A = FAME_APPS[key];
+    const origin = new URL(request.url).origin;
+    let F = null;
+    const db = env && env.DB;
+    if (db && typeof db.prepare === 'function') {
+      try { await store.ensureSchema(db); F = await store.publicFame(db, A.scns(), A.store); } catch (e) { F = null; }
+    }
+    return new Response(request.method === 'HEAD' ? null : famePageHtml(key, F, origin), {
+      status: 200,
+      headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=300' },
+    });
+  };
+}

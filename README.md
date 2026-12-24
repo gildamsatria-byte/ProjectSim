@@ -259,8 +259,18 @@ hasil yang tertunda karena koneksi putus dikirim ulang otomatis.
 Sama seperti LiteBIM: aplikasi harus di-host di **Cloudflare Pages** karena folder `functions/` tidak berjalan di GitHub Pages.
 
 - Login Google diverifikasi di server, lalu server menerbitkan cookie sesi bertanda tangan (`__Host-projectsim`, HttpOnly, Secure, 7 hari).
-- Berkas game (`index.html`, `js/*`, `css/*`) tidak terkirim sebelum login. Yang publik hanya `privacy.html`.
-- Gagal tertutup bila `SESSION_SECRET` belum diisi, CSP bernonce, HSTS, perlindungan CSRF, pembatas laju login.
+- **Main sebagai tamu** (bawaan): berkas game terkirim tanpa login, dan Level 1 setiap jalur Project Sim,
+  ArsitekSim, dan BIMSim bisa langsung dimainkan. Level berikutnya, simpanan di akun, dan Wall of Fame butuh login. Hasil tamu
+  disimpan di antrean lokal dan dikirim ke `/api/result`, `/api/ars-result`, atau `/api/bim-result` setelah login; server tetap memutar
+  ulang atau menilai ulang sendiri. Halaman masuk ada di `/masuk?next=/alamat-kembali`. `GUEST_PLAY=off` mengembalikan
+  perilaku lama (berkas game tidak terkirim sebelum login).
+- Pola tamu untuk gim baru (mis. BIMSim) ada di `js/guest.js`: `cloudState`, `guestOpen`, `queue`, `loginUrl`.
+- **Wall of Fame publik**: `/wall-of-fame`, `/arsitek/wall-of-fame`, dan `/bim/wall-of-fame` dirender di server (`functions/_lib/famePage.js`)
+  dengan judul, meta description, canonical, Open Graph, dan data terstruktur (WebPage, VideoGame, ItemList,
+  BreadcrumbList), lalu didaftarkan di `robots.txt` dan `sitemap.xml`. `GET /api/fame`, `/api/ars-fame`, dan `/api/bim-fame` tanpa login
+  menjawab versi publik. Versi publik hanya berisi nama tampilan (nama depan + inisial), skor, level lulus, lencana,
+  dan waktu; tanpa email, id akun, foto, atau tautan media sosial.
+- Gagal tertutup bila `SESSION_SECRET` belum diisi (tidak ada yang bisa masuk; tamu tetap bisa main Level 1), CSP bernonce, HSTS, perlindungan CSRF, pembatas laju login.
 
 ### Langkah deploy
 
@@ -277,6 +287,7 @@ Sama seperti LiteBIM: aplikasi harus di-host di **Cloudflare Pages** karena fold
 | `GOOGLE_CLIENT_ID` | Variable | Tidak | Bawaan: client ID Google yang sama dengan LiteBIM. |
 | `LOGIN_LOG_ENDPOINT` | Variable | Tidak | URL Apps Script pencatat pengunjung (bawaan sama dengan LiteBIM, dengan `app: ProjectSim`); `off` untuk mematikan. |
 | `CSP_REPORT_ONLY` | Variable | Tidak | `1` = CSP hanya melapor (masa uji). |
+| `GUEST_PLAY` | Variable | Tidak | `off` = wajib login sebelum berkas game terkirim. Bawaan: tamu boleh main Level 1. |
 
 4. **Database progres (D1)**: Workers & Pages → D1 SQL Database → Create, beri nama `projectsim`. Lalu di proyek
    Pages: Settings → Bindings → Add → D1 database, nama variabel **`DB`**, pilih database `projectsim`
