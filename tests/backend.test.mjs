@@ -246,9 +246,10 @@ const page = (path, { cookie, headers = {}, method = 'GET', env = ENV } = {}) =>
   return gate(new Request('https://projectsim.test' + path, { method, headers: h }), env, n.fn).then((res) => ({ res, n }));
 };
 const NAV = { 'sec-fetch-dest': 'document', accept: 'text/html' };
+const LOCKED = { ...ENV, GUEST_PLAY: 'off' };
 
-test('gerbang: tanpa sesi, aplikasi TIDAK dikirim, hanya halaman login', async () => {
-  const { res, n } = await page('/', { headers: NAV });
+test('gerbang GUEST_PLAY=off: tanpa sesi, aplikasi TIDAK dikirim, hanya halaman login', async () => {
+  const { res, n } = await page('/', { headers: NAV, env: LOCKED });
   const html = await res.text();
   assert.equal(n.state.called, 0, 'berkas aplikasi tidak boleh diambil');
   assert.equal(res.status, 200);
@@ -257,9 +258,9 @@ test('gerbang: tanpa sesi, aplikasi TIDAK dikirim, hanya halaman login', async (
   assert.match(res.headers.get('content-security-policy'), /nonce-/);
 });
 
-test('gerbang: skrip/data tanpa sesi mendapat 401, bukan isi berkas', async () => {
+test('gerbang GUEST_PLAY=off: skrip/data tanpa sesi mendapat 401, bukan isi berkas', async () => {
   for (const p of ['/js/engine.js', '/css/style.css', '/index.html']) {
-    const { res, n } = await page(p, { headers: { 'sec-fetch-dest': 'script' } });
+    const { res, n } = await page(p, { headers: { 'sec-fetch-dest': 'script' }, env: LOCKED });
     assert.equal(res.status, 401, p);
     assert.equal(n.state.called, 0, p);
   }
@@ -273,9 +274,9 @@ test('gerbang: halaman privasi tetap publik', async () => {
   }
 });
 
-test('gerbang: variasi alamat tidak melewati penjagaan', async () => {
-  for (const p of ['//index.html', '/%69ndex.html', '/privacy/../index.html', '/Privacy', '/privacy.html/']) {
-    const { res, n } = await page(p, { headers: { 'sec-fetch-dest': 'script' } });
+test('gerbang GUEST_PLAY=off: variasi alamat tidak melewati penjagaan', async () => {
+  for (const p of ['//index.html', '/%69ndex.html', '/privacy/../index.html', '/Privacy', '/privacy.html/', '/wall-of-fame/../index.html', '/masuk/x']) {
+    const { res, n } = await page(p, { headers: { 'sec-fetch-dest': 'script' }, env: LOCKED });
     assert.equal(n.state.called, 0, p);
     assert.equal(res.status, 401, p);
   }
@@ -303,8 +304,8 @@ test('gerbang: nonce berbeda di setiap respons', async () => {
   assert.notEqual(a, b);
 });
 
-test('gerbang: cookie palsu diperlakukan seperti tanpa sesi', async () => {
-  const { res, n } = await page('/', { cookie: COOKIE + '=palsu.palsu', headers: NAV });
+test('gerbang GUEST_PLAY=off: cookie palsu diperlakukan seperti tanpa sesi', async () => {
+  const { res, n } = await page('/', { cookie: COOKIE + '=palsu.palsu', headers: NAV, env: LOCKED });
   assert.equal(n.state.called, 0);
   assert.match(await res.text(), /gsi\/client/);
 });
@@ -326,6 +327,57 @@ test('gerbang: /api diteruskan ke penangannya sendiri', async () => {
   assert.equal(n.state.called, 1);
 });
 
+/* ---------------- main sebagai tamu ---------------- */
+
+test('tamu: tanpa sesi, aplikasi dikirim (Level 1 bisa dimainkan) dengan header keamanan', async () => {
+  for (const p of ['/', '/index.html', '/js/engine.js', '/arsitek/', '/arsitek/js/app.js']) {
+    const { res, n } = await page(p, { headers: p.endsWith('.js') ? { 'sec-fetch-dest': 'script' } : NAV });
+    assert.equal(n.state.called, 1, p);
+    assert.equal(res.status, 200, p);
+    assert.equal(res.headers.get('x-frame-options'), 'DENY', p);
+    assert.match(res.headers.get('content-security-policy'), /nonce-/, p);
+  }
+});
+
+test('tamu: data akun tetap butuh login (progres, simpanan, hasil)', async () => {
+  for (const r of ['progress', 'save?scn=gedung', 'ars-progress', 'me']) assert.equal((await call(r)).status, 401, r);
+  assert.equal((await call('result', { body: { scn: 'gedung' } })).status, 401);
+  assert.equal((await call('ars-result', { body: { scn: 'ars-tapak1', design: {} } })).status, 401);
+});
+
+test('/masuk: halaman login dengan alamat kembali; sudah masuk langsung diarahkan', async () => {
+  let { res, n } = await page('/masuk?next=' + encodeURIComponent('/arsitek/?level=ars-api1'), { headers: NAV });
+  const html = await res.text();
+  assert.equal(n.state.called, 0);
+  assert.match(html, /gsi\/client/);
+  assert.ok(html.includes('data-home="/arsitek/?level=ars-api1"'));
+  assert.ok(html.includes('<h1>ArsitekSim</h1>'));
+  assert.ok(html.includes('Kembali bermain tanpa login'));
+  assert.equal(res.headers.get('x-robots-tag'), 'noindex');
+  const cookie = COOKIE + '=' + encodeURIComponent(await signSession({ email: 'budi@example.com', name: 'Budi' }, ENV));
+  ({ res } = await page('/masuk?next=%2Farsitek%2F', { cookie, headers: NAV }));
+  assert.equal(res.status, 302);
+  assert.equal(res.headers.get('location'), '/arsitek/');
+});
+
+test('/masuk: alamat kembali hanya di situs ini sendiri', async () => {
+  for (const bad of ['https://evil.example/', '//evil.example', '/\\evil.example', 'javascript:alert(1)', '/api/logout', '/masuk?next=/x', '']) {
+    const { res } = await page('/masuk?next=' + encodeURIComponent(bad), { headers: NAV });
+    assert.ok((await res.text()).includes('data-home="/"'), bad);
+  }
+});
+
+test('Wall of Fame publik: halaman dan sitemap tetap publik saat GUEST_PLAY=off', async () => {
+  for (const p of ['/wall-of-fame', '/arsitek/wall-of-fame', '/sitemap.xml', '/robots.txt']) {
+    const { res, n } = await page(p, { headers: NAV, env: LOCKED });
+    assert.equal(n.state.called, 1, p);
+    assert.equal(res.status, 200, p);
+  }
+  const { res } = await page('/wall-of-fame/', { headers: NAV });
+  assert.equal(res.status, 301);
+  assert.equal(res.headers.get('location'), '/wall-of-fame');
+});
+
 /* ---------------- login mode redirect (HP) ---------------- */
 async function formLogin(fields, cookie) {
   const h = { 'cf-connecting-ip': '2.2.2.2', 'content-type': 'application/x-www-form-urlencoded', origin: 'https://accounts.google.com' };
@@ -340,14 +392,14 @@ test('login redirect sah: 303 ke / dengan cookie sesi', async () => {
 });
 test('login redirect: g_csrf_token tidak cocok ditolak tanpa cookie sesi', async () => {
   const r = await formLogin({ credential: await mint(), g_csrf_token: 'abc' }, 'g_csrf_token=zzz');
-  assert.equal(r.headers.get('location'), '/?login_error=csrf');
+  assert.equal(r.headers.get('location'), '/masuk?login_error=csrf');
   assert.equal(r.headers.get('set-cookie'), null);
   const r2 = await formLogin({ credential: await mint() });
-  assert.equal(r2.headers.get('location'), '/?login_error=csrf');
+  assert.equal(r2.headers.get('location'), '/masuk?login_error=csrf');
 });
 test('login redirect: token palsu ditolak', async () => {
   const r = await formLogin({ credential: await mint({}, { key: evil.privateKey }), g_csrf_token: 'a' }, 'g_csrf_token=a');
-  assert.equal(r.headers.get('location'), '/?login_error=verifikasi');
+  assert.equal(r.headers.get('location'), '/masuk?login_error=verifikasi');
   assert.equal(r.headers.get('set-cookie'), null);
 });
 test('login redirect: GET ditolak', async () => {

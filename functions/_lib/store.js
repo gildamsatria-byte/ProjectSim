@@ -358,3 +358,17 @@ export async function fame(db, email, scns, { refOf, app = 'ps' } = {}) {
     recent: recent.map((r) => ({ name: publicName(r.name), id: r.id, scn: r.scn, at: r.earned_at, me: r.email === email })),
   };
 }
+
+/**
+ * Wall of Fame untuk publik (tanpa login) dan halaman yang diindeks mesin pencari. Hanya nama tampilan (nama depan
+ * dan inisial), skor, jumlah level lulus, lencana, dan waktu. Foto dan tautan media sosial TIDAK ikut: pemain
+ * mengisinya untuk papan di dalam gim, bukan untuk internet terbuka. Email dan id akun tidak pernah ada di sini.
+ */
+export async function publicFame(db, scns, app = 'ps') {
+  const F = await fame(db, '', scns, { app });
+  return {
+    players: F.players.map((p) => ({ rank: p.rank, name: p.name, passed: p.passed, levels: p.levels, points: p.points, badges: p.badges, me: false })),
+    levels: Object.fromEntries(Object.entries(F.levels).map(([k, list]) => [k, list.map((x) => ({ name: x.name, role: x.role, best: x.best, grade: x.grade, at: x.at, me: false }))])),
+    recent: F.recent.map((r) => ({ name: r.name, id: r.id, scn: r.scn, at: r.at, me: false })),
+  };
+}

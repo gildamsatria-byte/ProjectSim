@@ -1,9 +1,9 @@
 /*!
- * Project Sim – penampil sesi. Penjaga login SEBENARNYA ada di server (functions/_middleware.js): berkas
- * aplikasi ini baru terkirim setelah cookie sesi diverifikasi. Skrip ini hanya:
+ * Project Sim – penampil sesi. Data akun dijaga di server (/api mewajibkan cookie sesi). Skrip ini hanya:
  *   1. menanyakan siapa yang masuk ke /api/me dan menampilkannya beserta tombol "Keluar";
+ *      pengunjung yang belum masuk (tamu) mendapat tombol "Masuk" ke /masuk?next=<halaman ini>;
  *   2. menyimpan email sebagai PETUNJUK (login_hint) untuk fitur Google Drive. Bukan izin masuk;
- *   3. memuat ulang halaman bila sesi berakhir saat aplikasi terbuka, sehingga halaman login muncul lagi.
+ *   3. memuat ulang halaman bila sesi berakhir saat aplikasi terbuka, supaya aplikasi beralih ke mode tamu.
  */
 (function () {
   "use strict";
@@ -25,10 +25,33 @@
     });
   }
 
-  function showChip(s) {
+  var signedIn = false;
+
+  function showGuestChip() {
     if (document.getElementById("octo-chip")) return;
     var c = document.createElement("div");
     c.id = "octo-chip";
+    var t = document.createElement("span");
+    t.textContent = "Tamu";
+    var b = document.createElement("button");
+    b.type = "button";
+    b.textContent = "Masuk";
+    b.title = "Masuk dengan Google untuk menyimpan skor dan tampil di Wall of Fame";
+    b.onclick = function () {
+      location.href = "/masuk?next=" + encodeURIComponent(location.pathname + location.search);
+    };
+    c.appendChild(t);
+    c.appendChild(b);
+    document.body.appendChild(c);
+  }
+
+  function showChip(s) {
+    var old = document.getElementById("octo-chip");
+    if (old && old.getAttribute("data-in") === "1") return;
+    if (old) old.remove();
+    var c = document.createElement("div");
+    c.id = "octo-chip";
+    c.setAttribute("data-in", "1");
     var t = document.createElement("span");
     t.textContent = s.email || s.name || "Masuk";
     var b = document.createElement("button");
@@ -49,10 +72,15 @@
 
   function check() {
     api("/api/me").then(function (r) {
-      if (r.status === 401) { location.reload(); return null; } // sesi berakhir: tampilkan halaman login
+      if (r.status === 401) {
+        if (signedIn) { location.reload(); return null; } // sesi berakhir: muat ulang sebagai tamu
+        showGuestChip();
+        return null;
+      }
       return r.ok ? r.json() : null;
     }).then(function (s) {
       if (!s || !s.email) return;
+      signedIn = true;
       try { localStorage.setItem(HINT_KEY, JSON.stringify({ email: s.email, name: s.name || "", hint: true })); } catch (e) {}
       showChip(s);
     }).catch(function () {}); // gagal jaringan: biarkan aplikasi tetap bekerja (data model ada di browser)

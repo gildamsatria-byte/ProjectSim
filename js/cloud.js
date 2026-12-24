@@ -1,5 +1,8 @@
 // Komunikasi dengan API progres pemain. Semua permintaan ke situs sendiri, membawa cookie sesi dan header CSRF.
-// Bila server tidak bisa dihubungi, hasil permainan disimpan di antrean lokal dan dikirim ulang saat aplikasi dibuka lagi.
+// Bila server tidak bisa dihubungi, atau pemain belum masuk (tamu), hasil permainan disimpan di antrean lokal dan
+// dikirim saat aplikasi dibuka lagi dalam keadaan masuk.
+
+import { queue } from './guest.js';
 
 const PENDING = 'projectsim_pending_v1';
 
@@ -16,14 +19,7 @@ export async function api(path, body, method) {
   return { status: res.status, json };
 }
 
-export function pending() {
-  try { const v = JSON.parse(localStorage.getItem(PENDING)); return Array.isArray(v) ? v : []; } catch (e) { return []; }
-}
-function setPending(list) {
-  try { localStorage.setItem(PENDING, JSON.stringify(list.slice(-10))); } catch (e) { /* penyimpanan penuh */ }
-}
-export function addPending(rec) { setPending([...pending(), rec]); }
-export function dropPending(rec) {
-  const key = JSON.stringify(rec);
-  setPending(pending().filter((r) => JSON.stringify(r) !== key));
-}
+const Q = queue(PENDING);
+export const pending = Q.list;
+export const addPending = Q.add;
+export const dropPending = Q.drop;

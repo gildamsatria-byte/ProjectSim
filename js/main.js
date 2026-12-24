@@ -16,6 +16,7 @@ import { play, soundOn, setSound } from './sfx.js';
 import { replay, recordOf } from './replay.js';
 import { PASS_SCORE, isUnlocked, isPassed, lockText, levelInfo, summarizeLevels, ACHIEVEMENTS, achievementById, achievementsFor } from './progress.js';
 import * as cloud from './cloud.js';
+import { loginUrl, cloudState, guestOpen, GUEST_LOCK } from './guest.js';
 
 const KEY = 'projectsim_v1';
 const BEST = 'projectsim_best_v1';
@@ -38,6 +39,7 @@ const bestKey = (scn, role) => (scn === 'gedung' ? role : `${scn}:${role}`);
 /* ---------------- progres pemain: cloud (akun) atau lokal (perangkat ini) ---------------- */
 
 // C.state: 'loading' | 'on' (tersimpan di akun, bisa lanjut di perangkat lain) | 'off' (hanya perangkat ini)
+//          | 'guest' (belum masuk: Level 1 tiap jalur terbuka, hasil disimpan di perangkat dan dikirim setelah login)
 const C = { state: 'loading', levels: {}, achievements: [], saves: [], me: null, fame: null, fameState: null, note: null };
 
 /** Baris progres dari skor terbaik lokal (dipakai saat cloud tidak aktif). */
@@ -51,7 +53,11 @@ function localRows() {
 }
 const levels = () => (C.state === 'on' ? C.levels : summarizeLevels(localRows()));
 const isOwnerMode = () => C.state === 'on' && !!(C.me && C.me.owner);
-const unlocked = (scn) => isUnlocked(scn, levels(), isOwnerMode());
+const isGuest = () => C.state === 'guest';
+const unlocked = (scn) => (isGuest() ? guestOpen(levelInfo(scn).level) : isUnlocked(scn, levels(), isOwnerMode()));
+/** Alasan level terkunci: syarat skor, atau ajakan login untuk tamu. */
+const lockMsg = (scn) => (isGuest() && isUnlocked(scn, levels()) ? GUEST_LOCK : isGuest() && levelInfo(scn).prev && !isUnlocked(scn, levels()) ? `${lockText(scn)}, lalu masuk dengan Google` : lockText(scn));
+const loginBtn = (label = 'Masuk dengan Google') => `<a class="btn" href="${esc(loginUrl())}">${esc(label)}</a>`;
 function localAch() { try { const v = JSON.parse(localStorage.getItem(LOCAL_ACH)); return Array.isArray(v) ? v : []; } catch (e) { return []; } }
 const myAch = () => (C.state === 'on' ? C.achievements.map((a) => a.id) : localAch().map((a) => a.id));
 
@@ -65,12 +71,12 @@ function applyProgress(j) {
 async function initCloud() {
   try {
     const r = await cloud.api('/api/progress');
-    if (r.status === 200 && r.json && r.json.cloud) {
-      C.state = 'on';
+    C.state = cloudState(r);
+    if (C.state === 'on') {
       applyProgress(r.json);
       await flushPending();
       if (S.screen === 'fame') { loadFame(); loadModeration(); }
-    } else C.state = 'off';
+    } else if (C.state === 'guest' && S.screen === 'fame') loadFame();
   } catch (e) { C.state = 'off'; }
   render();
 }
@@ -131,8 +137,9 @@ async function submitResult(g) {
     const fresh = achievementsFor({ scn: g.scn, state: g, sc, levels: lv }).filter((id) => !have.has(id));
     try { localStorage.setItem(LOCAL_ACH, JSON.stringify([...localAch(), ...fresh.map((id) => ({ id, scn: g.scn, earned_at: Date.now() }))])); } catch (e) { /* abaikan */ }
     const { next } = levelInfo(g.scn);
-    S.result = { state: C.state === 'loading' ? 'pending' : 'local', newAchievements: fresh, unlocked: next && isUnlocked(next, lv) && !isUnlocked(next, lvBefore) ? next : null };
-    if (C.state === 'loading') cloud.addPending(rec);
+    S.result = { state: C.state === 'loading' ? 'pending' : isGuest() ? 'guest' : 'local', newAchievements: fresh, unlocked: next && isUnlocked(next, lv) && !isUnlocked(next, lvBefore) ? next : null };
+    // tamu: hasil ikut dikirim ke akun begitu pemain masuk (server tetap memutar ulang dan menilai sendiri)
+    if (C.state === 'loading' || isGuest()) cloud.addPending(rec);
     return;
   }
   S.result = { state: 'sending' };
@@ -158,7 +165,7 @@ async function resumeCloud(scn) {
 }
 
 async function loadFame() {
-  if (C.state !== 'on') return;
+  if (C.state !== 'on' && C.state !== 'guest') return; // tamu melihat versi publik (nama tampilan dan skor)
   C.fameState = 'loading';
   try {
     const r = await cloud.api('/api/fame');
@@ -194,7 +201,7 @@ function render() {
 
 const soundBtn = () => `<button class="linkbtn" data-action="sound" aria-pressed="${soundOn()}" title="Efek suara">${soundOn() ? 'Suara: nyala' : 'Suara: mati'}</button>`;
 
-const cloudDot = () => (C.state === 'on' ? '<span class="cloud-dot on" id="cloud-dot" title="Progres tersimpan di akun Anda dan bisa dilanjutkan di perangkat lain">☁ akun</span>' + (isOwnerMode() ? ' <span class="cloud-dot on" title="Akun pemilik/editor: semua level terbuka tanpa syarat skor 80">🔓 mode pemilik</span>' : '') : C.state === 'off' ? '<span class="cloud-dot" title="Progres hanya tersimpan di perangkat ini">💾 lokal</span>' : '');
+const cloudDot = () => (C.state === 'on' ? '<span class="cloud-dot on" id="cloud-dot" title="Progres tersimpan di akun Anda dan bisa dilanjutkan di perangkat lain">☁ akun</span>' + (isOwnerMode() ? ' <span class="cloud-dot on" title="Akun pemilik/editor: semua level terbuka tanpa syarat skor 80">🔓 mode pemilik</span>' : '') : C.state === 'off' ? '<span class="cloud-dot" title="Progres hanya tersimpan di perangkat ini">💾 lokal</span>' : isGuest() ? `<a class="cloud-dot" href="${esc(loginUrl())}" title="Anda bermain sebagai tamu. Masuk untuk menyimpan skor dan tampil di Wall of Fame">👤 tamu · masuk</a>` : '');
 const fameBtn = () => '<button class="linkbtn" data-action="fame" title="Wall of Fame dan pencapaian">🏆 Wall of Fame</button>';
 
 function renderTop() {
@@ -233,7 +240,7 @@ function viewHome() {
     const ok = unlocked(k);
     const l = lv[k];
     const pass = isPassed(k, lv);
-    const stat = !ok ? `<span class="tile-lock" title="${esc(lockText(k))}">🔒 Skor ${PASS_SCORE} di Level ${n - 1}</span>` : l && l.best >= 0 ? `<span class="tile-score ${pass ? 'pass' : ''}">${pass ? '✓ Lulus' : 'Belum lulus'} · terbaik ${l.best}</span>` : '<span class="tile-score">Belum dimainkan</span>';
+    const stat = !ok ? `<span class="tile-lock" title="${esc(lockMsg(k))}">🔒 ${isGuest() && isUnlocked(k, lv) ? 'Masuk untuk membuka' : `Skor ${PASS_SCORE} di Level ${n - 1}`}</span>` : l && l.best >= 0 ? `<span class="tile-score ${pass ? 'pass' : ''}">${pass ? '✓ Lulus' : 'Belum lulus'} · terbaik ${l.best}</span>` : '<span class="tile-score">Belum dimainkan</span>';
     const simple = pathOf(k).path.scns.length > 3 || !!SCENARIOS[k].site;
     return `<button class="tile ${simple ? 'simple' : k} ${S.scn === k ? 'on' : ''} ${ok ? '' : 'is-locked'}" data-action="scn" data-scn="${k}" aria-pressed="${S.scn === k}" aria-label="${ok ? 'Pilih' : 'Terkunci:'} Level ${n} ${esc(sc.title)}">
       <span class="tile-badge">${S.scn === k ? `✓ Level ${n}` : `Level ${n}`}</span>
@@ -278,7 +285,8 @@ function viewHome() {
       <div class="brief">${SCENARIO.brief.map((x) => `<div>${esc(x)}</div>`).join('')}</div>
       ${designPair(SCENARIO.key)}
     </section>
-    ${open ? '' : `<div class="lock-note card"><b>🔒 Level ${cur.level} masih terkunci.</b> ${esc(lockText(S.scn))} (${esc(SCENARIOS[levelInfo(S.scn).prev].scenario.short)}). Skor terbaik Anda di sana: ${lv[levelInfo(S.scn).prev] && lv[levelInfo(S.scn).prev].best >= 0 ? lv[levelInfo(S.scn).prev].best : 'belum ada'}.</div>`}
+    ${open || !isGuest() ? '' : `<div class="lock-note card guest-lock"><b>🔒 Level ${cur.level} terbuka untuk pemain yang sudah masuk.</b> Sebagai tamu, Anda bisa memainkan Level 1 di setiap jalur. Masuk dengan Google untuk membuka level berikutnya${isUnlocked(S.scn, lv) ? '' : ` (syaratnya tetap skor ${PASS_SCORE} di Level ${cur.level - 1})`} dan menyimpan skor ke Wall of Fame. <div class="row" style="margin-top:8px">${loginBtn()}</div></div>`}
+    ${open || isGuest() ? '' : `<div class="lock-note card"><b>🔒 Level ${cur.level} masih terkunci.</b> ${esc(lockText(S.scn))} (${esc(SCENARIOS[levelInfo(S.scn).prev].scenario.short)}). Skor terbaik Anda di sana: ${lv[levelInfo(S.scn).prev] && lv[levelInfo(S.scn).prev].best >= 0 ? lv[levelInfo(S.scn).prev].best : 'belum ada'}.</div>`}
     ${SITE ? siteStart(open, cur) : rolesStep(open, cur, roleCard)}
   </div>`;
 }
@@ -583,7 +591,9 @@ function journeyCard(lv, ach) {
     ? `<span class="pill green">☁ Tersimpan di akun</span> <span class="muted small">Progres, simpanan per level, dan pencapaian tersimpan di akun Anda${C.me ? ` (${esc(C.me.name)})` : ''}, jadi bisa dilanjutkan di perangkat atau browser lain.</span>`
     : C.state === 'off'
       ? '<span class="pill gray">💾 Perangkat ini saja</span> <span class="muted small">Penyimpanan akun belum aktif, jadi progres hanya tersimpan di browser ini.</span>'
-      : '<span class="pill gray">Memuat progres…</span>';
+      : isGuest()
+        ? `<span class="pill amber">👤 Main sebagai tamu</span> <span class="muted small">Level 1 setiap jalur bisa langsung dimainkan tanpa login. Masuk dengan Google untuk menyimpan skor ke Wall of Fame, membuka level berikutnya, dan lanjut di perangkat lain. Permainan Anda sebagai tamu ikut tersimpan.</span><div class="row" style="margin-top:8px">${loginBtn()}</div>`
+        : '<span class="pill gray">Memuat progres…</span>';
   const passed = PATHS.map((p) => `<div class="jr-path"><span>${esc(p.name)}</span><b>${p.scns.filter((k) => isPassed(k, lv)).length}/${p.scns.length}</b></div>`).join('');
   const recent = ach.slice(-4).reverse().map((id) => achievementById(id)).filter(Boolean);
   return `<section class="card journey">
@@ -759,7 +769,7 @@ function fameEmpty() {
 
 /** Baris juara level yang masih kosong: ajak bermain level itu, atau tunjukkan syarat bukanya. */
 function fameLevelEmpty(k) {
-  if (!unlocked(k)) return `<span class="muted small">Belum ada yang tercatat. 🔒 ${esc(lockText(k))}.</span>`;
+  if (!unlocked(k)) return `<span class="muted small">Belum ada yang tercatat. 🔒 ${esc(lockMsg(k))}.</span>`;
   return `<span class="fame-lv-empty"><span class="muted small">Belum ada yang tercatat. Jadilah yang pertama!</span> <button class="linkbtn" data-action="fame-play" data-scn="${k}">Main level ini →</button></span>`;
 }
 
@@ -769,7 +779,7 @@ function viewFame() {
   const F = C.fame;
   const roleName = (r) => (ROLES[r] || {}).name || r;
   let board;
-  if (C.state !== 'on') board = '<section class="card"><h3>Papan peringkat</h3><p class="muted small">Wall of Fame membutuhkan penyimpanan akun (database aplikasi). Saat ini progres hanya tersimpan di perangkat ini, jadi papan peringkat bersama belum bisa ditampilkan.</p></section>';
+  if (C.state !== 'on' && !isGuest()) board = '<section class="card"><h3>Papan peringkat</h3><p class="muted small">Wall of Fame membutuhkan penyimpanan akun (database aplikasi). Saat ini progres hanya tersimpan di perangkat ini, jadi papan peringkat bersama belum bisa ditampilkan.</p></section>';
   else if (!F) board = `<section class="card"><h3>Papan peringkat</h3><p class="muted small">${C.fameState === 'error' ? 'Wall of Fame tidak bisa dimuat. Coba lagi nanti.' : 'Memuat Wall of Fame…'}</p></section>`;
   else {
     const players = F.players.length ? `<table class="fame-table"><thead><tr><th>#</th><th>Pemain</th><th class="num">Level lulus</th><th class="num">Total poin</th><th class="num">Lencana</th>${F.admin ? '<th class="num">Admin</th>' : ''}</tr></thead><tbody>
@@ -781,9 +791,11 @@ function viewFame() {
       <div class="grid2"><section class="card"><h3>Juara per level</h3>${champs}</section><section class="card"><h3>Pencapaian terbaru</h3>${recent}</section></div>`;
   }
   const show = !C.me || C.me.showInFame;
+  const guestCta = isGuest() ? `<section class="card row guest-cta"><div style="flex:1 1 320px"><b>Mau namamu ada di sini?</b><div class="muted small">Mainkan Level 1 tanpa login, raih skor minimal ${PASS_SCORE}, lalu masuk dengan Google untuk menyimpan skor ke Wall of Fame. Pengunjung tanpa login hanya melihat nama tampilan dan skor, tanpa foto dan tautan media sosial.</div></div>${loginBtn()}</section>` : '';
   return `<div class="stack">
-    <section class="card row fame-head"><div><div class="kicker">OCTONAUT PROJECT SIM</div><h1 style="margin:2px 0">🏆 Wall of Fame</h1><p class="muted" style="margin:0">Pemain terbaik, juara tiap level, dan pencapaian terbaru. Yang tampil hanya nama depan dan inisial, ditambah foto dan tautan media sosial bila Anda mengisinya. Email tidak pernah ditampilkan.</p></div><span class="spacer"></span><button class="btn ghost" data-action="home">Kembali ke menu</button></section>
+    <section class="card row fame-head"><div><div class="kicker">OCTONAUT PROJECT SIM</div><h1 style="margin:2px 0">🏆 Wall of Fame</h1><p class="muted" style="margin:0">Pemain terbaik, juara tiap level, dan pencapaian terbaru. Yang tampil hanya nama depan dan inisial, ditambah foto dan tautan media sosial bila Anda mengisinya (foto dan tautan hanya terlihat oleh pemain yang masuk). Email tidak pernah ditampilkan. Papan ini juga bisa dibuka tanpa login di <a href="/wall-of-fame">projectsim.octonaut.id/wall-of-fame</a>.</p></div><span class="spacer"></span><button class="btn ghost" data-action="home">Kembali ke menu</button></section>
     ${C.state === 'on' ? `<label class="toggle fame-opt"><input type="checkbox" data-action="show-fame" ${show ? 'checked' : ''}><span><b>Tampilkan saya di Wall of Fame</b><br><span class="small muted">${show ? `Tampil sebagai "${esc((C.me && C.me.name) || 'Anda')}".` : 'Anda disembunyikan dari papan peringkat publik. Progres tetap tersimpan.'}</span></span></label>` : ''}
+    ${guestCta}
     ${moderationCard()}
     ${profileCard()}
     ${board}
@@ -1131,12 +1143,13 @@ function levelResult(g, sc, weakest) {
     sending: '<span class="pill gray">Mengirim hasil ke akun…</span>',
     pending: '<span class="pill amber">Hasil disimpan di perangkat dan akan dikirim ke akun saat koneksi tersedia</span>',
     local: '<span class="pill gray">💾 Tersimpan di perangkat ini</span>',
+    guest: `<span class="pill amber">👤 Skor tamu tersimpan di perangkat ini</span> <span class="small">Masuk dengan Google untuk menyimpan skor ini ke Wall of Fame${pass && next ? ` dan membuka Level ${level + 1}` : ''}.</span> <a class="btn" href="${esc(loginUrl())}">${pass ? 'Masuk & simpan skor' : 'Masuk dengan Google'}</a>`,
     legacy: '<span class="pill gray">Permainan versi lama: skor hanya tersimpan di perangkat ini</span>',
     error: `<span class="pill red">${esc(R.msg || 'Hasil ditolak server.')}</span>`,
   }[R.state] || '';
   const fresh = (R.newAchievements || []).map((id) => achievementById(id)).filter(Boolean);
   const head = pass
-    ? `<h2 style="margin:0">✓ Lulus Level ${level}</h2><p style="margin:4px 0 0">${next ? (nextOpen ? `Level ${level + 1} · <b>${esc(SCENARIOS[next].scenario.short)}</b> sudah terbuka.` : `Level ${level + 1} akan terbuka setelah hasil ini tersimpan.`) : `Anda menuntaskan level terakhir jalur ${esc(path.name)}.`}</p>`
+    ? `<h2 style="margin:0">✓ Lulus Level ${level}</h2><p style="margin:4px 0 0">${next ? (nextOpen ? `Level ${level + 1} · <b>${esc(SCENARIOS[next].scenario.short)}</b> sudah terbuka.` : isGuest() ? `Level ${level + 1} · <b>${esc(SCENARIOS[next].scenario.short)}</b> terbuka setelah Anda masuk dengan Google.` : `Level ${level + 1} akan terbuka setelah hasil ini tersimpan.`) : `Anda menuntaskan level terakhir jalur ${esc(path.name)}.`}</p>`
     : `<h2 style="margin:0">Belum lulus Level ${level}</h2><p style="margin:4px 0 0">Butuh skor minimal ${PASS_SCORE}${next ? ` untuk membuka Level ${level + 1}` : ''}. Skor Anda ${sc.total}, kurang ${Math.max(1, PASS_SCORE - sc.total)} poin.${sc.unfinished ? ' Proyek juga belum tuntas.' : ''} Perbaiki komponen yang paling kurang: ${weakest.map((k) => `<b>${COMPONENT_LABEL[k]}</b> (${Math.round(sc.parts[k])})`).join(' dan ')}.</p>`;
   return `<section class="card level-result ${pass ? 'pass' : 'fail'}">
     <div class="row" style="gap:16px;align-items:flex-start"><div style="flex:1">${head}<div style="margin-top:8px">${sync}</div></div>
@@ -1587,8 +1600,8 @@ async function submitSite(site, res) {
     const have = new Set(localAch().map((a) => a.id));
     const fresh = siteAchievementsFor({ scn, res, levels: lv }).filter((id) => !have.has(id));
     try { localStorage.setItem(LOCAL_ACH, JSON.stringify([...localAch(), ...fresh.map((id) => ({ id, scn, earned_at: Date.now() }))])); } catch (e) { /* abaikan */ }
-    S.siteSend = { state: C.state === 'loading' ? 'pending' : 'local', newAchievements: fresh, unlocked: next && isUnlocked(next, lv) && !isUnlocked(next, lvBefore) ? next : null };
-    if (C.state === 'loading') cloud.addPending(rec);
+    S.siteSend = { state: C.state === 'loading' ? 'pending' : isGuest() ? 'guest' : 'local', newAchievements: fresh, unlocked: next && isUnlocked(next, lv) && !isUnlocked(next, lvBefore) ? next : null };
+    if (C.state === 'loading' || isGuest()) cloud.addPending(rec);
     return;
   }
   S.siteSend = { state: 'sending' };
@@ -1608,10 +1621,11 @@ function viewSite() {
   const sd = S.siteSend || {};
   const { next } = levelInfo(S.scn);
   const msg = S.siteMsg; S.siteMsg = null;
-  const status = sd.state === 'sending' ? 'Menyimpan hasil ke akun…' : sd.state === 'ok' ? 'Hasil tersimpan di akun Anda.' : sd.state === 'pending' ? 'Hasil akan dikirim ke akun saat koneksi pulih.' : sd.state === 'local' ? 'Hasil tersimpan di perangkat ini.' : sd.state === 'error' ? sd.msg : '';
+  const status = sd.state === 'sending' ? 'Menyimpan hasil ke akun…' : sd.state === 'ok' ? 'Hasil tersimpan di akun Anda.' : sd.state === 'pending' ? 'Hasil akan dikirim ke akun saat koneksi pulih.' : sd.state === 'local' ? 'Hasil tersimpan di perangkat ini.' : sd.state === 'guest' ? 'Skor tamu tersimpan di perangkat ini. Masuk dengan Google untuk menyimpan skor ini ke Wall of Fame dan membuka level berikutnya.' : sd.state === 'error' ? sd.msg : '';
   const ach = (sd.newAchievements || []).map((id) => achievementById(id)).filter(Boolean);
   const extra = `${status ? `<p class="small muted" style="margin:8px 0 0">${esc(status)}</p>` : ''}
     ${ach.length ? `<div class="row small" style="gap:6px;margin-top:8px">${ach.map((a) => `<span class="pill green">${a.icon} ${esc(a.name)}</span>`).join('')}</div>` : ''}
+    ${sd.state === 'guest' ? `<div class="row" style="margin-top:10px">${loginBtn(res && res.passed ? 'Masuk & simpan skor' : 'Masuk dengan Google')}</div>` : ''}
     ${res && res.passed && next && unlocked(next) ? `<div class="row" style="margin-top:10px"><button class="btn" data-action="site-next">Lanjut ke Level ${cur.level + 1} →</button></div>` : ''}`;
   return `<div class="stack">
     <section class="card">

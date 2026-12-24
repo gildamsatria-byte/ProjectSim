@@ -234,15 +234,18 @@ test('API ArsitekSim: skor dari server, level terkunci, pencapaian, dan papan pe
   assert.ok(r.json.newAchievements.includes('ars-evakuasi'));
 });
 
-test('halaman masuk /arsitek/ bermerek ArsitekSim, subdomain arsiteksim diarahkan ke /arsitek/', async () => {
+test('halaman masuk untuk /arsitek/ bermerek ArsitekSim, subdomain arsiteksim diarahkan ke /arsitek/', async () => {
   const env = { SESSION_SECRET: SECRET };
   const nav = (url) => gate(new Request(url, { headers: { 'sec-fetch-dest': 'document' } }), env, async () => new Response('app'));
-  let res = await nav('https://projectsim.octonaut.id/arsitek/');
+  let res = await nav('https://projectsim.octonaut.id/masuk?next=%2Farsitek%2F');
   let html = await res.text();
   assert.ok(html.includes('<h1>ArsitekSim</h1>'));
   assert.ok(html.includes('data-home="/arsitek/"'));
-  res = await nav('https://projectsim.octonaut.id/');
+  res = await nav('https://projectsim.octonaut.id/masuk?next=%2F');
   assert.ok((await res.text()).includes('<h1>Project Sim</h1>'));
+  // GUEST_PLAY=off: halaman /arsitek/ sendiri yang menampilkan login bermerek ArsitekSim
+  res = await gate(new Request('https://projectsim.octonaut.id/arsitek/', { headers: { 'sec-fetch-dest': 'document' } }), { ...env, GUEST_PLAY: 'off' }, async () => new Response('app'));
+  assert.ok((await res.text()).includes('<h1>ArsitekSim</h1>'));
   res = await nav('https://arsiteksim.octonaut.id/');
   assert.equal(res.status, 302);
   assert.equal(res.headers.get('location'), '/arsitek/');

@@ -1,2 +1,8 @@
 User-agent: *
+Allow: /wall-of-fame
+Allow: /arsitek/wall-of-fame
+Allow: /assets/fonts/
+Allow: /favicon.svg
 Disallow: /
+
+Sitemap: https://projectsim.octonaut.id/sitemap.xml
