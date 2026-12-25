@@ -17,7 +17,7 @@ import { loginPage } from './_lib/loginPage.js';
 // Halaman Wall of Fame publik (functions/wall-of-fame, functions/arsitek/wall-of-fame) dan sitemap juga publik,
 // juga saat GUEST_PLAY=off, karena dibaca mesin pencari.
 const FAME_PAGES = ['/wall-of-fame', '/arsitek/wall-of-fame', '/bim/wall-of-fame'];
-const PUBLIC = new Set(['/privacy', '/privacy.html', '/favicon.ico', '/favicon.svg', '/robots.txt', '/sitemap.xml', '/assets/hero.svg', '/assets/fonts/plus-jakarta-sans-latin-wght-normal.woff2', ...FAME_PAGES]);
+const PUBLIC = new Set(['/privacy', '/privacy.html', '/favicon.ico', '/favicon.svg', '/robots.txt', '/sitemap.xml', '/assets/hero.svg', '/assets/og-projectsim.jpg', '/assets/og-arsitek.jpg', '/assets/og-bim.jpg', '/assets/fonts/plus-jakarta-sans-latin-wght-normal.woff2', ...FAME_PAGES]);
 
 /** Halaman masuk. Tamu dibawa ke sini saat ingin menyimpan skor; setelah login kembali ke `next`. */
 export const LOGIN_PATH = '/masuk';

@@ -252,6 +252,10 @@ cukup untuk membangun ulang permainan (`js/replay.js`). Dengan begitu:
 - **Ajakan mengisi akun sosmed** (`js/social-nudge.js`): pemain yang sudah masuk, sudah lulus level, dan belum mengisi satu
   tautan pun diajak ke kartu "Profil Wall of Fame saya". Muncul di hasil level ketiga aplikasi dan di beranda Project Sim.
   "Nanti saja" menyembunyikannya 7 hari di perangkat itu; pemain yang memilih tidak tampil tidak diajak.
+- **Kartu hasil untuk dibagikan** (`js/share.js`): setelah lulus level di ketiga aplikasi, pemain mendapat gambar berisi skor,
+  level, peran, dan lencana dalam ukuran Story (1080 x 1920) dan persegi (1080 x 1080). Gambar dibuat di peramban, tanpa nama
+  atau email. Di HP menu berbagi bawaan terbuka dengan gambarnya; di komputer gambar diunduh dan teksnya disalin.
+  Pratinjau tautan memakai tag Open Graph di `index.html` tiap aplikasi dan `assets/og-*.jpg`.
 
 Penyimpanan memakai **Cloudflare D1** (binding `DB`). Tabel dibuat otomatis saat pertama dipakai
 (lihat `functions/_lib/store.js`). Bila D1 belum dipasang, game tetap jalan dan progres disimpan di browser saja;
