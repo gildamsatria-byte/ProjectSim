@@ -6,8 +6,8 @@ indikator EVM (SPI, CPI), mutu, K3, logistik, dan kepuasan stakeholder.
 
 Game terdiri atas lima jalur: **Gedung Tinggi** (7 level, sampai gedung 36 lantai dengan 4 basement
 top-down), **Jalan & Jembatan** (7 level, sampai jembatan cable-stayed bentang 450 m), **Bendungan & Tanggul Air** (7 level,
-sampai bendungan beton RCC 120 m dengan PLTA), dan **Erection Girder** (5 level, sampai box girder full span 880 t
-dengan launching gantry), dan **Penataan Site Facility** (teka-teki tata letak ala ArsitekSim, 3 level). Tiga peran bisa dimainkan: Project Manager, Kepala Lapangan
+sampai bendungan beton RCC 120 m dengan PLTA), dan **Erection Girder** (6 level, sampai box girder full span 880 t
+dengan launching gantry dan balance cantilever bentang 100 m), dan **Penataan Site Facility** (teka-teki tata letak ala ArsitekSim, 3 level). Tiga peran bisa dimainkan: Project Manager, Kepala Lapangan
 (Site Manager), dan Manajer Gudang. Ada juga dua aplikasi pendamping dengan akun dan database yang sama: **ArsitekSim** (`/arsitek/`)
 dan **BIMSim** (`/bim/`, tiga peran BIM × 7 level).
 
@@ -55,7 +55,7 @@ Level baru di kedua jalur dibangkitkan dari parameter di `js/scn-jembatan.js` da
 di `js/scn-util.js`), dengan kejadian khusus per metode di `js/events-infra.js`. Model 3D (`kitBridge`, `kitDam` di
 `js/view3d.js`) dan gambar desain skematik ikut dibangkitkan dari parameter yang sama.
 
-## Jalur Erection Girder (5 level)
+## Jalur Erection Girder (6 level)
 
 | Level | Proyek | Girder | Alat yang bisa dipilih | Tantangan |
 |---|---|---|---|---|
@@ -64,6 +64,7 @@ di `js/scn-util.js`), dengan kejadian khusus per metode di `js/events-infra.js`.
 | 3 | Overpass di atas tol aktif | PCI H-210 40,8 m, 85 t | Crawler 250 t atau 400 t (tunggal/tandem) | Jendela 23.00 sampai 04.00, bidang angin besar |
 | 4 | Jembatan di atas rel ganda | U-girder 40 m, 110 t | Crawler 250 t / 400 t, launcher truss 200 t | Window time KAI, kabel LAA |
 | 5 | Tol layang full span | Box girder 40 m, 880 t | Launching gantry 1.000 t atau 1.100 t | Siklus gantry, angin saat launching |
+| 6 | Balance cantilever bentang 100 m di atas tol | 56 segmen pracetak, terberat 85 t | Sepasang lifting frame 90 t atau 120 t, crawler 400 t | Keseimbangan pier, camber, closure |
 
 Level ini menambah modul perencanaan **Rencana Angkat** (`js/lift.js`, diisi PM dan Kepala Lapangan; Manajer Gudang
 memakai rencana NPC). Pemain memilih alat, metode (tunggal, tandem, launcher, gantry), posisi crane (radius dan daya
@@ -77,6 +78,18 @@ dukung tanah), alas crane, rigging, dan jumlah malam kerja. Kalkulator menghitun
 - **Angin**: batas tabel 9,8 m/s diturunkan bila bidang angin girder lebih dari 1,2 m² per ton beban.
 - **Produktivitas dan biaya**: girder per minggu, durasi erection, sewa, mobilisasi, alas, rigging, dan izin. Biaya ini
   masuk ke paket erection.
+
+Level 6 menambah tiga pilihan di Rencana Angkat (`balanceCalc` di `js/lift.js`, geometri di `cant` pada data level):
+
+- **Urutan angkat**: bersamaan (butuh sepasang lifting frame), bergantian (selisih 1 segmen), atau dua segmen per sisi.
+- **Stabilisasi pier**: kunci bearing 1.200 t.m, tendon vertikal 4.500 t.m, atau tendon + perancah 9.000 t.m. Momen tak
+  seimbang dihitung saat lengan paling panjang: selisih segmen × lengan + variasi berat sendiri 2,5 persen + beban kerja
+  0,05 t/m² di satu lengan + frame yang maju lebih dulu. Faktor aman guling minimal 1,5.
+- **Survei camber**: makin jarang, makin besar perkiraan selisih elevasi di closure (batas 25 mm).
+
+Faktor aman di bawah 1 yang dipaksakan membuat kantilever berputar dan segmen jatuh; antara 1 dan 1,5 kepala pier retak.
+Melepas alat angkat sebelum tendon ditarik juga menjatuhkan segmen. Kejadian lain: trailer satu sisi terlambat, elevasi
+menyimpang, dan waktu pengecoran closure. Level lain tidak berubah.
 
 Rencana yang salah berakibat di lapangan (`js/events-erection.js`): LMI menolak dan alat harus diganti, dudukan crane
 amblas, girder melintir karena sling landai, angin di atas batas lifting plan. Memaksa angkatan (bypass LMI, angkat di atas

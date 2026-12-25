@@ -108,7 +108,7 @@ export function newGame(role, rawPlan) {
     state.lift = liftSnap(plan.lift);
     // kualitas rencana awal ikut dinilai, walaupun kesalahannya diperbaiki di tengah jalan
     const L0 = state.lift;
-    state.liftLog = { planReject: L0.reject ? 1 : 0, planCritical: L0.critical ? 1 : 0, planGround: L0.groundOk ? 0 : 1, planRig: L0.rigOk ? 0 : 1, lmi: 0, windViolation: 0, groundFail: 0, slingFail: 0, collapse: 0, swap: 0 };
+    state.liftLog = { planReject: L0.reject ? 1 : 0, planCritical: L0.critical ? 1 : 0, planGround: L0.groundOk ? 0 : 1, planRig: L0.rigOk ? 0 : 1, lmi: 0, windViolation: 0, groundFail: 0, slingFail: 0, collapse: 0, swap: 0, ...(LIFT.cant && { planBalance: L0.balOk ? 0 : 1, planCamber: L0.camberOk ? 0 : 1, balFail: 0 }) };
     // malam kerja di atas acuan menambah gangguan lalu lintas dan keluhan pengguna jalan
     state.owner = clamp(state.owner - 4 * Math.max(0, plan.lift.nights - LIFT.window.base));
     // LMI (load moment indicator) menolak beban di atas kapasitas: erection tidak bisa jalan sampai alat diganti
@@ -125,6 +125,7 @@ function liftSnap(lift) {
     equip: lift.equip, method: lift.method, radius: c.radius, nights: lift.nights, name: c.eq.name, n: c.n,
     gross: c.gross, perCrane: c.perCrane, cap: c.cap, util: c.util, critical: c.critical, reject: c.reject,
     pressure: c.pressure, allow: c.allow, groundOk: c.groundOk, wind: c.wind, rigOk: c.rigOk, area: c.area, ratio: c.ratio,
+    ...(c.bal && { moment: c.bal.moment, momentCap: c.bal.cap, sf: c.bal.sf, balOk: c.balOk, dev: c.dev, camberOk: c.camberOk, seq: lift.seq, stab: lift.stab }),
   };
 }
 export const liftOf = (state) => state.lift || null;
@@ -408,7 +409,8 @@ export function score(state) {
   const collapse = !!(state.liftLog && state.liftLog.collapse);
   if (state.lift) {
     const lg = state.liftLog;
-    parts.angkat = collapse ? 0 : clamp(100 - lg.planReject * 45 - lg.planCritical * 20 - lg.planGround * 25 - lg.planRig * 10 - lg.windViolation * 25 - lg.groundFail * 10 - lg.slingFail * 5);
+    parts.angkat = collapse ? 0 : clamp(100 - lg.planReject * 45 - lg.planCritical * 20 - lg.planGround * 25 - lg.planRig * 10 - lg.windViolation * 25 - lg.groundFail * 10 - lg.slingFail * 5
+      - (lg.planBalance || 0) * 30 - (lg.planCamber || 0) * 10 - (lg.balFail || 0) * 15);
     w = Object.fromEntries(Object.entries(w).map(([k, v]) => [k, Math.round(v * 0.85 * 10) / 10]));
     w.angkat = 15;
     if (collapse) parts.k3 = 0;
@@ -417,7 +419,7 @@ export function score(state) {
   // girder jatuh: pekerjaan dihentikan dan level dinyatakan gagal apa pun hasil lainnya
   if (collapse) total = Math.min(total, 60);
   const grade = total >= 85 ? 'A' : total >= 70 ? 'B' : total >= 55 ? 'C' : 'D';
-  const gradeText = collapse ? 'Girder jatuh, pekerjaan dihentikan' : { A: 'Proyek teladan', B: 'Proyek sehat', C: 'Selesai dengan catatan', D: 'Proyek bermasalah' }[grade];
+  const gradeText = collapse ? `${LIFT && LIFT.cant ? 'Segmen' : 'Girder'} jatuh, pekerjaan dihentikan` : { A: 'Proyek teladan', B: 'Proyek sehat', C: 'Selesai dengan catatan', D: 'Proyek bermasalah' }[grade];
   const key = state.log.length ? state.log.reduce((a, b) => (b.harm > a.harm ? b : a)) : null;
   const unfinished = state.acts.some((a) => a.progress < DONE);
   return { ppc: p, finish, delay, penalty, totalCost, margin, marginPct, cpi: ind.cpi, parts, weights: w, total, grade, gradeText, key, unfinished, collapse };

@@ -1,9 +1,9 @@
-// Kejadian bercabang jalur Erection Girder (Level 1 sampai 5). Kejadian membaca hasil Rencana Angkat di keadaan
+// Kejadian bercabang jalur Erection Girder (Level 1 sampai 6). Kejadian membaca hasil Rencana Angkat di keadaan
 // permainan (state.lift): utilisasi crane, tekanan tanah, batas angin, dan rigging. Keputusan yang memaksa angkatan
 // di luar batas aman memicu kejadian berantai sampai girder jatuh (id "<level>_runtuh").
 import { ERECTIONS } from './scn-erection.js';
 import { commonEvents } from './events-infra.js';
-import { EQUIP, MATS, liftCalc, cleanLift, methodFits, pctU } from './lift.js';
+import { EQUIP, MATS, SEQS, STABS, CAMBERS, SF_MIN, DEV_MAX, liftCalc, cleanLift, methodFits, seqFits, pctU } from './lift.js';
 
 const hasRisk = (s, id) => s.plan.risks.includes(id);
 const act = (s, id) => s.acts.find((x) => x.id === id);
@@ -13,18 +13,24 @@ const prog = (s, id) => (act(s, id) || { progress: 0 }).progress;
 const cover = (s, mat) => ({ rendah: 0, sedang: 1, tinggi: 2 })[s.plan.buffers[mat]];
 const rp = (v) => (v >= 1000 ? `Rp${(v / 1000).toLocaleString('id-ID', { maximumFractionDigits: 1 })} miliar` : `Rp${v} jt`);
 
+/** Pilihan urutan, stabilisasi, dan camber yang dicoba untuk sebuah alat (kosong bila level bukan balance cantilever). */
+function cantOptions(spec, eq) {
+  if (!spec.cant) return [{}];
+  return Object.keys(SEQS).filter((q) => seqFits(q, eq)).flatMap((seq) => Object.keys(STABS).flatMap((stab) => Object.keys(CAMBERS).map((camber) => ({ seq, stab, camber }))));
+}
+
 /** Konfigurasi aman termurah yang tersedia di level ini (dipakai saat alat harus diganti di tengah jalan). */
 export function safestAlt(spec, cur, keep = {}) {
   let best = null;
   for (const equip of spec.equip) for (const method of spec.methods) {
     if (!methodFits(method, EQUIP[equip])) continue;
-    for (const { r } of spec.radii) for (const mat of Object.keys(MATS)) {
+    for (const { r } of spec.radii) for (const mat of Object.keys(MATS)) for (const cant of cantOptions(spec, EQUIP[equip])) {
       const rig = spec.rigs.includes('spreader') && spec.girder.length > 25 ? 'spreader' : spec.rigs[0];
-      const lift = cleanLift(spec, { ...cur, equip, method, radius: r, mat, rig, ...keep });
+      const lift = cleanLift(spec, { ...cur, equip, method, radius: r, mat, rig, ...cant, ...keep });
       if (keep.equip && lift.equip !== keep.equip) continue;
       const c = liftCalc(spec, lift);
       // aman dengan sedikit cadangan: utilisasi di bawah batas, tanah, rigging, dan batas angin memenuhi
-      if (c.reject || c.util > c.eq.crit - 0.03 || !c.groundOk || !c.rigOk || c.wind < spec.windRef) continue;
+      if (c.reject || c.util > c.eq.crit - 0.03 || !c.groundOk || !c.rigOk || c.wind < spec.windRef || (c.bal && (!c.balOk || !c.camberOk))) continue;
       if (!best || c.cost < best.c.cost) best = { lift, c };
     }
   }
@@ -46,8 +52,15 @@ function erectionEvents(key, t) {
   const gd = c.girder;
   const night = c.window.night;
   const box = !!c.view.box;
-  const unit = box ? 'bentang' : 'girder';
+  const cant = c.cant || null; // balance cantilever: barang yang diangkat adalah segmen, bukan girder utuh
+  const unit = cant ? 'segmen' : box ? 'bentang' : 'girder';
+  const Item = cant ? 'Segmen' : box ? 'Box girder' : 'Girder';
   const E = [];
+  const tm = (v) => v.toLocaleString('id-ID');
+  /** Urutan dan stabilisasi yang aman untuk alat yang sedang dipakai. */
+  const balanced = (s) => ({ stab: 'perancah', seq: seqFits('simultan', EQUIP[s.lift.equip]) ? 'simultan' : 'selang' });
+  /** Faktor aman guling bila satu segmen ujung ditambah di satu sisi, di atas selisih yang direncanakan. */
+  const extraSf = (s) => s.lift.momentCap / (s.lift.moment + cant.tip * (cant.table + (cant.perArm - 0.5 - SEQS[s.lift.seq].diff) * cant.segLen));
 
   /* ---------- rencana angkat yang salah sejak awal ---------- */
 
@@ -93,7 +106,7 @@ function erectionEvents(key, t) {
       { label: 'Pakai data plate load test, perkuat dudukan', requires: { risk: 'r_tanah' },
         effect: () => ({ cost: S(25), lift: { mat: 'baja' }, liftLog: { groundFail: 1 }, mods: [{ acts: [E5], factor: 0.85, weeks: 1 }] }),
         feedback: 'Data uji tanah dari risk register langsung menunjukkan tebal perkuatan yang dibutuhkan.', materi: 'angkat' },
-      { label: 'Turunkan girder, ganti alas dengan pelat baja lebar', effect: () => ({ cost: S(60), lift: { mat: 'baja' }, liftLog: { groundFail: 1 }, mods: [{ acts: [E5], factor: 0.6, weeks: 1 }] }),
+      { label: 'Turunkan beban, ganti alas dengan pelat baja lebar', effect: () => ({ cost: S(60), lift: { mat: 'baja' }, liftLog: { groundFail: 1 }, mods: [{ acts: [E5], factor: 0.6, weeks: 1 }] }),
         feedback: 'Langkah aman. Pelat baja lebar menurunkan tekanan tanah di bawah daya dukung izin.', materi: 'angkat' },
       { label: 'Ganjal dengan balok kayu dan lanjut angkat', effect: (s) => (s.lift.util > 0.7 || s.lift.pressure > s.lift.allow * 1.5
         ? { liftLog: { groundFail: 1 }, flags: { runtuh: 'tanah' }, chain: { id: id('runtuh'), in: 0 } }
@@ -102,7 +115,7 @@ function erectionEvents(key, t) {
     ],
   });
 
-  if (!box) {
+  if (!box && !cant) {
     E.push({
       id: id('sling'), title: 'Girder melintir saat diangkat dengan sling miring', from: 'Rigger', to: ['pelaksana', 'pm', 'gudang'],
       when: (s) => !s.lift.rigOk && active(s, E5),
@@ -151,13 +164,13 @@ function erectionEvents(key, t) {
   });
 
   E.push({
-    id: id('ayun'), title: `${box ? 'Box girder' : 'Girder'} berayun dan membentur pierhead`, from: 'HSE Officer', to: ['pm', 'pelaksana'], chainOnly: true,
-    text: () => `Hembusan angin memutar ${unit} yang menggantung. Ujungnya membentur pierhead saat diturunkan dan retak. Tidak ada korban, tetapi pengawas menghentikan erection.`,
+    id: id('ayun'), title: `${Item} berayun dan membentur ${cant ? 'ujung kantilever' : 'pierhead'}`, from: 'HSE Officer', to: ['pm', 'pelaksana'], chainOnly: true,
+    text: () => `Hembusan angin memutar ${unit} yang menggantung. Ujungnya membentur ${cant ? 'segmen yang sudah terpasang' : 'pierhead saat diturunkan'} dan retak. Tidak ada korban, tetapi pengawas menghentikan erection.`,
     options: [
-      { label: 'Ganti girder dan investigasi lifting', effect: () => ({ cost: S(box ? 900 : 420), morale: -5, mods: [{ acts: [E5], factor: 0.5, weeks: 1 }] }),
+      { label: `Ganti ${cant ? 'segmen' : 'girder'} dan investigasi lifting`, effect: () => ({ cost: S(box ? 900 : 420), morale: -5, mods: [{ acts: [E5], factor: 0.5, weeks: 1 }] }),
         feedback: 'Langkah yang benar, tetapi harga dari mengabaikan batas angin sangat besar.', materi: 'angkat' },
       { label: 'Perbaiki retak dengan epoxy dan pasang', effect: () => ({ cost: S(60), quality: -20, owner: -10 }),
-        feedback: 'Murah dan cepat, tetapi konsultan mencatat girder cacat di jembatan publik.', materi: 'mutu' },
+        feedback: 'Murah dan cepat, tetapi konsultan mencatat komponen cacat di jembatan publik.', materi: 'mutu' },
     ],
   });
 
@@ -173,24 +186,26 @@ function erectionEvents(key, t) {
   /* ---------- girder, bearing, izin, dan alat ---------- */
 
   E.push({
-    id: id('kirim'), title: `${box ? 'Box girder' : 'Girder'} retak saat pengiriman`, from: 'Quality control', to: ['gudang', 'pm', 'pelaksana'],
+    id: id('kirim'), title: `${Item} retak saat pengiriman`, from: 'Quality control', to: ['gudang', 'pm', 'pelaksana'],
     when: (s) => active(s, 'E3') && prog(s, 'E3') > 0.4,
-    text: (s) => `${box ? 'Satu box girder' : 'Satu girder'} retak di ujung setelah trailer melewati jalan rusak${box ? ' di casting yard' : ''}. ` +
-      (cover(s, 'girder') >= 1 ? 'Ada cadangan di stockyard.' : 'Tidak ada cadangan di stockyard.'),
+    text: (s) => (cant
+      ? `Shear key satu segmen pecah setelah trailer melewati jalan rusak. Segmen match-cast hanya cocok dengan pasangannya, jadi penggantinya harus dicetak ulang. ${cover(s, 'girder') >= 1 ? 'Ada segmen siap pasang untuk pier lain di stockyard.' : 'Tidak ada segmen lain yang siap pasang di stockyard.'}`
+      : `${box ? 'Satu box girder' : 'Satu girder'} retak di ujung setelah trailer melewati jalan rusak${box ? ' di casting yard' : ''}. ` +
+      (cover(s, 'girder') >= 1 ? 'Ada cadangan di stockyard.' : 'Tidak ada cadangan di stockyard.')),
     options: [
-      { label: 'Pakai girder cadangan di stockyard', requires: { test: (s) => cover(s, 'girder') >= 1, reason: 'Butuh stok pengaman girder' },
-        effect: () => ({}), feedback: 'Stok pengaman menutup girder yang rusak tanpa menunda erection.', materi: 'material' },
-      { label: 'Klaim pabrik, girder pengganti dipercepat', requires: { risk: 'r_girder' },
+      { label: cant ? 'Kerjakan pier lain dengan segmen di stockyard' : 'Pakai girder cadangan di stockyard', requires: { test: (s) => cover(s, 'girder') >= 1, reason: `Butuh stok pengaman ${unit}` },
+        effect: () => ({}), feedback: cant ? 'Stok segmen memberi waktu mencetak ulang segmen yang rusak tanpa menghentikan erection.' : 'Stok pengaman menutup girder yang rusak tanpa menunda erection.', materi: 'material' },
+      { label: `Klaim pabrik, ${cant ? 'segmen' : 'girder'} pengganti dipercepat`, requires: { risk: 'r_girder' },
         effect: () => ({ cost: S(20), mods: [{ acts: ['E3'], factor: 0.9, weeks: 1 }] }),
         feedback: 'Prosedur inspeksi dan pengangkutan di risk register mempercepat klaim ke pabrik.', materi: 'risiko' },
-      { label: 'Pesan girder pengganti dan tunggu', effect: () => ({ cost: S(box ? 300 : 120), mods: [{ acts: ['E3'], factor: 0.6, weeks: 2 }] }),
-        feedback: 'Girder aman, tetapi produksi ulang menahan erection.', materi: 'material' },
+      { label: `Pesan ${cant ? 'segmen' : 'girder'} pengganti dan tunggu`, effect: () => ({ cost: S(box ? 300 : 120), mods: [{ acts: ['E3'], factor: 0.6, weeks: 2 }] }),
+        feedback: 'Mutu aman, tetapi produksi ulang menahan erection.', materi: 'material' },
       { label: 'Perbaiki retak dengan epoxy dan pasang', effect: () => ({ quality: -18, owner: -8 }),
-        feedback: 'Cepat, tetapi girder retak terpasang di jembatan publik.', materi: 'mutu' },
+        feedback: `Cepat, tetapi ${cant ? 'segmen' : 'girder'} retak terpasang di jembatan publik.`, materi: 'mutu' },
     ],
   });
 
-  if (L >= 2) {
+  if (L >= 2 && !cant) {
     E.push({
       id: id('bearing'), title: 'Bearing pad tidak rata dengan dudukan girder', from: 'Surveyor', to: ['pelaksana', 'gudang', 'pm'],
       when: (s) => active(s, E5) && prog(s, E5) > 0.3,
@@ -221,7 +236,7 @@ function erectionEvents(key, t) {
     });
   }
 
-  if (L >= 3 && !box) {
+  if (L >= 3 && !box && !cant) {
     E.push({
       id: id('lateral'), title: 'Girder pertama belum dibracing, prakiraan angin malam', from: 'Engineer lapangan', to: ['pelaksana', 'pm'],
       when: (s) => active(s, E5) && prog(s, E5) < 0.5,
@@ -262,9 +277,9 @@ function erectionEvents(key, t) {
   }
 
   E.push({
-    id: id('alat'), title: box ? 'Hidrolik support gantry bocor saat launching' : 'Selang hidrolik boom crane pecah', from: 'Mekanik alat', to: ['pelaksana', 'gudang', 'pm'],
+    id: id('alat'), title: box ? 'Hidrolik support gantry bocor saat launching' : cant ? 'Silinder hidrolik alat angkat bocor' : 'Selang hidrolik boom crane pecah', from: 'Mekanik alat', to: ['pelaksana', 'gudang', 'pm'],
     when: (s) => active(s, E5) && prog(s, E5) > 0.4,
-    text: () => box ? 'Silinder hidrolik support depan gantry bocor ketika gantry maju ke bentang berikutnya. Gantry berhenti di tengah bentang.' : 'Selang hidrolik boom pecah sesaat sebelum angkatan. Boom tertahan di posisi, girder belum terangkat.',
+    text: () => box ? 'Silinder hidrolik support depan gantry bocor ketika gantry maju ke bentang berikutnya. Gantry berhenti di tengah bentang.' : cant ? 'Silinder hidrolik alat angkat bocor sesaat sebelum segmen naik. Beban masih di trailer.' : 'Selang hidrolik boom pecah sesaat sebelum angkatan. Boom tertahan di posisi, girder belum terangkat.',
     options: [
       { label: 'Ganti dari stok suku cadang dan alat cadangan', requires: { risk: 'r_alat' }, effect: () => ({ cost: S(25), mods: [{ acts: [E5], factor: 0.9, weeks: 1 }] }),
         feedback: 'Kontrak alat cadangan dan inspeksi harian dari risk register membuat perbaikan cepat.', materi: 'material' },
@@ -277,6 +292,102 @@ function erectionEvents(key, t) {
     ],
   });
 
+  /* ---------- balance cantilever: keseimbangan, stressing, camber, dan closure ---------- */
+
+  if (cant) {
+    const tilt = (s) => s.lift.sf < 1;
+    E.push({
+      id: id('imbang'), title: 'Pier table mulai berputar', from: 'Surveyor geometri', to: ['pelaksana', 'pm'],
+      when: (s) => !s.lift.balOk && active(s, E5) && prog(s, E5) > 0.2,
+      text: (s) => `Sensor kemiringan di pier table bergerak setiap kali satu sisi lebih berat. Pada lengan penuh, momen tak seimbang akan mencapai ${tm(s.lift.moment)} t.m, sedangkan stabilisasi sementara mampu ${tm(s.lift.momentCap)} t.m. Faktor aman guling ${s.lift.sf.toLocaleString('id-ID')}, padahal minimal ${SF_MIN.toLocaleString('id-ID')}.`,
+      options: [
+        { label: 'Pasang counterweight yang sudah disiapkan, tambah perancah', requires: { risk: 'r_imbang' },
+          effect: (s) => ({ cost: S(60), lift: balanced(s), liftLog: { balFail: 1 }, mods: [{ acts: [E5], factor: 0.85, weeks: 1 }] }),
+          feedback: 'Counterweight menahan putaran sambil perancah dipasang. Persiapan di risk register menghemat waktu.', materi: 'angkat' },
+        { label: 'Hentikan erection, pasang perancah dan ubah urutan', effect: (s) => ({ cost: S(120), lift: balanced(s), liftLog: { balFail: 1 }, mods: [{ acts: [E5], factor: 0.4, weeks: 2 }] }),
+          feedback: 'Keputusan yang benar. Lebih murah lagi bila momen tak seimbang sudah dihitung di rencana angkat.', materi: 'angkat' },
+        { label: 'Lanjut, segmen berikutnya akan menyeimbangkan', effect: (s) => (tilt(s)
+          ? { liftLog: { balFail: 1 }, flags: { runtuh: 'imbang' }, chain: { id: id('runtuh'), in: 0 } }
+          : { liftLog: { balFail: 1 }, chain: { id: id('retakpier'), in: 0 } }),
+          feedback: 'Momen guling bertambah setiap segmen karena lengannya makin panjang. Menunggu hanya memperbesar bahaya.', materi: 'angkat' },
+      ],
+    });
+
+    E.push({
+      id: id('retakpier'), title: 'Retak di kepala pier dan tendon sementara meregang', from: 'Konsultan pengawas', to: ['pm', 'pelaksana'], chainOnly: true,
+      text: () => 'Beban di satu sisi membuka celah di bawah pier table. Kepala pier retak dan dua tendon vertikal sementara meregang melewati batas. Kantilever masih berdiri, tetapi konsultan menghentikan erection.',
+      options: [
+        { label: 'Seimbangkan, ganti tendon, dan perkuat kepala pier', effect: (s) => ({ incidents: 1, cost: S(320), morale: -6, lift: balanced(s), mods: [{ acts: [E5], factor: 0.4, weeks: 2 }] }),
+          feedback: 'Struktur diselamatkan, tetapi biayanya jauh di atas biaya perancah sementara.', materi: 'angkat' },
+        { label: 'Injeksi retak dan lanjutkan', effect: (s) => ({ incidents: 1, cost: S(90), quality: -22, owner: -15, lift: balanced(s), mods: [{ acts: [E5], factor: 0.7, weeks: 1 }] }),
+          feedback: 'Pier utama membawa cacat permanen dan menjadi temuan berat saat uji laik fungsi.', materi: 'mutu' },
+      ],
+    });
+
+    E.push({
+      id: id('sepihak'), title: 'Trailer segmen sisi kanan tertahan, sisi kiri sudah siap angkat', from: 'Koordinator logistik', to: ['pelaksana', 'gudang', 'pm'],
+      when: (s) => active(s, E5) && prog(s, E5) > 0.3 && s.lift.balOk,
+      text: (s) => `Satu trailer terjebak di gerbang tol dan baru tiba dua jam lagi. Regu ingin mengangkat segmen kiri dulu supaya malam ini tidak hilang. Rencana Anda mengizinkan selisih ${SEQS[s.lift.seq].diff} segmen antara dua lengan.`,
+      options: [
+        { label: 'Ambil segmen pasangan dari stockyard', requires: { test: (s) => cover(s, 'girder') >= 1, reason: 'Butuh stok pengaman segmen' }, effect: () => ({ cost: S(8), mods: [{ acts: [E5], factor: 0.95, weeks: 1 }] }),
+          feedback: 'Stok segmen siap pasang menjaga kedua lengan tetap seimbang tanpa kehilangan malam kerja.', materi: 'material' },
+        { label: 'Tahan angkatan sampai kedua sisi siap', effect: () => ({ cost: S(10), mods: [{ acts: [E5], factor: 0.75, weeks: 1 }] }),
+          feedback: 'Benar. Sebagian malam hilang, tetapi keseimbangan pier tidak dipertaruhkan.', materi: 'angkat' },
+        { label: 'Angkat sisi kiri dulu, sisi kanan menyusul', effect: (s) => {
+          // tambahan satu segmen di satu sisi di atas selisih yang direncanakan
+          const sf = extraSf(s);
+          if (sf < 1) return { liftLog: { balFail: 1 }, flags: { runtuh: 'sepihak' }, chain: { id: id('runtuh'), in: 0 } };
+          if (sf < SF_MIN) return { liftLog: { balFail: 1 }, chain: { id: id('retakpier'), in: 0 } };
+          return { owner: -3 };
+        }, feedback: 'Satu segmen tambahan di satu sisi menambah momen guling lebih dari 2.600 t.m. Hanya aman bila stabilisasi pier memang dihitung untuk itu.', materi: 'angkat' },
+      ],
+    });
+
+    E.push({
+      id: id('stressing'), title: 'Jalur harus dibuka, tendon segmen belum ditarik', from: 'Pelaksana prategang', to: ['pelaksana', 'pm'],
+      when: (s) => active(s, E5) && prog(s, E5) > 0.5,
+      text: () => 'Dua segmen sudah menempel dengan epoxy, tetapi jack prategang terlambat datang. Tol harus dibuka satu jam lagi, dan operator ingin melepas alat angkat dari segmen.',
+      options: [
+        { label: 'Pakai jack dan bar cadangan dari stok', requires: { test: (s) => cover(s, 'bearing') >= 1, reason: 'Butuh stok pengaman epoxy, bar, dan tendon' }, effect: () => ({ cost: S(12) }),
+          feedback: 'Bar sementara menekan sambungan epoxy dan tendon kantilever ditarik sebelum alat dilepas.', materi: 'material' },
+        { label: 'Tahan alat di segmen, perpanjang penutupan tol', effect: () => ({ cost: S(40), owner: -6, mods: [{ acts: [E5], factor: 0.85, weeks: 1 }] }),
+          feedback: 'Owner keberatan, tetapi segmen tidak boleh dilepas sebelum tendon memikul beratnya.', materi: 'angkat' },
+        { label: 'Lepas alat, epoxy sudah menempel', effect: () => ({ liftLog: { balFail: 1 }, flags: { runtuh: 'stressing' }, chain: { id: id('runtuh'), in: 0 } }),
+          feedback: 'Epoxy segar tidak memikul geser. Segmen harus ditahan alat sampai prategangnya bekerja.', materi: 'angkat' },
+      ],
+    });
+
+    E.push({
+      id: id('camber'), title: 'Elevasi ujung kantilever menyimpang dari camber', from: 'Surveyor geometri', to: ['pelaksana', 'pm'],
+      when: (s) => active(s, E5) && prog(s, E5) > 0.65,
+      text: (s) => `Survei menunjukkan kedua ujung kantilever akan berselisih sekitar ${s.lift.dev} mm saat bertemu di tengah bentang. Batas selisih untuk closure ${DEV_MAX} mm.`,
+      options: [
+        { label: 'Koreksi kecil dengan shim di sambungan berikutnya', requires: { test: (s) => s.lift.camberOk, reason: 'Selisih sudah terlalu besar untuk dikoreksi dengan shim' }, effect: () => ({ cost: S(8) }),
+          feedback: 'Survei yang rapat menangkap penyimpangan selagi masih bisa diperbaiki dalam satu sambungan.', materi: 'mutu' },
+        { label: 'Koreksi bertahap dari model tahapan konstruksi', requires: { risk: 'r_geometri' }, effect: () => ({ cost: S(25), lift: { camber: 'dua' }, mods: [{ acts: [E5], factor: 0.85, weeks: 1 }] }),
+          feedback: 'Model tahapan di risk register menunjukkan segmen mana yang harus dikoreksi dan seberapa besar.', materi: 'mutu' },
+        { label: 'Hentikan, survei ulang, dan cor sambungan koreksi', effect: () => ({ cost: S(110), lift: { camber: 'dua' }, mods: [{ acts: [E5], factor: 0.5, weeks: 2 }] }),
+          feedback: 'Geometri kembali benar, tetapi koreksi besar di tengah jalan mahal dan lama.', materi: 'jadwal' },
+        { label: 'Biarkan, tarik dengan dongkrak saat closure', effect: () => ({ quality: -20, owner: -10 }),
+          feedback: 'Closure yang dipaksa menyimpan gaya tambahan permanen di gelagar.', materi: 'mutu' },
+      ],
+    });
+
+    E.push({
+      id: id('closure'), title: 'Closure tengah bentang: kapan dicor?', from: 'Engineer lapangan', to: ['pelaksana', 'pm'],
+      when: (s) => active(s, 'E9') || ready(s, 'E9'),
+      text: () => 'Dua ujung kantilever tinggal berjarak 1,4 m. Siang hari matahari memanaskan lantai atas sehingga ujung kantilever turun beberapa milimeter, lalu naik lagi pada malam hari.',
+      options: [
+        { label: 'Kunci dengan strongback, cor dini hari saat suhu stabil', effect: () => ({ cost: S(20), mods: [{ acts: ['E9'], factor: 0.95, weeks: 1 }] }),
+          feedback: 'Strongback menahan gerak relatif dan suhu stabil menjaga beton muda tidak retak sebelum tendon menerus ditarik.', materi: 'mutu' },
+        { label: 'Cor dini hari tanpa strongback', effect: () => ({ quality: -8 }),
+          feedback: 'Suhu benar, tetapi kedua ujung masih bisa bergerak dan meretakkan beton muda.', materi: 'mutu' },
+        { label: 'Cor siang hari supaya cepat selesai', effect: () => ({ quality: -18, owner: -6 }),
+          feedback: 'Gerakan akibat suhu meretakkan closure sebelum beton cukup kuat untuk ditarik.', materi: 'mutu' },
+      ],
+    });
+  }
+
   /* ---------- girder jatuh ---------- */
 
   // setelah kecelakaan pekerjaan hanya boleh lanjut dengan rencana angkat baru yang lolos pemeriksaan
@@ -285,15 +396,18 @@ function erectionEvents(key, t) {
     lmi: (s) => `LMI dimatikan untuk mengangkat ${s.lift.perCrane} t dengan ${s.lift.name}${s.lift.radius ? ` di radius ${s.lift.radius} m` : ''} yang kapasitasnya ${s.lift.cap} t (${pctU(s.lift.util)}).`,
     angin: (s) => `Angkatan dipaksa pada angin ${W} km/jam, di atas batas lifting plan ${s.lift.wind} km/jam, dengan utilisasi ${pctU(s.lift.util)}.`,
     tanah: (s) => `Tekanan ${s.lift.pressure} kPa di atas tanah berdaya dukung ${s.lift.allow} kPa, angkatan dilanjutkan setelah dudukan amblas.`,
+    imbang: (s) => `Erection dilanjutkan dengan momen tak seimbang ${tm(s.lift.moment)} t.m di atas stabilisasi pier berkapasitas ${tm(s.lift.momentCap)} t.m (faktor aman ${s.lift.sf.toLocaleString('id-ID')}, minimal 1,5).`,
+    sepihak: () => 'Segmen diangkat di satu sisi saja tanpa penyeimbang, melewati kapasitas stabilisasi pier.',
+    stressing: () => 'Alat angkat dilepas sebelum tendon kantilever ditarik, sehingga segmen hanya bertahan pada epoxy yang belum mengeras.',
     gantry: (s) => `Launching dilanjutkan dengan hidrolik bocor pada utilisasi gantry ${pctU(s.lift.util)}.`,
   };
   E.push({
-    id: id('runtuh'), title: `${box ? 'Box girder' : 'Girder'} jatuh saat erection`, from: 'HSE Officer', to: ['pm', 'pelaksana', 'gudang'], chainOnly: true, collapse: true,
-    text: (s) => `${box ? 'Gantry' : 'Crane'} kehilangan stabilitas dan ${unit} ${gd.weight} t jatuh ke ${c.view.rail ? 'area rel' : c.window.night ? 'jalur yang sudah ditutup' : 'tepi sungai'}. Area sudah steril sehingga tidak ada korban jiwa, tetapi pekerjaan dihentikan pengawas ketenagakerjaan. Penyebab awal: ${(CAUSE[s.flags.runtuh] || CAUSE.angin)(s)}`,
+    id: id('runtuh'), title: `${Item} jatuh saat erection`, from: 'HSE Officer', to: ['pm', 'pelaksana', 'gudang'], chainOnly: true, collapse: true,
+    text: (s) => `${cant ? (['imbang', 'sepihak'].includes(s.flags.runtuh) ? 'Kantilever berputar di atas pier' : s.flags.runtuh === 'stressing' ? 'Sambungan segmen terbuka' : 'Alat angkat kehilangan stabilitas') : `${box ? 'Gantry' : 'Crane'} kehilangan stabilitas`} dan ${unit} ${cant ? '' : `${gd.weight} t `}jatuh ke ${c.view.rail ? 'area rel' : c.window.night ? 'jalur yang sudah ditutup' : 'tepi sungai'}. Area sudah steril sehingga tidak ada korban jiwa, tetapi pekerjaan dihentikan pengawas ketenagakerjaan. Penyebab awal: ${(CAUSE[s.flags.runtuh] || CAUSE.angin)(s)}`,
     options: [
-      { label: 'Hentikan pekerjaan dan dukung investigasi penuh', effect: (s) => ({ incidents: 1, cost: S(box ? 2500 : 900), owner: -35, morale: -20, liftLog: { collapse: 1 }, lift: safeLift(s), mods: [{ acts: [E5], factor: 0.3, weeks: 3 }] }),
-        feedback: 'Satu-satunya langkah yang benar setelah kecelakaan. Proyek kehilangan girder, waktu, kepercayaan owner, dan level ini dinyatakan gagal.', materi: 'angkat' },
-      { label: 'Bersihkan cepat dan lanjutkan dengan alat lain', effect: (s) => ({ incidents: 1, cost: S(box ? 2000 : 700), owner: -50, morale: -25, quality: -20, liftLog: { collapse: 1 }, lift: safeLift(s), mods: [{ acts: [E5], factor: 0.4, weeks: 2 }] }),
+      { label: 'Hentikan pekerjaan dan dukung investigasi penuh', effect: (s) => ({ incidents: 1, cost: S(box ? 2500 : cant ? 1400 : 900), owner: -35, morale: -20, liftLog: { collapse: 1 }, lift: safeLift(s), mods: [{ acts: [E5], factor: 0.3, weeks: 3 }] }),
+        feedback: 'Satu-satunya langkah yang benar setelah kecelakaan. Proyek kehilangan komponen jembatan, waktu, kepercayaan owner, dan level ini dinyatakan gagal.', materi: 'angkat' },
+      { label: 'Bersihkan cepat dan lanjutkan dengan alat lain', effect: (s) => ({ incidents: 1, cost: S(box ? 2000 : cant ? 1100 : 700), owner: -50, morale: -25, quality: -20, liftLog: { collapse: 1 }, lift: safeLift(s), mods: [{ acts: [E5], factor: 0.4, weeks: 2 }] }),
         feedback: 'Menutup kecelakaan tanpa investigasi memperparah sanksi dan menghilangkan pelajaran yang paling mahal.', materi: 'angkat' },
     ],
   });
@@ -306,7 +420,7 @@ function erectionEvents(key, t) {
     qualityTitle: 'Uji silinder beton di bawah mutu rencana', qualityText: 'Uji tekan umur 28 hari untuk beton yang dicor saat hujan hanya mencapai 80 persen mutu rencana.',
     qualityFix: 'Core drill dan perkuatan FRP',
     changeTitle: 'Owner minta tambahan trotoar dan pagar pengaman', changeText: 'Owner meminta trotoar dan pagar pengaman di kedua sisi jembatan.',
-    accidentTitle: 'Pekerja terjatuh dari tepi girder', accidentText: 'Seorang pekerja terjatuh dari tepi girder yang belum dipasang lifeline setelah beberapa minggu lembur.',
+    accidentTitle: `Pekerja terjatuh dari tepi ${cant ? 'kantilever' : 'girder'}`, accidentText: `Seorang pekerja terjatuh dari tepi ${cant ? 'kantilever' : 'girder'} yang belum dipasang lifeline setelah beberapa minggu lembur.`,
   }));
   return E;
 }

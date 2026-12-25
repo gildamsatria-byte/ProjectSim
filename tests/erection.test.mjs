@@ -6,9 +6,9 @@ import { useScenario } from '../js/scenario.js';
 import * as D from '../js/data.js';
 import { eventById } from '../js/events.js';
 import { ERECTION_EVENTS } from '../js/events-erection.js';
-import { EQUIP, capacityAt, liftCalc, cleanLift, liftChecks } from '../js/lift.js';
+import { EQUIP, SF_MIN, capacityAt, liftCalc, cleanLift, liftChecks } from '../js/lift.js';
 import { replay, recordOf, cleanPlan } from '../js/replay.js';
-import { PASS_SCORE, achievementsFor, summarizeLevels } from '../js/progress.js';
+import { PASS_SCORE, achievementsFor, summarizeLevels, isUnlocked } from '../js/progress.js';
 
 const LV = D.PATHS.find((p) => p.id === 'erection').scns;
 const dp = () => JSON.parse(JSON.stringify(D.DEFAULT_PLAN));
@@ -91,8 +91,8 @@ test('hitungan angkat: load chart, utilisasi, tekanan tanah, dan batas angin', (
   } finally { useScenario('gedung'); }
 });
 
-test('jalur Erection Girder: 5 level, kontrak naik, setiap level punya rencana aman yang muat di kontrak', () => {
-  assert.deepEqual(LV, ['erection1', 'erection2', 'erection3', 'erection4', 'erection5']);
+test('jalur Erection Girder: 6 level, kontrak naik, setiap level punya rencana aman yang muat di kontrak', () => {
+  assert.deepEqual(LV, ['erection1', 'erection2', 'erection3', 'erection4', 'erection5', 'erection6']);
   let prev = 0;
   for (const k of LV) {
     useScenario(k);
@@ -191,7 +191,7 @@ test('LMI menolak beban di atas kapasitas: erection berhenti sampai alat diganti
 });
 
 test('putar ulang rekaman level erection menghasilkan skor yang sama, termasuk girder jatuh', () => {
-  for (const k of ['erection2', 'erection5']) {
+  for (const k of ['erection2', 'erection5', 'erection6']) {
     useScenario(k);
     try {
       for (const [plan, pick] of [[expertPlan(), expert], [{ ...expertPlan(), lift: carelessLift() }, reckless]]) {
@@ -205,4 +205,67 @@ test('putar ulang rekaman level erection menghasilkan skor yang sama, termasuk g
       assert.deepEqual(cleanPlan(k, { lift: { equip: 'crane-palsu' } }).lift, D.SCENARIOS[k].defaultPlan.lift);
     } finally { useScenario('gedung'); }
   }
+});
+
+test('balance cantilever: momen tak seimbang, stabilisasi, dan camber di Rencana Angkat Level 6', () => {
+  useScenario('erection6');
+  try {
+    const base = D.DEFAULT_PLAN.lift;
+    const calc = (x) => liftCalc(D.LIFT, cleanLift(D.LIFT, { ...base, ...x }));
+    // selisih 1 segmen ujung: 55 t x 48,15 m = 2.648 t.m; 2 segmen: 55 x (48,15 + 44,85) = 5.115 t.m
+    assert.equal(calc({ seq: 'simultan' }).bal.extra, 0);
+    assert.equal(calc({ seq: 'selang' }).bal.extra, 2648);
+    assert.equal(calc({ seq: 'dua' }).bal.extra, 5115);
+    // tendon vertikal cukup untuk angkat bersamaan, tidak cukup bila bergantian; perancah cukup untuk selisih 1 segmen
+    assert.ok(calc({ seq: 'simultan', stab: 'tendon' }).balOk);
+    assert.ok(!calc({ seq: 'selang', stab: 'tendon' }).balOk);
+    assert.ok(calc({ seq: 'selang', stab: 'perancah' }).bal.sf >= SF_MIN);
+    assert.ok(!calc({ seq: 'dua', stab: 'perancah' }).balOk);
+    for (const seq of ['simultan', 'selang', 'dua']) assert.ok(calc({ seq, stab: 'tanpa' }).bal.sf < 1);
+    assert.ok(calc({ camber: 'dua' }).camberOk && !calc({ camber: 'empat' }).camberOk);
+    // satu crane tidak bisa mengangkat dua sisi bersamaan
+    assert.equal(cleanLift(D.LIFT, { ...base, equip: 'cc400', method: 'single', seq: 'simultan' }).seq, 'selang');
+    // nilai palsu dari luar dibersihkan, dan level lain tidak mendapat pilihan keseimbangan
+    assert.deepEqual(cleanLift(D.LIFT, { ...base, seq: 'x', stab: '__proto__', camber: 7 }), base);
+    useScenario('erection3');
+    assert.ok(!('seq' in cleanLift(D.LIFT, { seq: 'dua' })) && !liftCalc(D.LIFT, D.DEFAULT_PLAN.lift).bal);
+  } finally { useScenario('gedung'); }
+});
+
+/** Memainkan Level 6 dengan pemain ahli, kecuali pilihan tertentu per kejadian (label diawali teks itu). */
+const playWith = (lift, force) => play('pm', { ...expertPlan(), lift: { ...D.DEFAULT_PLAN.lift, stab: 'tendon', camber: 'dua', ...lift } }, (avail, s) => {
+  const f = force[s.currentEvent.replace('erection6_', '')];
+  return (f && avail.find(([o]) => o.label.startsWith(f))) || expert(avail, s);
+}, true);
+
+test('balance cantilever: kantilever yang tidak seimbang berputar, melepas alat sebelum stressing menjatuhkan segmen', () => {
+  useScenario('erection6');
+  try {
+    const ids = (s) => s.log.map((l) => l.eventId.replace('erection6_', ''));
+    // faktor aman di bawah 1 dan dilanjutkan: runtuh
+    const jatuh = playWith({ seq: 'dua', stab: 'tendon' }, { imbang: 'Lanjut' });
+    assert.ok(score(jatuh).collapse && jatuh.flags.runtuh === 'imbang');
+    // faktor aman antara 1 dan 1,5: kepala pier retak, tidak runtuh
+    const retak = playWith({ seq: 'selang', stab: 'tendon' }, { imbang: 'Lanjut' });
+    assert.ok(ids(retak).includes('retakpier') && !score(retak).collapse && score(retak).parts.angkat < 60);
+    // dihentikan dan diperbaiki di lapangan: aman, tetapi rencana awal tetap mengurangi nilai
+    const pulih = playWith({ seq: 'selang', stab: 'tendon' }, { imbang: 'Hentikan' });
+    assert.ok(pulih.lift.balOk && !score(pulih).collapse && score(pulih).parts.angkat < 100);
+    // rencana aman, tetapi satu sisi diangkat dulu: hanya perancah yang punya cadangan untuk itu
+    assert.ok(ids(playWith({ seq: 'simultan', stab: 'tendon' }, { sepihak: 'Angkat sisi kiri' })).includes('retakpier'));
+    assert.ok(!ids(playWith({ seq: 'simultan', stab: 'perancah' }, { sepihak: 'Angkat sisi kiri' })).includes('retakpier'));
+    assert.equal(playWith({}, { stressing: 'Lepas alat' }).flags.runtuh, 'stressing');
+    // survei camber yang jarang mengunci koreksi shim
+    const cam = playWith({ camber: 'akhir' }, {});
+    assert.ok(ids(cam).includes('camber') && score(cam).parts.angkat < 100);
+    // rencana bersih yang lulus mendapat lencana Kantilever Seimbang, Level 6 butuh Level 5 lulus
+    const ok = playWith({}, {});
+    const sc = score(ok);
+    assert.ok(['imbang', 'retakpier'].every((k) => !ids(ok).includes(k)));
+    const lv = summarizeLevels([{ scn: 'erection6', role: 'pm', best: sc.total, grade: sc.grade, attempts: 1 }]);
+    assert.ok(achievementsFor({ scn: 'erection6', state: ok, sc, levels: lv }).includes('kantilever_seimbang'));
+    assert.ok(!achievementsFor({ scn: 'erection6', state: pulih, sc: score(pulih), levels: lv }).includes('kantilever_seimbang'));
+    assert.ok(!isUnlocked('erection6', {}));
+    assert.ok(isUnlocked('erection6', summarizeLevels([{ scn: 'erection5', role: 'pm', best: 80, grade: 'B', attempts: 1 }])));
+  } finally { useScenario('gedung'); }
 });

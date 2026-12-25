@@ -1,4 +1,4 @@
-// Jalur Erection Girder, Level 1 sampai 5. Setiap level dibangkitkan dari parameter: girder, alat yang tersedia,
+// Jalur Erection Girder, Level 1 sampai 6. Setiap level dibangkitkan dari parameter: girder, alat yang tersedia,
 // posisi crane (radius dan daya dukung tanah), jendela kerja, dan paket pekerjaan. Biaya paket erection dihitung dari
 // Rencana Angkat (js/lift.js), jadi nilai kontrak disusun dari rencana acuan yang aman.
 // Semua angka biaya dalam juta rupiah (Rp jt), waktu dalam minggu.
@@ -10,6 +10,7 @@ import { cleanLift, liftCalc } from './lift.js';
  * radii: posisi crane yang mungkin, makin dekat titik pasang makin lemah tanahnya.
  * window: satuan jendela kerja, pilihan jumlah malam per minggu, biaya izin per malam, dan nilai acuan.
  * wind: angin aktual saat kejadian angin (km/jam), windRef: angin malam biasa untuk cek kesiapan.
+ * unit: sebutan barang yang diangkat bila bukan girder utuh. cant: geometri kantilever untuk hitungan keseimbangan (balanceCalc).
  * ref: rencana acuan aman (dipakai menyusun kontrak), default: rencana bawaan NPC (aman tetapi lebih mahal).
  */
 const LEVELS = [
@@ -83,9 +84,38 @@ const LEVELS = [
     default: { method: 'gantry', equip: 'lg1100', radius: 10, mat: 'kayu', rig: 'frame', nights: 5 },
     view: { spans: 6, perSpan: 1, span: 24, deck: 13, road: true, rail: false, river: false, box: true },
   },
+  {
+    key: 'erection6', level: 6, base: 260000, slack: 1, unit: 'segmen',
+    short: 'Balance cantilever bentang 100 m', title: 'Jembatan Balance Cantilever Segmen Pracetak Bentang 100 m',
+    location: 'Simpang susun tol, Semarang', owner: 'Kementerian PUPR bersama BUJT',
+    focus: 'Segmen box girder dipasang ke kiri dan kanan dari dua pier tanpa perancah di atas tol aktif. Selisih satu segmen saja memberi momen guling ribuan ton meter di pier, jadi urutan angkat, stabilisasi pier, dan camber harus direncanakan sebelum closure di tengah bentang.',
+    girder: { name: 'Segmen box girder 3,3 m', weight: 85, length: 12, height: 5, count: 56 },
+    cant: { perArm: 14, segLen: 3.3, table: 3.6, tip: 55, avg: 68, width: 12 },
+    equip: ['lf90', 'lf120', 'cc400'], methods: ['sepasang', 'single'], rigs: ['segmen'],
+    radii: [{ r: 14, soil: 150, note: 'bahu tol (tanah urug)' }, { r: 16, soil: 200, note: 'bahu tol diperkuat' }, { r: 20, soil: 240, note: 'lajur tol (perkerasan kaku)' }, { r: 24, soil: 260, note: 'lajur tol tengah' }],
+    window: { unit: 'malam penutupan tol', opts: [3, 4, 5, 6], fee: 30, base: 4, night: true },
+    wind: 38, windRef: 32,
+    ref: { method: 'sepasang', equip: 'lf120', radius: 16, mat: 'kayu', rig: 'segmen', nights: 4, seq: 'simultan', stab: 'tendon', camber: 'dua' },
+    default: { method: 'sepasang', equip: 'lf120', radius: 16, mat: 'kayu', rig: 'segmen', nights: 4, seq: 'simultan', stab: 'perancah', camber: 'tiap' },
+    view: { spans: 3, perSpan: 1, span: 66, deck: 20, road: true, rail: false, river: false },
+  },
+];
+
+/** Paket pekerjaan balance cantilever: pier table dulu, lalu segmen, lalu closure di tengah bentang (E9). */
+const CANT_ACTS = (c) => [
+  ['E1', 'Mobilisasi, survei, dan izin penutupan tol', 2, 4, []],
+  ['E2', 'Bored pile dan dua pier utama', 7, 22, ['E1']],
+  ['E3', 'Casting yard dan produksi segmen match-cast', 9, 20, ['E1']],
+  ['E4', 'Pier table dan stabilisasi sementara', 3, 7, ['E2']],
+  ['E5', `Erection ${c.girder.count} segmen balance cantilever`, 8, 10, ['E3', 'E4']],
+  ['E9', 'Closure tengah bentang dan stressing tendon menerus', 2, 5, ['E5']],
+  ['E6', 'Parapet, expansion joint, dan pelepasan stabilisasi', 3, 9, ['E9']],
+  ['E7', 'Bentang pendekat dan oprit', 6, 12, ['E1']],
+  ['E8', 'Pengaspalan, uji beban, dan serah terima', 2, 7, ['E6', 'E7']],
 ];
 
 function acts(c) {
+  if (c.cant) return CANT_ACTS(c);
   const box = !!c.view.box;
   const site = c.view.river ? 'tepi sungai' : c.view.rail ? 'sisi rel' : 'lokasi crane';
   return [
@@ -108,7 +138,7 @@ function build(c) {
   const base = costed(acts(c).map(([id, name, dur, w, deps]) => ({ id, name, dur, w, deps })), c.base * 0.88);
   const lift = {
     girder: c.girder, equip: c.equip, methods: c.methods, rigs: c.rigs, radii: c.radii, window: c.window, wind: c.wind, windRef: c.windRef,
-    act: LIFT_ACT, default: c.default, level: c.level,
+    act: LIFT_ACT, default: c.default, level: c.level, unit: c.unit || 'girder', ...(c.cant && { cant: c.cant }),
   };
   // durasi erection acuan dari rencana aman, supaya jadwal dan kontrak cocok dengan rencana yang baik
   const refCalc = liftCalc(lift, cleanLift(lift, c.ref));
@@ -127,14 +157,14 @@ function build(c) {
     brief: [
       `${c.title}, ${c.location}.`,
       `Nilai kontrak ${rpMiliar(contract)}, durasi ${deadline} minggu. Denda keterlambatan 1 permil nilai kontrak per hari.`,
-      `${c.girder.count} ${c.girder.name}, berat ${c.girder.weight} t per ${c.view.box ? 'bentang' : 'girder'}. Biaya alat angkat dihitung dari Rencana Angkat Anda.`,
+      `${c.girder.count} ${c.girder.name}, berat ${c.girder.weight} t ${c.cant ? 'untuk segmen terberat' : `per ${c.view.box ? 'bentang' : 'girder'}`}. Biaya alat angkat dihitung dari Rencana Angkat Anda.`,
       c.focus,
     ],
   };
 
   const materials = [
-    { id: 'girder', name: `${c.girder.name} cadangan di stockyard`, usedBy: ['E3', 'E5'], levels: buffer(S, 60, 140) },
-    { id: 'bearing', name: 'Bearing pad, shim, dan grout', usedBy: ['E5', 'E6'], levels: buffer(S, 15, 35) },
+    { id: 'girder', name: c.cant ? 'Segmen siap pasang di stockyard' : `${c.girder.name} cadangan di stockyard`, usedBy: ['E3', 'E5'], levels: buffer(S, 60, 140) },
+    { id: 'bearing', name: c.cant ? 'Epoxy sambungan, bar, dan tendon prategang' : 'Bearing pad, shim, dan grout', usedBy: c.cant ? ['E5', 'E9'] : ['E5', 'E6'], levels: buffer(S, 15, 35) },
     { id: 'beton', name: 'Beton ready-mix dan besi', usedBy: ['E2', 'E6'], levels: buffer(S, 30, 70) },
   ];
 
@@ -151,6 +181,11 @@ function build(c) {
     { id: 'r_kas', name: 'Pembayaran termin terlambat', response: 'Fasilitas kredit modal kerja' },
     { id: 'r_bim', name: 'Elevasi bearing tidak cocok dengan girder', response: 'Koordinasi model BIM dan survei elevasi pierhead' },
   ];
+
+  if (c.cant) {
+    risks.unshift({ id: 'r_imbang', name: 'Kantilever tidak seimbang di atas pier', response: 'Sensor kemiringan pier table, counterweight siap pakai, dan batas selisih segmen' });
+    risks.splice(2, 0, { id: 'r_geometri', name: 'Camber menyimpang dari prediksi', response: 'Analisis tahapan konstruksi dan survei elevasi dini hari' });
+  }
 
   const defaultPlan = {
     modes: Object.fromEntries(base.map((a) => [a.id, 'normal'])),
@@ -170,9 +205,20 @@ function build(c) {
     E8: [{ type: 'material', name: 'Job mix formula hotmix disetujui' }, { type: 'inspeksi', name: 'Jadwal uji beban disepakati' }],
   };
 
+  if (c.cant) {
+    CT.E3 = [{ type: 'alat', name: 'Cetakan match-cast dan survei geometri cetak siap' }, { type: 'inspeksi', name: 'Uji epoxy sambungan dan tendon segmen' }];
+    CT.E4 = [{ type: 'gambar', name: 'Hitungan momen tak seimbang disetujui konsultan' }, { type: 'material', name: 'Tendon vertikal dan blok penahan sementara tiba' }];
+    CT.E6 = [{ type: 'gambar', name: 'Urutan pelepasan stabilisasi disetujui' }, { type: 'material', name: 'Modul expansion joint tiba' }];
+    CT.E9 = [{ type: 'alat', name: 'Strongback pengunci dan bekisting closure siap' }, { type: 'inspeksi', name: 'Survei elevasi kedua ujung kantilever' }];
+  }
+
   const L = c.view.spans * c.view.span;
   const x0 = -L / 2;
-  const clashes = [
+  const clashes = c.cant ? [
+    { act: 'E5', name: 'Selongsong tendon kantilever tidak segaris di sambungan segmen', pos: [-35, c.view.deck, 0] },
+    { act: 'E4', name: 'Angkur tendon vertikal menabrak tulangan pier table', pos: [-50, c.view.deck, 0] },
+    { act: 'E2', name: 'Titik bored pile menabrak kabel serat optik tol', pos: [50, 0, 2] },
+  ] : [
     { act: 'E5', name: 'Elevasi bearing pierhead lebih tinggi 4 cm dari ujung girder', pos: [x0 + c.view.span, c.view.deck, 0] },
     { act: 'E6', name: 'Stek tulangan diafragma menabrak selongsong tendon', pos: [x0 + c.view.span / 2, c.view.deck, 0] },
     { act: 'E2', name: 'Titik bored pile menabrak pipa PDAM', pos: [x0 + c.view.span, 0, 2] },
