@@ -265,14 +265,22 @@ cukup untuk membangun ulang permainan (`js/replay.js`). Dengan begitu:
 - **Ajakan mengisi akun sosmed** (`js/social-nudge.js`): pemain yang sudah masuk, sudah lulus level, dan belum mengisi satu
   tautan pun diajak ke kartu "Profil Wall of Fame saya". Muncul di hasil level ketiga aplikasi dan di beranda Project Sim.
   "Nanti saja" menyembunyikannya 7 hari di perangkat itu; pemain yang memilih tidak tampil tidak diajak.
-- **Kartu hasil untuk dibagikan** (`js/share.js`): setelah lulus level di ketiga aplikasi, pemain mendapat gambar berisi skor,
+- **Kartu hasil untuk dibagikan** (`js/share.js`): setelah lulus level di ketiga aplikasi, pemain mendapat gambar berisi skor, waktu bermain,
   level, peran, dan lencana dalam ukuran Story (1080 x 1920) dan persegi (1080 x 1080). Gambar dibuat di peramban, tanpa nama
   atau email. Di HP menu berbagi bawaan terbuka dengan gambarnya; di komputer gambar diunduh dan teksnya disalin.
   Pratinjau tautan memakai tag Open Graph di `index.html` tiap aplikasi dan `assets/og-*.jpg`.
 
+- **Waktu penyelesaian dan bonus kecepatan** (`js/speed.js`): stopwatch menghitung waktu bermain aktif sejak level dimulai
+  (termasuk perencanaan), dan berhenti saat pemain membuka menu atau meninggalkan halaman. Lulus dalam waktu target memberi
+  bonus +10, sampai 25 persen lebih lama +5. Bonus terpisah dari skor dan tidak memengaruhi syarat lulus 80. Waktu target
+  per level ada di `TARGET_MIN`. Wall of Fame menampilkan total bonus, waktu juara, dan tiga pemain tercepat per level; skor yang
+  sama diurutkan menurut waktu (per level) atau bonus (papan utama). Di level berbentuk teka-teki, waktunya melekat pada
+  isian, jadi memeriksa ulang isian yang sudah jadi tidak menghasilkan rekor. Waktu dihitung di peramban dan dikirim sebagai `ms`:
+  server hanya menolak nilai yang mustahil, jadi berbeda dengan skor, waktu tidak bisa dibuktikan server. Kolom: `best_ms`, `fast_ms`, `bonus`;
+  kelulusan lama tetap tanpa waktu.
 - **Tantang teman** (`js/challenge.js`): setelah lulus, pemain bisa mengirim tautan
-  `/?tantang=<level>&dari=<nama tampilan>&peran=<peran>&skor=<angka>` (juga di `/arsitek/` dan `/bim/`). Teman langsung bisa
-  memainkan level itu, walaupun level itu masih terkunci baginya atau ia belum masuk, lalu skornya dibandingkan dengan target.
+  `/?tantang=<level>&dari=<nama tampilan>&peran=<peran>&waktu=<detik>&skor=<angka>` (juga di `/arsitek/` dan `/bim/`). Teman langsung bisa
+  memainkan level itu, walaupun level itu masih terkunci baginya atau ia belum masuk, lalu skornya dibandingkan dengan target. Bila skornya sama, yang lebih cepat menang.
   Main di level yang syarat skornya belum terpenuhi hanya percobaan: tidak dicatat, tidak membuka level, dan tidak memberi
   pencapaian; server tetap menolaknya. Skor di tautan hanya target tampilan dan tidak pernah dicatat. Nama pengirim hanya
   disertakan bila ia masuk dan tampil di Wall of Fame. Pratinjau tautan dibuat di `functions/_lib/duelMeta.js`.
@@ -296,7 +304,7 @@ Sama seperti LiteBIM: aplikasi harus di-host di **Cloudflare Pages** karena fold
   dengan judul, meta description, canonical, Open Graph, dan data terstruktur (WebPage, VideoGame, ItemList,
   BreadcrumbList), lalu didaftarkan di `robots.txt` dan `sitemap.xml`. `GET /api/fame`, `/api/ars-fame`, dan `/api/bim-fame` tanpa login
   menjawab versi publik. Versi publik hanya berisi nama tampilan (nama depan + inisial), skor, level lulus, lencana,
-  dan waktu; tanpa email, id akun, foto, atau tautan media sosial.
+  waktu bermain, bonus kecepatan, dan tanggal; tanpa email, id akun, foto, atau tautan media sosial.
 - **Percobaan hingga lolos (khusus pemilik)**: akun di `OWNER_EMAILS` yang membuka halaman Wall of Fame itu dalam keadaan
   masuk melihat bagian tambahan, yaitu percobaan ke berapa tiap pemain lolos per level (`store.passTries`). Angka pasti
   dicatat di kolom `pass_attempts`; level yang lolos sebelum kolom itu ada ditampilkan sebagai rentang.

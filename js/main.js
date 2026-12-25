@@ -18,7 +18,8 @@ import { PASS_SCORE, isUnlocked, isPassed, lockText, levelInfo, summarizeLevels,
 import * as cloud from './cloud.js';
 import { loginUrl, cloudState, guestOpen, GUEST_LOCK } from './guest.js';
 import { socialNudge, snoozeSocial, PROFILE_PARAM } from './social-nudge.js';
-import { openDuel, duelBanner, duelResult, duelCard, duelChip, trialText, handleDuelShare } from './challenge.js';
+import { cleanMs, mergeTime, runTime, stopwatch, clockChip, targetPill, timeLine, timeStats, fastLine, champTime, fmtClock } from './speed.js';
+import { openDuel, duelBanner, duelResult, duelCard, duelOutcome, bestRun, duelChip, trialText, handleDuelShare } from './challenge.js';
 
 const KEY = 'projectsim_v1';
 const BEST = 'projectsim_best_v1';
@@ -52,7 +53,7 @@ function localRows() {
   const rows = [];
   for (const [k, v] of Object.entries(best())) {
     const [scn, role] = k.includes(':') ? k.split(':') : ['gedung', k];
-    rows.push({ scn, role, best: v.total, grade: v.grade, attempts: v.attempts || 1 });
+    rows.push({ scn, role, best: v.total, grade: v.grade, attempts: v.attempts || 1, best_ms: v.best_ms, fast_ms: v.fast_ms, bonus: v.bonus });
   }
   return rows;
 }
@@ -88,6 +89,24 @@ async function initCloud() {
   render();
 }
 
+/* ---------------- waktu bermain (js/speed.js) ---------------- */
+
+// S.clock = { plan, play } (ms): waktu perencanaan dan minggu berjalan. "Ulangi dengan rencana yang sama" hanya
+// mengulang play, jadi waktu menyusun rencana tetap dihitung. null = permainan dimulai sebelum waktu dicatat.
+// Di Penataan Site Facility waktunya melekat pada denah (S.siteDraft.ms), jadi memeriksa ulang denah yang sudah jadi
+// tidak menghasilkan waktu baru yang singkat.
+const clockTotal = () => (S.screen === 'site' ? (S.siteDraft && S.siteDraft.scn === S.scn && S.siteDraft.ms !== undefined ? S.siteDraft.ms : null) : S.clock ? S.clock.plan + S.clock.play : null);
+const tick = stopwatch({
+  running: () => !S.menu && (S.screen === 'plan' || (S.screen === 'play' && !!S.game && !S.game.finished) || (S.screen === 'site' && !(S.siteRes && S.siteRes.passed))),
+  add: (ms) => {
+    if (S.screen === 'site') { if (clockTotal() !== null) S.siteDraft.ms += ms; }
+    else if (S.clock && S.screen === 'plan') S.clock.plan += ms;
+    else if (S.clock && S.screen === 'play') S.clock.play += ms;
+  },
+  total: clockTotal,
+  persist: save,
+});
+
 /** Kirim ulang hasil permainan yang tertunda karena koneksi putus. */
 async function flushPending() {
   for (const rec of cloud.pending()) {
@@ -113,7 +132,7 @@ function syncSave(now = false) {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(async () => {
     try {
-      const r = await cloud.api('/api/save', recordOf(g));
+      const r = await cloud.api('/api/save', { ...recordOf(g), clock: S.clock });
       if (r.status === 200) {
         C.saves = [{ scn: g.scn, role: g.role, week: r.json.week, updated_at: r.json.updated_at }, ...C.saves.filter((x) => x.scn !== g.scn)];
         C.savedAt = Date.now();
@@ -133,12 +152,15 @@ function dropCloudSave(scn) {
 /** Hasil akhir: dikirim ke server yang memutar ulang rekaman dan menghitung skor sendiri. */
 async function submitResult(g) {
   const sc = score(g);
-  Duel.record(g.scn, sc.total, !sc.unfinished);
+  tick();
+  const ms = cleanMs(clockTotal(), g.actions);
+  g.time = runTime(g.scn, ms, sc.total >= PASS_SCORE && !sc.unfinished, levels()[g.scn], clockTotal() === null);
+  Duel.record(g.scn, sc.total, !sc.unfinished, ms);
   if (isTrial(g.scn)) { S.result = { state: 'trial' }; return; }
   const lvBefore = levels();
   recordBest();
   if (!Array.isArray(g.actions)) { S.result = { state: 'legacy' }; return; }
-  const rec = recordOf(g);
+  const rec = { ...recordOf(g), ms };
   if (C.state !== 'on') {
     // mode lokal: pencapaian dihitung di perangkat ini
     const lv = levels();
@@ -167,6 +189,7 @@ async function resumeCloud(scn) {
     if (r.status !== 200) { C.note = (r.json && r.json.error) || 'Simpanan tidak bisa dibuka.'; render(); return; }
     const st = replay(r.json.save);
     S.scn = st.scn; S.role = st.role; S.game = st; S.plan = clone(st.plan); S.fb = null; S.result = null; S.menu = null;
+    S.clock = r.json.save.clock || null;
     S.screen = 'play';
     play('start');
   } catch (e) { C.note = 'Simpanan tidak bisa diputar ulang di versi ini.'; useScenario(S.scn); }
@@ -194,6 +217,7 @@ function best() {
 }
 
 function render() {
+  tick();
   save();
   renderTop();
   if (S.screen === 'plan' && C.state !== 'loading' && !unlocked(S.scn)) S.screen = 'home';
@@ -215,7 +239,8 @@ const cloudDot = () => (C.state === 'on' ? '<span class="cloud-dot on" id="cloud
 const fameBtn = () => '<button class="linkbtn" data-action="fame" title="Wall of Fame dan pencapaian">🏆 Wall of Fame</button>';
 
 function renderTop() {
-  if (S.screen === 'home' || S.screen === 'fame' || !S.role) { top.innerHTML = cloudDot() + (S.screen === 'fame' ? '<button class="linkbtn" data-action="home">Menu</button>' : fameBtn()) + soundBtn(); return; }
+  const chip = S.screen === 'site' || S.screen === 'plan' || (S.screen === 'play' && S.game && !S.game.finished) ? clockChip(S.scn, clockTotal()) : '';
+  if (S.screen === 'home' || S.screen === 'fame' || !S.role) { top.innerHTML = chip + cloudDot() + (S.screen === 'fame' ? '<button class="linkbtn" data-action="home">Menu</button>' : fameBtn()) + soundBtn(); return; }
   const g = S.game;
   const parts = [`<span class="ti-meta">Level ${levelInfo(SCENARIO.key).level} · ${esc(SCENARIO.short)}</span>`, `<span class="ti-meta">Peran: <b>${esc(ROLES[S.role].name)}</b></span>`];
   if (S.screen === 'play' && g) parts.push(`<span>Minggu <b>${g.week}</b> dari batas <b>${g.deadline}</b></span>`);
@@ -226,6 +251,7 @@ function renderTop() {
       : `<button class="btn toprun" data-action="top-run" title="${g.overtime ? 'Lembur aktif' : 'Tanpa lembur'}">▶ Jalankan minggu ${nx}${g.overtime ? ' · lembur' : ''}</button>`);
   }
   if (S.screen === 'play' && g && !g.finished) parts.push('<button class="linkbtn" data-action="gm-restart" title="Ulangi permainan dari awal">↻ Ulangi</button>', '<button class="linkbtn" data-action="gm-quit" title="Hentikan permainan">■ Hentikan</button>');
+  parts.push(chip);
   if (Duel.opens(S.scn)) parts.push(duelChip(Duel.get()));
   parts.push(cloudDot(), soundBtn());
   parts.push('<button class="linkbtn" data-action="home">Menu</button>');
@@ -248,13 +274,14 @@ function duelHome() {
 }
 
 /** Setelah level selesai: hasil tantangan yang diterima, lalu ajakan menantang teman bila lulus. */
-function duelAfter(scn, role, total, { pass, done = true }) {
+function duelAfter(scn, role, total, { pass, done = true, ms = null }) {
   const ch = Duel.opens(scn) ? Duel.get() : null;
   const from = PATHS.find((p) => p.scns.includes(scn)).scns.find((k) => !isPassed(k, levels()));
   const start = isTrial(scn) && from ? `<button class="btn" data-action="next-level" data-scn="${from}">Buka Level ${levelInfo(from).level} →</button>` : '';
-  const mine = (levels()[scn] || { roles: {} }).roles[role] || 0;
-  return (ch ? duelResult(ch, { total, done, start }) : '')
-    + (pass ? duelCard({ app: 'ps', scn, skor: Math.max(total, mine), peran: role in ROLES ? role : null, me: C.state === 'on' ? C.me : null, ...duelInfo(scn), back: ch && done && total > ch.skor ? ch : null }) : '');
+  const lv = levels()[scn] || { roles: {} };
+  const run = bestRun(total, ms, lv.roles[role] || 0, lv.role === role ? lv.ms : null);
+  return (ch ? duelResult(ch, { total, done, ms, start }) : '')
+    + (pass ? duelCard({ app: 'ps', scn, ...run, peran: role in ROLES ? role : null, me: C.state === 'on' ? C.me : null, ...duelInfo(scn), back: ch && duelOutcome(ch.skor, total, done, ch.waktu, ms) === 'menang' ? ch : null }) : '');
 }
 
 /* ---------------- beranda ---------------- */
@@ -318,7 +345,7 @@ function viewHome() {
     <p class="muted small" style="margin:6px 0 0">Selesaikan sebuah level dengan skor minimal <b>${PASS_SCORE}</b> untuk membuka level berikutnya. Skor terbaik Anda yang dipakai, jadi percobaan ulang yang lebih buruk tidak mengunci kembali level.</p>
     <div class="paths">${PATHS.map(pathCard).join('')}</div>
     <section class="card" id="level-terpilih">
-      <span class="pill">Jalur ${esc(cur.path.name)} · Level ${cur.level} · ${esc(SCENARIO.location)}</span>
+      <span class="pill">Jalur ${esc(cur.path.name)} · Level ${cur.level} · ${esc(SCENARIO.location)}</span> ${targetPill(S.scn)}
       <h2 style="margin:8px 0 4px">${esc(SCENARIO.title)}</h2>
       <p class="muted" style="margin:0 0 12px">${esc(SCENARIO.tagline)}</p>
       <div class="brief">${SCENARIO.brief.map((x) => `<div>${esc(x)}</div>`).join('')}</div>
@@ -897,12 +924,12 @@ function viewFame() {
   if (C.state !== 'on' && !isGuest()) board = '<section class="card"><h3>Papan peringkat</h3><p class="muted small">Wall of Fame membutuhkan penyimpanan akun (database aplikasi). Saat ini progres hanya tersimpan di perangkat ini, jadi papan peringkat bersama belum bisa ditampilkan.</p></section>';
   else if (!F) board = `<section class="card"><h3>Papan peringkat</h3><p class="muted small">${C.fameState === 'error' ? 'Wall of Fame tidak bisa dimuat. Coba lagi nanti.' : 'Memuat Wall of Fame…'}</p></section>`;
   else {
-    const players = F.players.length ? `<table class="fame-table"><thead><tr><th>#</th><th>Pemain</th><th class="num">Level lulus</th><th class="num">Total poin</th><th class="num">Lencana</th>${F.admin ? '<th class="num">Admin</th>' : ''}</tr></thead><tbody>
-      ${F.players.map((p) => `<tr class="${p.me ? 'me' : ''}"><td>${p.rank <= 3 ? ['🥇', '🥈', '🥉'][p.rank - 1] : p.rank}</td><td><span class="fame-who">${avatarHtml(p.photo, p.name)}<span>${esc(p.name)}${p.me ? ' <span class="pill">Anda</span>' : ''}</span>${socialLinks(p.links)}</span></td><td class="num">${p.passed}</td><td class="num">${fmt(p.points)}</td><td class="num">${p.badges}</td>${F.admin ? `<td class="num">${delBtn(p)}</td>` : ''}</tr>`).join('')}
+    const players = F.players.length ? `<table class="fame-table"><thead><tr><th>#</th><th>Pemain</th><th class="num">Level lulus</th><th class="num">Total poin</th><th class="num" title="Bonus kecepatan dari semua level. Tidak menambah skor">⚡ Bonus</th><th class="num">Lencana</th>${F.admin ? '<th class="num">Admin</th>' : ''}</tr></thead><tbody>
+      ${F.players.map((p) => `<tr class="${p.me ? 'me' : ''}"><td>${p.rank <= 3 ? ['🥇', '🥈', '🥉'][p.rank - 1] : p.rank}</td><td><span class="fame-who">${avatarHtml(p.photo, p.name)}<span>${esc(p.name)}${p.me ? ' <span class="pill">Anda</span>' : ''}</span>${socialLinks(p.links)}</span></td><td class="num">${p.passed}</td><td class="num">${fmt(p.points)}</td><td class="num">${p.bonus ? `+${p.bonus}` : ''}</td><td class="num">${p.badges}</td>${F.admin ? `<td class="num">${delBtn(p)}</td>` : ''}</tr>`).join('')}
     </tbody></table>` : fameEmpty();
-    const champs = PATHS.map((p) => `<div class="fame-path"><h4>${esc(p.name)}</h4>${p.scns.map((k, i) => { const list = F.levels[k] || []; return `<div class="fame-lv"><span class="fame-lvn">Level ${i + 1} · ${esc(SCENARIOS[k].scenario.short)}</span>${list.length ? list.map((x, j) => `<span class="fame-champ ${x.me ? 'me' : ''}">${['🥇', '🥈', '🥉'][j]} ${avatarHtml(x.photo, x.name, 'xs')} ${esc(x.name)} <b>${x.best}</b> <span class="muted small">${esc(roleName(x.role))}</span>${F.admin ? delBtn(x, true) : ''}</span>`).join('') : fameLevelEmpty(k)}</div>`; }).join('')}</div>`).join('');
+    const champs = PATHS.map((p) => `<div class="fame-path"><h4>${esc(p.name)}</h4>${p.scns.map((k, i) => { const list = F.levels[k] || []; return `<div class="fame-lv"><span class="fame-lvn">Level ${i + 1} · ${esc(SCENARIOS[k].scenario.short)}</span>${list.length ? list.map((x, j) => `<span class="fame-champ ${x.me ? 'me' : ''}">${['🥇', '🥈', '🥉'][j]} ${avatarHtml(x.photo, x.name, 'xs')} ${esc(x.name)} <b>${x.best}</b>${champTime(x.ms)} <span class="muted small">${esc(roleName(x.role))}</span>${F.admin ? delBtn(x, true) : ''}</span>`).join('') : fameLevelEmpty(k)}${fastLine(F.fast && F.fast[k])}</div>`; }).join('')}</div>`).join('');
     const recent = F.recent.length ? `<ul class="log">${F.recent.map((r) => { const a = achievementById(r.id); return a ? `<li><span class="wk">${a.icon}</span><b>${esc(r.name)}</b> meraih <b>${esc(a.name)}</b> <span class="muted small">${esc(when(r.at))}</span></li>` : ''; }).join('')}</ul>` : '<p class="muted small">Belum ada pencapaian yang tercatat. Lencana pertama bisa jadi milik Anda.</p>';
-    board = `${delConfirm()}<section class="card"><h3>Papan peringkat pemain</h3><p class="muted small" style="margin-top:0">Diurutkan menurut jumlah level lulus (skor minimal ${PASS_SCORE}), lalu total skor terbaik di semua level.</p>${players}</section>
+    board = `${delConfirm()}<section class="card"><h3>Papan peringkat pemain</h3><p class="muted small" style="margin-top:0">Diurutkan menurut jumlah level lulus (skor minimal ${PASS_SCORE}), lalu total skor terbaik di semua level. Bila sama, bonus kecepatan ⚡ yang menentukan. Di tiap level, skor yang sama diurutkan menurut waktu bermain.</p>${players}</section>
       <div class="grid2"><section class="card"><h3>Juara per level</h3>${champs}</section><section class="card"><h3>Pencapaian terbaru</h3>${recent}</section></div>`;
   }
   const show = !C.me || C.me.showInFame;
@@ -918,7 +945,7 @@ function viewFame() {
       <div class="ach-grid">${ACHIEVEMENTS.map((a) => `<div class="ach ${mine.has(a.id) ? 'on' : ''}" title="${esc(a.desc)}"><span class="ach-ic">${mine.has(a.id) ? a.icon : '🔒'}</span><span><b>${esc(a.name)}</b><br><span class="small muted">${esc(a.desc)}</span></span></div>`).join('')}</div>
     </section>
     <section class="card"><h3>Skor terbaik saya per level</h3>
-      ${PATHS.map((p) => `<div class="fame-path"><h4>${esc(p.name)}</h4>${p.scns.map((k, i) => { const l = lv[k]; return `<div class="costline"><span>Level ${i + 1} · ${esc(SCENARIOS[k].scenario.short)}</span><span>${!unlocked(k) ? '🔒 terkunci' : l && l.best >= 0 ? `${isPassed(k, lv) ? '✓' : '✗'} ${l.best} (${esc(l.grade || '-')})${l.attempts ? ` · ${l.attempts} percobaan` : ''}` : 'belum dimainkan'}</span></div>`; }).join('')}</div>`).join('')}
+      ${PATHS.map((p) => `<div class="fame-path"><h4>${esc(p.name)}</h4>${p.scns.map((k, i) => { const l = lv[k]; return `<div class="costline"><span>Level ${i + 1} · ${esc(SCENARIOS[k].scenario.short)}</span><span>${!unlocked(k) ? '🔒 terkunci' : l && l.best >= 0 ? `${isPassed(k, lv) ? '✓' : '✗'} ${l.best} (${esc(l.grade || '-')})${l.fast ? ` · ⏱ ${fmtClock(l.fast)}` : ''}${l.bonus ? ` · ⚡ +${l.bonus}` : ''}${l.attempts ? ` · ${l.attempts} percobaan` : ''}` : 'belum dimainkan'}</span></div>`; }).join('')}</div>`).join('')}
     </section>
   </div>`;
 }
@@ -1187,10 +1214,13 @@ function shareInfo(g, sc) {
   return {
     ...shareBase(scn, sc, achievementsFor({ scn, state: g, sc, levels: levels() })),
     role: ROLES[g.role].name.split(' (')[0], passed: sc.total >= PASS_SCORE && !sc.unfinished,
-    stats: [['Selesai', `minggu ${sc.finish} / ${g.deadline}`], ['Margin', `${sc.marginPct >= 0 ? '+' : ''}${sc.marginPct.toFixed(1).replace('.', ',')}%`], ['Insiden K3', `${g.incidents}`]],
+    ms: g.time ? g.time.ms : null,
+    stats: [...timeStats(g.time), ['Selesai minggu', `${sc.finish} / ${g.deadline}`], ['Margin', `${sc.marginPct >= 0 ? '+' : ''}${sc.marginPct.toFixed(1).replace('.', ',')}%`], ['Insiden K3', `${g.incidents}`]],
   };
 }
-const siteShareInfo = (scn, res) => ({ ...shareBase(scn, res, siteAchievementsFor({ scn, res, levels: levels() })), passed: res.passed });
+/** Waktu pemeriksaan terakhir; null juga untuk hasil yang tersimpan sebelum waktu dicatat. */
+const siteMs = () => (S.siteTime ? S.siteTime.ms : null);
+const siteShareInfo = (scn, res) => ({ ...shareBase(scn, res, siteAchievementsFor({ scn, res, levels: levels() })), passed: res.passed, ms: siteMs(), stats: timeStats(S.siteTime) });
 
 /* ---------------- debriefing ---------------- */
 
@@ -1218,7 +1248,7 @@ function levelResult(g, sc, weakest) {
     ? `<h2 style="margin:0">✓ Lulus Level ${level}</h2><p style="margin:4px 0 0">${next ? (nextOpen ? `Level ${level + 1} · <b>${esc(SCENARIOS[next].scenario.short)}</b> sudah terbuka.` : isGuest() ? `Level ${level + 1} · <b>${esc(SCENARIOS[next].scenario.short)}</b> terbuka setelah Anda masuk dengan Google.` : `Level ${level + 1} akan terbuka setelah hasil ini tersimpan.`) : `Anda menuntaskan level terakhir jalur ${esc(path.name)}.`}</p>`
     : `<h2 style="margin:0">Belum lulus Level ${level}</h2><p style="margin:4px 0 0">Butuh skor minimal ${PASS_SCORE}${next ? ` untuk membuka Level ${level + 1}` : ''}. Skor Anda ${sc.total}, kurang ${Math.max(1, PASS_SCORE - sc.total)} poin.${sc.unfinished ? ' Proyek juga belum tuntas.' : ''} Perbaiki komponen yang paling kurang: ${weakest.map((k) => `<b>${COMPONENT_LABEL[k]}</b> (${Math.round(sc.parts[k])})`).join(' dan ')}.</p>`;
   return `<section class="card level-result ${pass ? 'pass' : 'fail'}">
-    <div class="row" style="gap:16px;align-items:flex-start"><div style="flex:1">${head}<div style="margin-top:8px">${sync}</div></div>
+    <div class="row" style="gap:16px;align-items:flex-start"><div style="flex:1">${head}${timeLine(g.scn, g.time, { trial })}<div style="margin-top:8px">${sync}</div></div>
     ${pass && !trial && next && nextOpen ? `<button class="btn big" data-action="next-level" data-scn="${next}">Lanjut ke Level ${level + 1} →</button>` : ''}</div>
     ${fresh.length ? `<div class="new-ach"><b>Pencapaian baru!</b>${fresh.map((a) => `<span class="badge big" title="${esc(a.desc)}">${a.icon} ${esc(a.name)}</span>`).join('')}</div>` : ''}
   </section>`;
@@ -1237,7 +1267,7 @@ function viewDebrief() {
       <button class="btn ghost" data-action="home">Ganti peran</button>
     </section>
     ${levelResult(g, sc, weakest)}
-    ${duelAfter(g.scn || 'gedung', g.role, sc.total, { pass: sc.total >= PASS_SCORE && !sc.unfinished, done: !sc.unfinished })}
+    ${duelAfter(g.scn || 'gedung', g.role, sc.total, { pass: sc.total >= PASS_SCORE && !sc.unfinished, done: !sc.unfinished, ms: g.time ? g.time.ms : null })}
     ${sc.total >= PASS_SCORE && !sc.unfinished ? socialNudge(C.state, C.me, { button: true }) : ''}
     ${shareCard(shareInfo(g, sc))}
     <div class="grid2">
@@ -1342,6 +1372,7 @@ function startPlan(role) {
   S.confirm = false;
   S.screen = 'plan';
   S.game = null;
+  S.clock = { plan: 0, play: 0 };
 }
 
 let justPicked = false;
@@ -1494,6 +1525,7 @@ app.addEventListener('click', (e) => {
     S.menu = null;
   } else if (a === 'gm-same') {
     S.menu = null;
+    if (S.clock) S.clock.play = 0;
     S.game = newGame(S.role, S.plan);
     S.fb = null; S.result = null;
     syncSave();
@@ -1503,6 +1535,7 @@ app.addEventListener('click', (e) => {
   } else if (a === 'gm-plan') {
     play('click');
     S.menu = null; S.game = null; S.fb = null; S.confirm = false;
+    if (S.clock) S.clock.play = 0;
     S.screen = 'plan';
   } else if (a === 'gm-stop') {
     play('toggleOff');
@@ -1511,6 +1544,7 @@ app.addEventListener('click', (e) => {
     S.screen = 'home';
   } else if (a === 'start-go') {
     S.confirm = false;
+    if (S.clock) S.clock.play = 0;
     S.game = newGame(S.role, S.plan);
     S.fb = null; S.result = null;
     S.screen = 'play';
@@ -1545,6 +1579,7 @@ app.addEventListener('click', (e) => {
     play('click');
     S.screen = 'plan';
     S.game = null; S.result = null;
+    S.clock = { plan: 0, play: 0 };
   } else if (a === 'home') {
     play('click');
     S.screen = 'home';
@@ -1638,12 +1673,14 @@ function statusSounds(b, a, delay) {
 
 function openSite() {
   S.screen = 'site';
-  if (!S.siteDraft || S.siteDraft.scn !== S.scn) S.siteDraft = { scn: S.scn, site: clone(SITE.default) };
+  if (!S.siteDraft || S.siteDraft.scn !== S.scn) S.siteDraft = { scn: S.scn, site: clone(SITE.default), ms: 0 };
+  if (S.siteDraft.ms === undefined && JSON.stringify(S.siteDraft.site) === JSON.stringify(SITE.default)) S.siteDraft.ms = 0;
   S.sitePick = null; S.siteMsg = null; S.siteRes = null; S.siteSend = null;
 }
 
 const siteNow = () => cleanSite(SITE, (S.siteDraft && S.siteDraft.scn === S.scn && S.siteDraft.site) || SITE.default);
-function setSite(site) { S.siteDraft = { scn: S.scn, site }; S.siteRes = null; S.siteSend = null; }
+/** ms = waktu bermain untuk denah ini; diteruskan selama denahnya tidak dikembalikan ke awal. */
+function setSite(site, ms = S.siteDraft && S.siteDraft.scn === S.scn ? S.siteDraft.ms : 0) { S.siteDraft = { scn: S.scn, site, ms }; S.siteRes = null; S.siteSend = null; }
 
 /** Taruh fasilitas id di posisi pos bila sah. Mengembalikan alasan penolakan (atau null). */
 function placeFac(id, pos) {
@@ -1669,7 +1706,7 @@ function siteAction(a, t) {
     const lost = Object.keys(cur.fac).filter((k) => !next.fac[k]);
     if (lost.length) S.siteMsg = `${lost.map((k) => FAC[k].short).join(', ')} dilepas karena menutup jalur truk dari gerbang baru.`;
     setSite(next); play('select');
-  } else if (a === 'site-reset') { setSite(clone(SITE.default)); S.sitePick = null; play('click'); }
+  } else if (a === 'site-reset') { setSite(clone(SITE.default), 0); S.sitePick = null; play('click'); }
   else if (a === 'site-clear') { setSite({ gate: cur.gate, fac: {} }); S.sitePick = null; play('click'); }
   else if (a === 'site-check') {
     const res = siteScore(SITE, cur);
@@ -1690,15 +1727,19 @@ function siteAction(a, t) {
 /** Catat hasil: skor terbaik lokal, lalu kirim tata letak ke server (server menilai ulang). */
 async function submitSite(site, res) {
   const scn = S.scn;
-  Duel.record(scn, res.total);
+  tick();
+  const ms = cleanMs(clockTotal());
+  S.siteTime = runTime(scn, ms, res.passed, levels()[scn], clockTotal() === null);
+  Duel.record(scn, res.total, true, ms);
   if (isTrial(scn)) { S.siteSend = { state: 'trial' }; return; }
   const lvBefore = levels();
   const b = best();
   const k = bestKey(scn, SITE_ROLE);
   const attempts = ((b[k] && b[k].attempts) || 0) + 1;
-  b[k] = !b[k] || res.total > b[k].total ? { total: res.total, grade: res.grade, attempts } : { ...b[k], attempts };
+  const time = mergeBest(b[k], scn, S.siteTime, res.total);
+  b[k] = !b[k] || res.total > b[k].total ? { total: res.total, grade: res.grade, attempts, ...time } : { ...b[k], attempts, ...time };
   try { localStorage.setItem(BEST, JSON.stringify(b)); } catch (e) { /* abaikan */ }
-  const rec = { scn, site };
+  const rec = { scn, site, ms };
   const { next } = levelInfo(scn);
   if (C.state !== 'on') {
     const lv = levels();
@@ -1728,13 +1769,13 @@ function viewSite() {
   const msg = S.siteMsg; S.siteMsg = null;
   const status = sd.state === 'sending' ? 'Menyimpan hasil ke akun…' : sd.state === 'ok' ? 'Hasil tersimpan di akun Anda.' : sd.state === 'pending' ? 'Hasil akan dikirim ke akun saat koneksi pulih.' : sd.state === 'local' ? 'Hasil tersimpan di perangkat ini.' : sd.state === 'guest' ? 'Skor tamu tersimpan di perangkat ini. Masuk dengan Google untuk menyimpan skor ini ke Wall of Fame dan membuka level berikutnya.' : sd.state === 'trial' ? trialText({ level: cur.level, guest: isGuest() }) : sd.state === 'error' ? sd.msg : '';
   const ach = (sd.newAchievements || []).map((id) => achievementById(id)).filter(Boolean);
-  const extra = `${status ? `<p class="small muted" style="margin:8px 0 0">${esc(status)}</p>` : ''}
+  const extra = `${timeLine(S.scn, S.siteTime, { trial: sd.state === 'trial', retry: 'Tekan <b>Kembalikan denah awal</b>' })}${status ? `<p class="small muted" style="margin:8px 0 0">${esc(status)}</p>` : ''}
     ${ach.length ? `<div class="row small" style="gap:6px;margin-top:8px">${ach.map((a) => `<span class="pill green">${a.icon} ${esc(a.name)}</span>`).join('')}</div>` : ''}
     ${sd.state === 'guest' ? `<div class="row" style="margin-top:10px">${loginBtn(res && res.passed ? 'Masuk & simpan skor' : 'Masuk dengan Google')}</div>` : ''}
     ${res && res.passed && next && unlocked(next) ? `<div class="row" style="margin-top:10px"><button class="btn" data-action="site-next">Lanjut ke Level ${cur.level + 1} →</button></div>` : ''}`;
   return `<div class="stack">
     <section class="card">
-      <div class="row" style="align-items:flex-start;gap:10px"><div style="flex:1 1 320px"><span class="pill">Jalur ${esc(cur.path.name)} · Level ${cur.level} · ${esc(SCENARIO.location)}</span>
+      <div class="row" style="align-items:flex-start;gap:10px"><div style="flex:1 1 320px"><span class="pill">Jalur ${esc(cur.path.name)} · Level ${cur.level} · ${esc(SCENARIO.location)}</span> ${targetPill(S.scn)}
         <h2 style="margin:8px 0 4px">${esc(SCENARIO.title)}</h2>
         <p class="muted small" style="margin:0">${esc(SCENARIO.tagline)}</p></div>
         <button class="btn ghost" data-action="home">← Menu</button></div>
@@ -1745,7 +1786,7 @@ function viewSite() {
       <div class="row site-check-row"><button class="btn" data-action="site-check">✓ Periksa tata letak</button><span class="small muted">${res ? 'Geser fasilitas lagi lalu periksa ulang untuk memperbaiki skor.' : 'Penilaian per kriteria muncul di bawah setelah diperiksa. Lulus dengan skor 80.'}</span></div>
     </section>
     ${res ? siteResult(SITE, res, extra) : ''}
-    ${res ? duelAfter(S.scn, SITE_ROLE, res.total, { pass: res.passed }) : ''}
+    ${res ? duelAfter(S.scn, SITE_ROLE, res.total, { pass: res.passed, ms: siteMs() }) : ''}
     ${res && res.passed ? socialNudge(C.state, C.me, { button: true }) + shareCard(siteShareInfo(S.scn, res)) : ''}
   </div>`;
 }
@@ -1804,13 +1845,17 @@ window.addEventListener('pointerup', () => {
 });
 window.addEventListener('pointercancel', () => { siteDrag = null; const g = document.getElementById('sp-ghost'); if (g) g.setAttribute('visibility', 'hidden'); });
 
+/** Gabungkan waktu permainan (hasil runTime) ke rekor lokal b = { total, best_ms, fast_ms, bonus }. */
+const mergeBest = (b, scn, t, total) => mergeTime(b ? { ...b, best: b.total } : {}, scn, { total, ms: t.ms, passed: t.passed });
+
 function recordBest() {
   const sc = score(S.game);
   const b = best();
   const k = bestKey(S.game.scn || 'gedung', S.game.role);
   const attempts = ((b[k] && b[k].attempts) || (b[k] ? 1 : 0)) + 1;
-  if (!b[k] || sc.total > b[k].total) b[k] = { total: sc.total, grade: sc.grade, attempts };
-  else b[k].attempts = attempts;
+  const time = mergeBest(b[k], S.game.scn, S.game.time, sc.total);
+  if (!b[k] || sc.total > b[k].total) b[k] = { total: sc.total, grade: sc.grade, attempts, ...time };
+  else Object.assign(b[k], { attempts, ...time });
   try { localStorage.setItem(BEST, JSON.stringify(b)); } catch (e) { /* abaikan */ }
 }
 

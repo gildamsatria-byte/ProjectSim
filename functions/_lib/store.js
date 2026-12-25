@@ -3,6 +3,8 @@
 // (rekaman rencana + tindakan, umumnya 1 sampai 5 KB), dan daftar pencapaian. Tidak ada riwayat tak terbatas.
 // Tabel dibuat otomatis saat pertama dipakai (CREATE TABLE IF NOT EXISTS), jadi tidak perlu migrasi manual.
 
+import { speedBonus } from '../../js/speed.js';
+
 export const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS players (
     email TEXT PRIMARY KEY,
@@ -22,6 +24,9 @@ export const SCHEMA = [
     first_pass_at INTEGER,
     pass_attempts INTEGER,
     after_pass INTEGER NOT NULL DEFAULT 0,
+    best_ms INTEGER,
+    fast_ms INTEGER,
+    bonus INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (email, scn, role)
   )`,
   'CREATE INDEX IF NOT EXISTS idx_progress_scn ON level_progress (scn, best DESC)',
@@ -64,9 +69,15 @@ export const SCHEMA = [
 //   pass_attempts  percobaan ke berapa di level itu (semua peran) saat peran ini pertama kali lulus; NULL = belum lulus,
 //                  atau lulus sebelum kolom ini ada
 //   after_pass     jumlah percobaan peran ini yang dikirim setelah levelnya sudah lulus
+//   best_ms        waktu bermain (ms) saat skor terbaik diraih; NULL = sebelum waktu dicatat
+//   fast_ms        waktu lulus tercepat (ms)
+//   bonus          bonus kecepatan terbaik (0, 5, atau 10); terpisah dari skor, lihat js/speed.js
 const ADDED_COLUMNS = [
   ['pass_attempts', 'ALTER TABLE level_progress ADD COLUMN pass_attempts INTEGER'],
   ['after_pass', 'ALTER TABLE level_progress ADD COLUMN after_pass INTEGER NOT NULL DEFAULT 0'],
+  ['best_ms', 'ALTER TABLE level_progress ADD COLUMN best_ms INTEGER'],
+  ['fast_ms', 'ALTER TABLE level_progress ADD COLUMN fast_ms INTEGER'],
+  ['bonus', 'ALTER TABLE level_progress ADD COLUMN bonus INTEGER NOT NULL DEFAULT 0'],
 ];
 
 export const PASS = 80;
@@ -111,19 +122,20 @@ export async function setShowInFame(db, email, show) {
 }
 
 export async function progressRows(db, email) {
-  return all(db.prepare('SELECT scn, role, best, grade, attempts, best_at, first_pass_at FROM level_progress WHERE email = ?1').bind(email));
+  return all(db.prepare('SELECT scn, role, best, grade, attempts, best_at, first_pass_at, best_ms, fast_ms, bonus FROM level_progress WHERE email = ?1').bind(email));
 }
 
 /**
  * Mencatat satu permainan selesai: percobaan +1, skor terbaik hanya naik, waktu lulus pertama dan percobaan ke berapa
- * saat lulus dicatat sekali.
+ * saat lulus dicatat sekali. ms = waktu bermain (atau null); passed = lulus dan tuntas, syarat rekor waktu dan bonus.
+ * Skor yang sama dengan waktu lebih singkat memperbaiki best_ms, tetapi tidak mengubah best_at.
  */
-export async function recordResult(db, email, { scn, role, total, grade }, now) {
+export async function recordResult(db, email, { scn, role, total, grade, ms = null, passed = false }, now) {
   await db.prepare(
-    `INSERT INTO level_progress (email, scn, role, best, grade, attempts, best_at, first_pass_at, pass_attempts, after_pass)
+    `INSERT INTO level_progress (email, scn, role, best, grade, attempts, best_at, first_pass_at, pass_attempts, after_pass, best_ms, fast_ms, bonus)
      VALUES (?1, ?2, ?3, ?4, ?5, 1, ?6, CASE WHEN ?4 >= ${PASS} THEN ?6 ELSE NULL END,
        CASE WHEN ?4 >= ${PASS} THEN 1 + COALESCE((SELECT SUM(a.attempts) FROM level_progress a WHERE a.email = ?1 AND a.scn = ?2), 0) ELSE NULL END,
-       EXISTS (SELECT 1 FROM level_progress b WHERE b.email = ?1 AND b.scn = ?2 AND b.first_pass_at IS NOT NULL))
+       EXISTS (SELECT 1 FROM level_progress b WHERE b.email = ?1 AND b.scn = ?2 AND b.first_pass_at IS NOT NULL), ?7, ?8, ?9)
      ON CONFLICT(email, scn, role) DO UPDATE SET
        attempts = level_progress.attempts + 1,
        grade = CASE WHEN excluded.best > level_progress.best THEN excluded.grade ELSE level_progress.grade END,
@@ -131,8 +143,13 @@ export async function recordResult(db, email, { scn, role, total, grade }, now) 
        best = MAX(level_progress.best, excluded.best),
        pass_attempts = CASE WHEN level_progress.first_pass_at IS NULL THEN excluded.pass_attempts ELSE level_progress.pass_attempts END,
        after_pass = level_progress.after_pass + excluded.after_pass,
+       best_ms = CASE WHEN excluded.best > level_progress.best THEN excluded.best_ms
+         WHEN excluded.best = level_progress.best AND excluded.best_ms IS NOT NULL AND excluded.best_ms < COALESCE(level_progress.best_ms, excluded.best_ms + 1) THEN excluded.best_ms
+         ELSE level_progress.best_ms END,
+       fast_ms = CASE WHEN excluded.fast_ms IS NOT NULL AND excluded.fast_ms < COALESCE(level_progress.fast_ms, excluded.fast_ms + 1) THEN excluded.fast_ms ELSE level_progress.fast_ms END,
+       bonus = MAX(level_progress.bonus, excluded.bonus),
        first_pass_at = COALESCE(level_progress.first_pass_at, excluded.first_pass_at)`,
-  ).bind(email, scn, role, total, grade, now).run();
+  ).bind(email, scn, role, total, grade, now, ms, passed ? ms : null, speedBonus(scn, ms, passed)).run();
 }
 
 export async function listSaves(db, email) {
@@ -343,23 +360,31 @@ const ownedBy = (app) => {
 export async function fame(db, email, scns, { refOf, app = 'ps' } = {}) {
   const mine = ownedBy(app);
   const players = await all(db.prepare(
-    `SELECT p.email, p.name, COUNT(*) AS levels, SUM(CASE WHEN b.best >= ${PASS} THEN 1 ELSE 0 END) AS passed, SUM(b.best) AS points,
+    `SELECT p.email, p.name, COUNT(*) AS levels, SUM(CASE WHEN b.best >= ${PASS} THEN 1 ELSE 0 END) AS passed, SUM(b.best) AS points, SUM(b.bonus) AS bonus,
             MAX(b.last_at) AS last_at,
             (SELECT COUNT(*) FROM achievements a WHERE a.email = p.email AND ${mine('a.id')}) AS badges
        FROM players p
-       JOIN (SELECT email, scn, MAX(best) AS best, MAX(best_at) AS last_at FROM level_progress WHERE ${mine('scn')} GROUP BY email, scn) b ON b.email = p.email
+       JOIN (SELECT email, scn, MAX(best) AS best, MAX(best_at) AS last_at, MAX(bonus) AS bonus FROM level_progress WHERE ${mine('scn')} GROUP BY email, scn) b ON b.email = p.email
       WHERE p.show_in_fame = 1
       GROUP BY p.email
-      ORDER BY passed DESC, points DESC, last_at ASC
+      ORDER BY passed DESC, points DESC, bonus DESC, last_at ASC
       LIMIT 25`,
   ));
   const top = await all(db.prepare(
     `SELECT * FROM (
-        SELECT lp.email, lp.scn, lp.role, lp.best, lp.grade, lp.best_at, p.name,
-               ROW_NUMBER() OVER (PARTITION BY lp.scn ORDER BY lp.best DESC, lp.best_at ASC) AS rn
+        SELECT lp.email, lp.scn, lp.role, lp.best, lp.grade, lp.best_at, lp.best_ms, p.name,
+               ROW_NUMBER() OVER (PARTITION BY lp.scn ORDER BY lp.best DESC, lp.best_ms IS NULL, lp.best_ms ASC, lp.best_at ASC) AS rn
           FROM level_progress lp JOIN players p ON p.email = lp.email
          WHERE p.show_in_fame = 1 AND ${mine('lp.scn')})
       WHERE rn <= 12`,
+  ));
+  const quick = await all(db.prepare(
+    `SELECT * FROM (
+        SELECT f.email, f.scn, f.ms, p.name, ROW_NUMBER() OVER (PARTITION BY f.scn ORDER BY f.ms ASC, f.at ASC) AS rn
+          FROM (SELECT email, scn, MIN(fast_ms) AS ms, MIN(best_at) AS at FROM level_progress WHERE fast_ms IS NOT NULL AND ${mine('scn')} GROUP BY email, scn) f
+          JOIN players p ON p.email = f.email
+         WHERE p.show_in_fame = 1)
+      WHERE rn <= 3 ORDER BY scn, rn`,
   ));
   const recent = await all(db.prepare(
     `SELECT a.email, a.id, a.scn, a.earned_at, p.name FROM achievements a JOIN players p ON p.email = a.email
@@ -378,30 +403,35 @@ export async function fame(db, email, scns, { refOf, app = 'ps' } = {}) {
   for (const r of top) {
     const list = levels[r.scn];
     if (!list || list.length >= 3 || list.some((x) => x._e === r.email)) continue;
-    list.push({ _e: r.email, name: publicName(r.name), photo: pp(r.email).photo, role: r.role, best: r.best, grade: r.grade, at: r.best_at, me: r.email === email });
+    list.push({ _e: r.email, name: publicName(r.name), photo: pp(r.email).photo, role: r.role, best: r.best, grade: r.grade, ms: r.best_ms, at: r.best_at, me: r.email === email });
   }
+  // lulus tercepat per level, maksimal tiga pemain
+  const fast = {};
+  for (const r of quick) if (levels[r.scn]) (fast[r.scn] || (fast[r.scn] = [])).push({ name: publicName(r.name), ms: r.ms, me: r.email === email });
   // ref hanya untuk pemilik (refOf diisi): penunjuk pemain untuk menghapus data peringkat, tanpa membuka email
   const refs = {};
   if (refOf) for (const e of emails) refs[e] = await refOf(e);
   const withRef = (e) => (refOf ? { ref: refs[e] } : {});
   for (const k of Object.keys(levels)) levels[k] = levels[k].map(({ _e, ...x }) => ({ ...x, ...withRef(_e) }));
   return {
-    players: players.map((p, i) => ({ rank: i + 1, name: publicName(p.name), ...pp(p.email), ...withRef(p.email), passed: p.passed, levels: p.levels, points: p.points, badges: p.badges, me: p.email === email })),
+    players: players.map((p, i) => ({ rank: i + 1, name: publicName(p.name), ...pp(p.email), ...withRef(p.email), passed: p.passed, levels: p.levels, points: p.points, bonus: p.bonus || 0, badges: p.badges, me: p.email === email })),
     levels,
+    fast,
     recent: recent.map((r) => ({ name: publicName(r.name), id: r.id, scn: r.scn, at: r.earned_at, me: r.email === email })),
   };
 }
 
 /**
  * Wall of Fame untuk publik (tanpa login) dan halaman yang diindeks mesin pencari. Hanya nama tampilan (nama depan
- * dan inisial), skor, jumlah level lulus, lencana, dan waktu. Foto dan tautan media sosial TIDAK ikut: pemain
+ * dan inisial), skor, jumlah level lulus, bonus kecepatan, lencana, dan waktu. Foto dan tautan media sosial TIDAK ikut: pemain
  * mengisinya untuk papan di dalam gim, bukan untuk internet terbuka. Email dan id akun tidak pernah ada di sini.
  */
 export async function publicFame(db, scns, app = 'ps') {
   const F = await fame(db, '', scns, { app });
   return {
-    players: F.players.map((p) => ({ rank: p.rank, name: p.name, passed: p.passed, levels: p.levels, points: p.points, badges: p.badges, me: false })),
-    levels: Object.fromEntries(Object.entries(F.levels).map(([k, list]) => [k, list.map((x) => ({ name: x.name, role: x.role, best: x.best, grade: x.grade, at: x.at, me: false }))])),
+    players: F.players.map((p) => ({ rank: p.rank, name: p.name, passed: p.passed, levels: p.levels, points: p.points, bonus: p.bonus, badges: p.badges, me: false })),
+    levels: Object.fromEntries(Object.entries(F.levels).map(([k, list]) => [k, list.map((x) => ({ name: x.name, role: x.role, best: x.best, grade: x.grade, ms: x.ms, at: x.at, me: false }))])),
+    fast: Object.fromEntries(Object.entries(F.fast).map(([k, list]) => [k, list.map((x) => ({ name: x.name, ms: x.ms, me: false }))])),
     recent: F.recent.map((r) => ({ name: r.name, id: r.id, scn: r.scn, at: r.at, me: false })),
   };
 }

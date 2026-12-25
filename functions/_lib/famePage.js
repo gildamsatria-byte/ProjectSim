@@ -1,7 +1,7 @@
 // Halaman Wall of Fame publik yang dirender di server, untuk pengunjung tanpa login dan mesin pencari.
 //
 // Isinya hanya nama tampilan pemain (nama depan dan inisial), skor, jumlah level lulus, dan lencana
-// (store.publicFame). Tidak ada email, id akun, foto, atau tautan media sosial.
+// dan waktu bermain (store.publicFame). Tidak ada email, id akun, foto, atau tautan media sosial.
 // Pemilik (OWNER_EMAILS) yang sedang masuk melihat satu bagian tambahan: percobaan ke berapa tiap pemain lolos.
 //
 // Menambah gim baru (mis. BIMSim): tambahkan satu entri di FAME_APPS (judul, deskripsi, jalur, nama level, kunci
@@ -10,6 +10,7 @@
 // dan tambahkan alamatnya ke PUBLIC di functions/_middleware.js, robots.txt, dan sitemap.xml.
 
 import * as store from './store.js';
+import { fmtClock } from '../../js/speed.js';
 import { readSession, isOwner } from './auth.js';
 import { PATHS, SCENARIOS } from '../../js/data.js';
 import { achievementById } from '../../js/progress.js';
@@ -99,16 +100,17 @@ export function famePageHtml(key, F, origin, tries = null) {
   const url = origin + A.path;
   const players = (F && F.players) || [];
   const lv = (F && F.levels) || {};
+  const fast = (F && F.fast) || {};
   const recent = ((F && F.recent) || []).slice(0, 10);
 
   const table = players.length
-    ? `<table><caption>Peringkat pemain ${esc(A.name)}</caption><thead><tr><th scope="col">#</th><th scope="col">Pemain</th><th scope="col" class="n">Level lulus</th><th scope="col" class="n">Total poin</th><th scope="col" class="n">Lencana</th></tr></thead><tbody>
-${players.map((p) => `<tr><td>${p.rank <= 3 ? ['🥇', '🥈', '🥉'][p.rank - 1] : p.rank}</td><td>${esc(p.name)}</td><td class="n">${p.passed}</td><td class="n">${p.points}</td><td class="n">${p.badges}</td></tr>`).join('\n')}
+    ? `<table><caption>Peringkat pemain ${esc(A.name)}</caption><thead><tr><th scope="col">#</th><th scope="col">Pemain</th><th scope="col" class="n">Level lulus</th><th scope="col" class="n">Total poin</th><th scope="col" class="n">⚡ Bonus</th><th scope="col" class="n">Lencana</th></tr></thead><tbody>
+${players.map((p) => `<tr><td>${p.rank <= 3 ? ['🥇', '🥈', '🥉'][p.rank - 1] : p.rank}</td><td>${esc(p.name)}</td><td class="n">${p.passed}</td><td class="n">${p.points}</td><td class="n">${p.bonus ? `+${p.bonus}` : ''}</td><td class="n">${p.badges}</td></tr>`).join('\n')}
 </tbody></table>`
     : `<p class="empty">Belum ada pemain yang tercatat. Jadilah yang pertama!</p>`;
 
   const champs = A.paths().map((p) => `<section class="path"><h3>${esc(p.name)}</h3><ol class="lv">
-${p.scns.map((k, i) => { const list = lv[k] || []; return `<li><span class="lvn">Level ${i + 1}: ${esc(A.levelName(k))}</span> ${list.length ? list.map((x, j) => `<span class="champ">${['🥇', '🥈', '🥉'][j]} ${esc(x.name)} <b>${x.best}</b></span>`).join(' ') : '<span class="muted">Belum ada juara</span>'}</li>`; }).join('\n')}
+${p.scns.map((k, i) => { const list = lv[k] || []; return `<li><span class="lvn">Level ${i + 1}: ${esc(A.levelName(k))}</span> ${list.length ? list.map((x, j) => `<span class="champ">${['🥇', '🥈', '🥉'][j]} ${esc(x.name)} <b>${x.best}</b>${x.ms ? ` <span class="muted">${fmtClock(x.ms)}</span>` : ''}</span>`).join(' ') : '<span class="muted">Belum ada juara</span>'}${fast[k] ? `<div class="fast">⚡ Tercepat: ${fast[k].map((x) => `<span class="champ">${esc(x.name)} <b>${fmtClock(x.ms)}</b></span>`).join(' ')}</div>` : ''}</li>`; }).join('\n')}
 </ol></section>`).join('\n');
 
   const rec = recent.length
@@ -175,6 +177,7 @@ ol.lv li{padding:6px 0;border-bottom:1px solid rgba(255,255,255,.08)}
 .lvn{display:block;font-size:14px;color:#C9D2EA}
 .champ{display:inline-block;margin-right:10px}
 .muted,.empty{color:#A3AECB}
+.fast{font-size:14px;color:#C9D2EA}
 ul.recent{padding-left:18px}
 footer{font-size:13px;color:#A3AECB}
 </style>
@@ -191,7 +194,7 @@ footer{font-size:13px;color:#A3AECB}
 ${F ? '' : '<p class="card muted">Papan peringkat sedang tidak bisa dimuat. Coba lagi nanti.</p>'}
 <section class="card"><h2>Pemain terbaik ${esc(A.name)}</h2>${table}</section>
 ${tries ? triesSection(A, tries) : ''}
-<section class="card"><h2>Juara tiap level</h2>${champs}</section>
+<section class="card"><h2>Juara tiap level</h2><p class="muted">Angka tebal adalah skor, di sebelahnya waktu bermain (menit:detik). Bila skornya sama, yang lebih cepat di atas. Bonus kecepatan dicatat terpisah dan tidak menambah skor.</p>${champs}</section>
 <section class="card"><h2>Pencapaian terbaru</h2>${rec}</section>
 <section class="card"><h2>Cara masuk Wall of Fame</h2><p>Mainkan Level 1 di jalur mana pun tanpa login. Raih skor minimal 80 untuk lulus, lalu masuk dengan akun Google untuk menyimpan skor, membuka level berikutnya, dan tampil di papan ini. Yang tampil hanya nama depan dan inisial nama belakang. Pemain bisa memilih tidak tampil kapan saja.</p></section>
 </main>

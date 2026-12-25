@@ -9,7 +9,8 @@ import * as cloud from '/js/cloud.js';
 import { loginUrl, cloudState, guestOpen, queue } from '/js/guest.js';
 import { socialNudge, snoozeSocial } from '/js/social-nudge.js';
 import { shareCard, handleShare, cardBadges, APPS } from '/js/share.js';
-import { openDuel, duelBanner, duelResult, duelCard, trialText, handleDuelShare, DUEL_PARAM } from '/js/challenge.js';
+import { cleanMs, mergeTime, runTime, stopwatch, clockChip, targetPill, timeLine, timeStats, fastLine, champTime, fmtClock } from '/js/speed.js';
+import { openDuel, duelBanner, duelResult, duelCard, duelOutcome, bestRun, trialText, handleDuelShare, DUEL_PARAM } from '/js/challenge.js';
 
 const KEY = 'bimsim_v1';
 // Mode tamu: bila server menjawab 401 (belum masuk), hanya Level 1 tiap peran yang bisa dimainkan dan skor disimpan
@@ -24,12 +25,12 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 
 /* ---------------- penyimpanan lokal ---------------- */
 function load() { try { const v = JSON.parse(localStorage.getItem(KEY)); return v && typeof v === 'object' ? v : {}; } catch (e) { return {}; } }
-const L = Object.assign({ drafts: {}, rows: [], ach: [] }, load());
+const L = Object.assign({ drafts: {}, rows: [], ach: [], times: {} }, load());
 function save() { try { localStorage.setItem(KEY, JSON.stringify(L)); } catch (e) { /* penyimpanan penuh */ } }
 
 /* ---------------- keadaan ---------------- */
 const C = { state: 'loading', levels: {}, achievements: [], me: null, fame: null, fameState: null };
-const S = { screen: 'home', scn: null, result: null, sent: null, stale: false, focus: null };
+const S = { screen: 'home', scn: null, result: null, time: null, sent: null, stale: false, focus: null };
 
 // Tantangan dari teman (?tantang=...): levelnya langsung terbuka di layar main.
 const Duel = openDuel('bim', { known: (k) => ALL_SCNS.includes(k) });
@@ -41,7 +42,20 @@ const unlocked = (scn) => Duel.opens(scn) || (guest() ? guestOpen(levelInfo(scn)
 /** Percobaan tantangan di level yang syarat skornya belum terpenuhi: tidak dicatat di perangkat maupun di akun. */
 const isTrial = (scn) => C.state !== 'loading' && Duel.covers(scn) && !isUnlocked(scn, levels(), owner());
 const myAch = () => (C.state === 'on' ? C.achievements.map((a) => a.id) : L.ach.map((a) => a.id));
-const draft = () => (L.drafts[S.scn] || (L.drafts[S.scn] = clean(SCENARIOS[S.scn], {})));
+/** Isian level aktif. L.times[scn] = waktu bermain (ms) untuk isian ini; tidak ada bila isiannya dimulai sebelum waktu dicatat. */
+function draft() {
+  const d = L.drafts[S.scn] || (L.drafts[S.scn] = clean(SCENARIOS[S.scn], {}));
+  if (L.times[S.scn] === undefined && JSON.stringify(d) === JSON.stringify(clean(SCENARIOS[S.scn], {}))) L.times[S.scn] = 0;
+  return d;
+}
+const playMs = () => (L.times[S.scn] === undefined ? null : L.times[S.scn]);
+/** Waktu mengikuti isian, bukan percobaan: memeriksa ulang isian yang sudah jadi tidak menghasilkan waktu baru yang singkat. */
+const tick = stopwatch({
+  running: () => S.screen === 'play' && !!S.scn && !(S.result && S.result.passed && !S.stale),
+  add: (ms) => { if (S.scn && playMs() !== null) L.times[S.scn] += ms; },
+  total: playMs,
+  persist: save,
+});
 
 /* ---------------- cloud ---------------- */
 async function initCloud() {
@@ -71,7 +85,8 @@ async function loadFame() {
 
 function recordLocal(scn, res) {
   const row = L.rows.find((r) => r.scn === scn);
-  if (row) { row.attempts++; if (res.total > row.best) { row.best = res.total; row.grade = res.grade; } } else L.rows.push({ scn, role: 'bim', best: res.total, grade: res.grade, attempts: 1 });
+  const time = mergeTime(row || {}, scn, { total: res.total, ms: S.time.ms, passed: res.passed });
+  if (row) { row.attempts++; Object.assign(row, time); if (res.total > row.best) { row.best = res.total; row.grade = res.grade; } } else L.rows.push({ scn, role: 'bim', best: res.total, grade: res.grade, attempts: 1, ...time });
   const after = summarizeLevels(L.rows);
   const have = new Set(L.ach.map((a) => a.id));
   const fresh = achievementsFor(scn, res, after).filter((id) => !have.has(id));
@@ -81,16 +96,19 @@ function recordLocal(scn, res) {
 }
 
 async function submit(scn, design, res) {
-  Duel.record(scn, res.total);
+  tick();
+  const ms = cleanMs(playMs());
+  S.time = runTime(scn, ms, res.passed, levels()[scn], playMs() === null);
+  Duel.record(scn, res.total, true, ms);
   if (isTrial(scn)) { S.sent = { status: 'trial' }; return; }
   const before = levels();
   const { fresh, after } = recordLocal(scn, res);
   const next = levelInfo(scn).next;
   S.sent = { status: C.state === 'on' ? 'sending' : guest() ? 'guest' : 'local', fresh, unlocked: !guest() && next && isUnlocked(next, after) && !isUnlocked(next, before, owner()) ? next : null };
-  if (guest()) GUEST_RESULTS.add({ scn, design: JSON.parse(JSON.stringify(design)) });
+  if (guest()) GUEST_RESULTS.add({ scn, design: JSON.parse(JSON.stringify(design)), ms });
   if (C.state !== 'on') return;
   try {
-    const r = await cloud.api('/api/bim-result', { scn, design });
+    const r = await cloud.api('/api/bim-result', { scn, design, ms });
     if (r.status === 200 && r.json) {
       C.levels = r.json.levels || C.levels; C.achievements = r.json.achievements || C.achievements;
       S.sent = { status: 'ok', fresh: r.json.newAchievements || [], unlocked: r.json.unlocked, total: r.json.total };
@@ -102,6 +120,8 @@ async function submit(scn, design, res) {
 
 /* ---------------- kerangka tampilan ---------------- */
 function render() {
+  if (S.screen === 'play' && S.scn) draft(); // menyiapkan isian dan waktunya sebelum bilah atas digambar
+  tick();
   renderTop();
   if (S.screen === 'fame') app.innerHTML = viewFame();
   else if (S.screen === 'play' && S.scn) { app.innerHTML = viewPlay(); renderResult(); }
@@ -113,7 +133,8 @@ const cloudDot = () => (C.state === 'on' ? '<span class="cloud-dot on" title="Sk
 const guestNote = (lead) => `<section class="card bim-guest row"><span style="font-size:24px">👤</span><div style="flex:1 1 300px"><b>${lead}</b><div class="muted small">Sebagai tamu, Level 1 tiap peran bisa dimainkan dan skor tersimpan di perangkat ini. Masuk dengan akun Google untuk menyimpan skor ke Wall of Fame dan membuka level berikutnya.</div></div><a class="btn" href="${LOGIN_URL}">Masuk dengan Google</a></section>`;
 const fameBtn = () => '<button class="linkbtn" data-action="fame" title="Wall of Fame dan pencapaian">🏆 Wall of Fame</button>';
 function renderTop() {
-  top.innerHTML = cloudDot() + (S.screen === 'home' ? fameBtn() : S.screen === 'fame' ? '<button class="linkbtn" data-action="home">Menu</button>' : '<button class="linkbtn" data-action="home">Menu</button>' + fameBtn());
+  const chip = S.screen === 'play' && S.scn ? clockChip(S.scn, playMs()) : '';
+  top.innerHTML = chip + cloudDot() + (S.screen === 'home' ? fameBtn() : S.screen === 'fame' ? '<button class="linkbtn" data-action="home">Menu</button>' : '<button class="linkbtn" data-action="home">Menu</button>' + fameBtn());
 }
 
 const KIND_NAME = { ifc: 'Kelas & properti IFC', review: 'Review model', naming: 'Penamaan container', qc: 'Quality control', clash: 'Koordinasi desain', bep: 'Menyusun BEP', midp: 'TIDP & MIDP', cde: 'Alur CDE' };
@@ -138,8 +159,8 @@ function duelAfter(scn, R) {
   const lv = levels();
   const from = levelInfo(scn).path.scns.find((k) => !isPassed(k, lv));
   const start = isTrial(scn) && from ? `<button class="btn" data-action="play" data-scn="${from}">Buka Level ${levelInfo(from).level} →</button>` : '';
-  return (ch ? duelResult(ch, { total: R.total, done: true, start }) : '')
-    + (R.passed ? duelCard({ app: 'bim', scn, skor: Math.max(R.total, (lv[scn] || {}).best || 0), me: C.state === 'on' ? C.me : null, ...duelInfo(scn), back: ch && R.total > ch.skor ? ch : null }) : '');
+  return (ch ? duelResult(ch, { total: R.total, done: true, ms: S.time.ms, start }) : '')
+    + (R.passed ? duelCard({ app: 'bim', scn, ...bestRun(R.total, S.time.ms, (lv[scn] || {}).best || 0, (lv[scn] || {}).ms || null), me: C.state === 'on' ? C.me : null, ...duelInfo(scn), back: ch && duelOutcome(ch.skor, R.total, true, ch.waktu, S.time.ms) === 'menang' ? ch : null }) : '');
 }
 
 /* ---------------- beranda ---------------- */
@@ -238,7 +259,7 @@ function viewPlay() {
   const d = draft();
   const total = sc.rows.length;
   const filled = sc.rows.filter((r) => colsOf(sc, r).filter((c) => colActive(sc, c, d[r.id])).every((c) => d[r.id][c.f])).length;
-  const head = `<section class="card ars-brief"><div class="row"><span class="pill">${path.icon} ${esc(path.name)} · Level ${level}</span><span class="pill gray">${esc(KIND_NAME[sc.kind])}</span><span class="spacer"></span><button class="btn ghost" data-action="home">Kembali ke menu</button></div>
+  const head = `<section class="card ars-brief"><div class="row"><span class="pill">${path.icon} ${esc(path.name)} · Level ${level}</span><span class="pill gray">${esc(KIND_NAME[sc.kind])}</span>${targetPill(S.scn)}<span class="spacer"></span><button class="btn ghost" data-action="home">Kembali ke menu</button></div>
     <h2 class="ars-brief-h" style="margin:10px 0 4px"><span class="brief-ico bim-ico">${sc.icon}</span>${esc(sc.title)}</h2><p style="margin:0">${esc(sc.brief)}</p></section>`;
   const info = sc.info && sc.info.length ? `<section class="card bim-info"><h3>Ketentuan proyek</h3><dl>${sc.info.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl></section>` : '';
   const plan = sc.plan ? `<section class="card"><h3>Denah ${sc.kind === 'clash' ? 'lokasi clash' : 'lokasi temuan'}</h3><div class="ars-svg bim-plan" id="bim-plan">${planSvg(sc)}</div><p class="muted small" style="margin:6px 0 0">Penanda abu-abu belum diputuskan. ${sc.kind === 'clash' ? 'Merah: clash asli.' : 'Merah: ditandai bermasalah.'}</p></section>` : '';
@@ -268,7 +289,7 @@ function refreshPlay(rowId) {
 
 function shareInfo(R) {
   const { path, level } = levelInfo(S.scn);
-  return { ...APPS.bim, track: `Peran ${path.name}`, level, title: SCENARIOS[S.scn].title, total: R.total, grade: R.grade, passed: R.passed, badges: cardBadges(achievementsFor(S.scn, R, levels()), achievementById), art: SCENARIOS[S.scn].icon };
+  return { ...APPS.bim, track: `Peran ${path.name}`, level, title: SCENARIOS[S.scn].title, total: R.total, grade: R.grade, passed: R.passed, ms: S.time.ms, stats: timeStats(S.time), badges: cardBadges(achievementsFor(S.scn, R, levels()), achievementById), art: SCENARIOS[S.scn].icon };
 }
 
 function renderResult() {
@@ -285,6 +306,7 @@ function renderResult() {
   box.innerHTML = (sent.status === 'guest' ? guestNote(R.passed ? `Skor ${R.total}: lulus! Simpan ke Wall of Fame dan lanjut ke Level 2.` : `Skor ${R.total}. Masuk untuk menyimpan skor dan mencoba level lain.`) : '') + `<section class="card ars-score ${R.passed ? 'pass' : 'fail'}">
     <div class="row"><div class="ars-big">${R.total}<small>/100</small></div><div><div class="ars-grade">Nilai ${R.grade} · ${R.passed ? '✓ Lulus' : `Belum lulus (ambang ${PASS_SCORE})`}</div><div class="row small" style="margin-top:4px">${status}</div></div><span class="spacer"></span>
       ${nextScn && unlocked(nextScn) ? `<button class="btn" data-action="play" data-scn="${nextScn}">Level berikutnya →</button>` : ''}${R.passed && C.state === 'on' ? '<button class="btn ghost" data-action="fame">🏆 Wall of Fame</button>' : ''}<button class="btn ghost" data-action="home">Menu</button></div>
+    ${timeLine(S.scn, S.time, { trial: sent.status === 'trial', retry: 'Tekan <b>Ulang dari awal</b>' })}
     ${R.capped ? `<p class="ars-cap">⚠ ${esc(R.capped)}</p>` : ''}
     ${next ? `<p class="ars-unlock">🔓 Level ${levelInfo(next).level} terbuka: <b>${esc(SCENARIOS[next].title)}</b></p>` : ''}
     ${fresh.length ? `<div class="new-ach">${fresh.map((a) => `<span class="pill" title="${esc(a.desc)}">${a.icon} ${esc(a.name)}</span>`).join('')}</div>` : ''}
@@ -359,11 +381,11 @@ function viewFame() {
   if (C.state !== 'on' && !guest()) board = `<section class="card"><h3>Papan peringkat</h3><p class="muted small">Wall of Fame membutuhkan penyimpanan akun. Saat ini skor hanya tersimpan di perangkat ini.</p><button class="btn" data-action="play" data-scn="${fameStartScn()}">Mulai bermain →</button></section>`;
   else if (!F) board = `<section class="card"><h3>Papan peringkat</h3><p class="muted small">${C.fameState === 'error' ? 'Wall of Fame tidak bisa dimuat. Coba lagi nanti.' : 'Memuat Wall of Fame…'}</p></section>`;
   else {
-    const players = F.players.length ? `<table class="fame-table"><thead><tr><th>#</th><th>Pemain</th><th class="num">Level lulus</th><th class="num">Total poin</th><th class="num">Lencana</th></tr></thead><tbody>
-      ${F.players.map((p) => `<tr class="${p.me ? 'me' : ''}"><td>${p.rank <= 3 ? ['🥇', '🥈', '🥉'][p.rank - 1] : p.rank}</td><td><span class="fame-who">${avatarHtml(p.photo, p.name)}<span>${esc(p.name)}${p.me ? ' <span class="pill">Anda</span>' : ''}</span>${socialLinks(p.links)}</span></td><td class="num">${p.passed}</td><td class="num">${p.points}</td><td class="num">${p.badges}</td></tr>`).join('')}</tbody></table>${fameChallenge()}` : fameEmpty();
-    const champs = PATHS.map((p) => `<div class="fame-path"><h4>${p.icon} ${esc(p.name)}</h4>${p.scns.map((k, i) => { const list = F.levels[k] || []; return `<div class="fame-lv"><span class="fame-lvn">Level ${i + 1} · ${esc(SCENARIOS[k].short)}</span>${list.length ? list.map((x, j) => `<span class="fame-champ ${x.me ? 'me' : ''}">${['🥇', '🥈', '🥉'][j]} ${avatarHtml(x.photo, x.name, 'xs')} ${esc(x.name)} <b>${x.best}</b></span>`).join('') : fameLevelEmpty(k)}</div>`; }).join('')}</div>`).join('');
+    const players = F.players.length ? `<table class="fame-table"><thead><tr><th>#</th><th>Pemain</th><th class="num">Level lulus</th><th class="num">Total poin</th><th class="num" title="Bonus kecepatan dari semua level. Tidak menambah skor">⚡ Bonus</th><th class="num">Lencana</th></tr></thead><tbody>
+      ${F.players.map((p) => `<tr class="${p.me ? 'me' : ''}"><td>${p.rank <= 3 ? ['🥇', '🥈', '🥉'][p.rank - 1] : p.rank}</td><td><span class="fame-who">${avatarHtml(p.photo, p.name)}<span>${esc(p.name)}${p.me ? ' <span class="pill">Anda</span>' : ''}</span>${socialLinks(p.links)}</span></td><td class="num">${p.passed}</td><td class="num">${p.points}</td><td class="num">${p.bonus ? `+${p.bonus}` : ''}</td><td class="num">${p.badges}</td></tr>`).join('')}</tbody></table>${fameChallenge()}` : fameEmpty();
+    const champs = PATHS.map((p) => `<div class="fame-path"><h4>${p.icon} ${esc(p.name)}</h4>${p.scns.map((k, i) => { const list = F.levels[k] || []; return `<div class="fame-lv"><span class="fame-lvn">Level ${i + 1} · ${esc(SCENARIOS[k].short)}</span>${list.length ? list.map((x, j) => `<span class="fame-champ ${x.me ? 'me' : ''}">${['🥇', '🥈', '🥉'][j]} ${avatarHtml(x.photo, x.name, 'xs')} ${esc(x.name)} <b>${x.best}</b>${champTime(x.ms)}</span>`).join('') : fameLevelEmpty(k)}${fastLine(F.fast && F.fast[k])}</div>`; }).join('')}</div>`).join('');
     const recent = F.recent.length ? `<ul class="log">${F.recent.map((r) => { const a = achievementById(r.id); return a ? `<li><span class="wk">${a.icon}</span><b>${esc(r.name)}</b> meraih <b>${esc(a.name)}</b> <span class="muted small">${esc(when(r.at))}</span></li>` : ''; }).join('')}</ul>` : '<p class="muted small">Belum ada pencapaian yang tercatat. Lencana pertama bisa jadi milik Anda.</p>';
-    board = `<section class="card"><h3>Papan peringkat BIMSim</h3><p class="muted small" style="margin-top:0">Diurutkan menurut jumlah level lulus (skor minimal ${PASS_SCORE}), lalu total skor terbaik di semua level.</p>${players}</section><div class="grid2"><section class="card"><h3>Juara tiap level</h3>${champs}</section><section class="card"><h3>Pencapaian terbaru</h3>${recent}</section></div>`;
+    board = `<section class="card"><h3>Papan peringkat BIMSim</h3><p class="muted small" style="margin-top:0">Diurutkan menurut jumlah level lulus (skor minimal ${PASS_SCORE}), lalu total skor terbaik di semua level. Bila sama, bonus kecepatan ⚡ yang menentukan. Di tiap level, skor yang sama diurutkan menurut waktu bermain.</p>${players}</section><div class="grid2"><section class="card"><h3>Juara tiap level</h3>${champs}</section><section class="card"><h3>Pencapaian terbaru</h3>${recent}</section></div>`;
   }
   const show = !C.me || C.me.showInFame;
   const mine = new Set(myAch());
@@ -375,7 +397,7 @@ function viewFame() {
     ${board}
     <section class="card"><h3>Semua lencana (${mine.size} dari ${ACHIEVEMENTS.length})</h3><div class="ars-badges">${ACHIEVEMENTS.map((a) => `<div class="ars-badge ${mine.has(a.id) ? 'on' : ''}"><span class="ico">${a.icon}</span><div><b>${esc(a.name)}</b><div class="small muted">${esc(a.desc)}</div></div></div>`).join('')}</div></section>
     <section class="card"><h3>Skor terbaik saya per level</h3>
-      ${PATHS.map((p) => `<div class="fame-path"><h4>${p.icon} ${esc(p.name)}</h4>${p.scns.map((k, i) => { const l = lv[k]; return `<div class="costline"><span>Level ${i + 1} · ${esc(SCENARIOS[k].short)}</span><span>${!unlocked(k) ? '🔒 terkunci' : l && l.best >= 0 ? `${isPassed(k, lv) ? '✓' : '✗'} ${l.best} (${esc(l.grade || '-')})${l.attempts ? ` · ${l.attempts} percobaan` : ''}` : `<button class="linkbtn" data-action="play" data-scn="${k}">Mainkan →</button>`}</span></div>`; }).join('')}</div>`).join('')}
+      ${PATHS.map((p) => `<div class="fame-path"><h4>${p.icon} ${esc(p.name)}</h4>${p.scns.map((k, i) => { const l = lv[k]; return `<div class="costline"><span>Level ${i + 1} · ${esc(SCENARIOS[k].short)}</span><span>${!unlocked(k) ? '🔒 terkunci' : l && l.best >= 0 ? `${isPassed(k, lv) ? '✓' : '✗'} ${l.best} (${esc(l.grade || '-')})${l.fast ? ` · ⏱ ${fmtClock(l.fast)}` : ''}${l.bonus ? ` · ⚡ +${l.bonus}` : ''}${l.attempts ? ` · ${l.attempts} percobaan` : ''}` : `<button class="linkbtn" data-action="play" data-scn="${k}">Mainkan →</button>`}</span></div>`; }).join('')}</div>`).join('')}
     </section>
   </div>`;
 }
@@ -397,7 +419,7 @@ document.addEventListener('click', (e) => {
     if (!unlocked(scn)) { const { level } = levelInfo(scn); alertNote(guest() ? `Level ${level} terbuka setelah Anda masuk dengan Google.` : `Level ${level} masih terkunci. Raih skor ${PASS_SCORE} di Level ${level - 1} lebih dulu.`); return; }
     S.screen = 'play'; S.scn = scn; S.result = null; S.stale = false; S.sent = null; S.focus = null; render();
   } else if (a === 'test') runTest();
-  else if (a === 'reset') { L.drafts[S.scn] = clean(SCENARIOS[S.scn], {}); save(); S.result = null; S.focus = null; render(); }
+  else if (a === 'reset') { L.drafts[S.scn] = clean(SCENARIOS[S.scn], {}); L.times[S.scn] = 0; save(); S.result = null; S.focus = null; render(); }
   else if (a === 'focus') {
     const id = b.dataset.row;
     const fromPlan = !!b.closest('svg');

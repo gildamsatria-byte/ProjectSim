@@ -1,6 +1,7 @@
 // Aturan naik level dan pencapaian pemain. Modul murni: dipakai browser (tampilan) dan server (aturan yang berlaku).
 import { PATHS, SCENARIOS } from './data.js';
 import { ppc } from './engine.js';
+import { addTimes } from './speed.js';
 
 /** Skor minimal di sebuah level untuk membuka level berikutnya di jalurnya. */
 export const PASS_SCORE = 80;
@@ -31,13 +32,14 @@ export const lockText = (scn) => {
 
 export const isPassed = (scn, levels) => !!(levels && levels[scn] && levels[scn].best >= PASS_SCORE);
 
-/** Ringkasan level dari baris progres per peran: { [scn]: { best, grade, role, attempts, roles: { role: skor } } }. */
+/** Ringkasan level dari baris progres per peran: { [scn]: { best, grade, role, attempts, roles: { role: skor }, ms, fast, bonus } } (waktu: js/speed.js). */
 export function summarizeLevels(rows) {
   const out = {};
   for (const r of rows || []) {
     const l = out[r.scn] || (out[r.scn] = { best: -1, grade: null, role: null, attempts: 0, roles: {} });
     l.attempts += r.attempts || 0;
     l.roles[r.role] = r.best;
+    addTimes(l, r);
     if (r.best > l.best) { l.best = r.best; l.grade = r.grade; l.role = r.role; }
   }
   return out;

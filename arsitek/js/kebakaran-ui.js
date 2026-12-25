@@ -131,7 +131,7 @@ if (typeof document !== 'undefined') {
       var r = rencana();
       r.penghuni = ''; r.pintu = []; r.titik = null; r.jarakTitik = ''; r.apar = [];
       st.ukur = []; st.pilih = -1;
-      panel(); berubah();
+      panel(); opts.onReset(); berubah();
     });
     daftarPintu(); infoUkur(); infoApar();
   }
