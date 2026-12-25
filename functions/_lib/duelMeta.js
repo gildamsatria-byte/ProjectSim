@@ -2,6 +2,7 @@
 import { SCENARIOS, PATHS } from '../../js/data.js';
 import * as ARS from '../../arsitek/js/engine.js';
 import * as BIM from '../../bim/js/engine.js';
+import { fmtDur } from '../../js/speed.js';
 import { parseDuel, duelUrl, DUEL_PARAM } from '../../js/challenge.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -21,7 +22,7 @@ export function duelMeta(url) {
   if (!d) return null;
   const path = A.paths.find((p) => p.scns.includes(d.scn));
   return {
-    title: `${d.dari ? `${d.dari} menantang Anda: kalahkan` : 'Kalahkan'} skor ${d.skor} di Level ${path.scns.indexOf(d.scn) + 1}`,
+    title: `${d.dari ? `${d.dari} menantang Anda: kalahkan` : 'Kalahkan'} skor ${d.skor}${d.waktu ? ` dalam ${fmtDur(d.waktu * 1000)}` : ''} di Level ${path.scns.indexOf(d.scn) + 1}`,
     description: `${path.name}: ${A.title(d.scn)}. Terima tantangannya di ${A.name} Octonaut, langsung main tanpa login.`,
     url: duelUrl(url.origin, A.app, d),
   };

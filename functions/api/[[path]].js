@@ -13,6 +13,7 @@
 //   POST /api/save-delete   hapus simpanan satu level
 //   POST /api/result        kirim rekaman permainan selesai; server memutar ulang dan menghitung skor sendiri.
 //                           Level Penataan Site Facility mengirim { scn, site } dan dinilai ulang dengan js/site.js.
+//                           Isian ms (waktu bermain) opsional; hanya untuk bonus dan rekor waktu (js/speed.js), bukan skor.
 //   POST /api/profile       tampil atau sembunyi di Wall of Fame
 //   GET  /api/fame          Wall of Fame (tanpa login: versi publik, nama tampilan dan skor saja)
 //
@@ -35,6 +36,7 @@ import { score } from '../../js/engine.js';
 import { PATHS, SCENARIOS } from '../../js/data.js';
 import { cleanSite, siteScore, SITE_ROLE } from '../../js/site.js';
 import { isUnlocked, summarizeLevels, achievementsFor, siteAchievementsFor, levelInfo, PASS_SCORE } from '../../js/progress.js';
+import { cleanMs } from '../../js/speed.js';
 import * as ARS from '../../arsitek/js/engine.js';
 import * as BIM from '../../bim/js/engine.js';
 
@@ -180,6 +182,8 @@ async function loginRedirect(request, env, opts) {
 /* ---------------- progres pemain, simpanan, dan Wall of Fame ---------------- */
 
 const ALL_SCNS = PATHS.flatMap((p) => p.scns);
+/** Waktu bermain di simpanan: { plan, play } dalam ms, atau null bila tidak dicatat. */
+const cleanClock = (c) => { const ok = (v) => typeof v === 'number' && v >= 0 && v <= 864e5; return c && ok(c.plan) && ok(c.play) ? { plan: Math.round(c.plan), play: Math.round(c.play) } : null; };
 const nowMs = (now) => (now === undefined ? Date.now() : now);
 
 async function data(route, request, env, url, body, { fail, ok, now }) {
@@ -294,7 +298,7 @@ async function data(route, request, env, url, body, { fail, ok, now }) {
       if (route !== 'result') return fail(400, 'Level penataan tidak memakai simpanan permainan.');
       const res = siteScore(siteSpec, cleanSite(siteSpec, body.site));
       await store.upsertPlayer(db, who, t);
-      await store.recordResult(db, email, { scn: body.scn, role: SITE_ROLE, total: res.total, grade: res.grade }, t);
+      await store.recordResult(db, email, { scn: body.scn, role: SITE_ROLE, total: res.total, grade: res.grade, ms: cleanMs(body.ms), passed: res.passed }, t);
       const after = summarizeLevels((await store.progressRows(db, email)).filter((r) => !store.isSub(r.scn)));
       const fresh = await store.addAchievements(db, email, siteAchievementsFor({ scn: body.scn, res, levels: after }), body.scn, t);
       const { next } = levelInfo(body.scn);
@@ -314,7 +318,7 @@ async function data(route, request, env, url, body, { fail, ok, now }) {
 
     if (route === 'save') {
       if (st.finished) return fail(409, 'Permainan sudah selesai. Kirim sebagai hasil.');
-      const rec = recordOf(st);
+      const rec = { ...recordOf(st), clock: cleanClock(body.clock) };
       await store.putSave(db, email, { scn: st.scn, role: st.role, week: st.week, data: JSON.stringify(rec) }, t);
       return ok({ ok: true, week: st.week, updated_at: t });
     }
@@ -322,7 +326,7 @@ async function data(route, request, env, url, body, { fail, ok, now }) {
     // result
     if (!st.finished) return fail(409, 'Permainan belum selesai.');
     const sc = score(st);
-    await store.recordResult(db, email, { scn: st.scn, role: st.role, total: sc.total, grade: sc.grade }, t);
+    await store.recordResult(db, email, { scn: st.scn, role: st.role, total: sc.total, grade: sc.grade, ms: cleanMs(body.ms, body.actions), passed: sc.total >= PASS_SCORE && !sc.unfinished }, t);
     await store.deleteSave(db, email, st.scn);
     const after = summarizeLevels((await store.progressRows(db, email)).filter((r) => !store.isSub(r.scn)));
     const fresh = await store.addAchievements(db, email, achievementsFor({ scn: st.scn, state: st, sc, levels: after }), st.scn, t);
@@ -383,7 +387,7 @@ async function companion(E, app, sub, db, who, body, { ok, fail, t, owner, env }
   }
   const res = E.score(body.scn, body.design);
   await store.upsertPlayer(db, who, t);
-  await store.recordResult(db, email, { scn: body.scn, role: E.ROLE, total: res.total, grade: res.grade }, t);
+  await store.recordResult(db, email, { scn: body.scn, role: E.ROLE, total: res.total, grade: res.grade, ms: cleanMs(body.ms), passed: res.passed }, t);
   const after = await myLevels();
   const fresh = await store.addAchievements(db, email, E.achievementsFor(body.scn, res, after), body.scn, t);
   const { next } = E.levelInfo(body.scn);
