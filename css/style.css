@@ -678,3 +678,9 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
 .duel-msg { color: var(--green); }
 .duel-chip b { color: var(--gold); }
 @media (max-width: 700px) { .duel-b { width: 100%; } .duel-b .btn { flex: 1; } .duel-btns .btn { flex: 1 1 100%; text-align: center; } }
+
+/* waktu bermain dan bonus kecepatan (js/speed.js) */
+.clock-chip { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.time-line { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; margin-top: 8px; }
+.fame-fast { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; }
+.duel-vs small { font-size: 11.5px; }

@@ -16,6 +16,7 @@
 
 import KEBAKARAN from './kebakaran.js';
 import { HIJAU, scoreHijau } from './hijau.js';
+import { addTimes } from '../../js/speed.js';
 
 export * from './hijau.js';
 
@@ -511,6 +512,7 @@ export function summarizeLevels(rows) {
     if (!SCENARIOS[r.scn]) continue;
     const l = out[r.scn] || (out[r.scn] = { best: -1, grade: null, attempts: 0 });
     l.attempts += r.attempts || 0;
+    addTimes(l, r);
     if (r.best > l.best) { l.best = r.best; l.grade = r.grade; }
   }
   return out;

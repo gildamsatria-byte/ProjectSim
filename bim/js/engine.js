@@ -11,6 +11,7 @@
 // daftar kriteria berbobot (total 100) berisi nilai Anda, syarat, penjelasan, dan acuan. Ambang lulus 80.
 
 import { LEVELS, PATHS as PATH_DEF } from './levels.js';
+import { addTimes } from '../../js/speed.js';
 
 export { OPTS } from './levels.js';
 export const PASS_SCORE = 80;
@@ -161,6 +162,7 @@ export function summarizeLevels(rows) {
     if (!SCENARIOS[r.scn]) continue;
     const l = out[r.scn] || (out[r.scn] = { best: -1, grade: null, attempts: 0 });
     l.attempts += r.attempts || 0;
+    addTimes(l, r);
     if (r.best > l.best) { l.best = r.best; l.grade = r.grade; }
   }
   return out;

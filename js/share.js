@@ -4,8 +4,10 @@
 // peramban (canvas), tidak ada yang dikirim ke server. Isinya hanya skor, level, skenario, peran, dan lencana; nama
 // atau email pemain tidak dicantumkan.
 //
-// info = { app, url, track, level, title, role, total, grade, passed, badges: [{ icon, name }],
+// info = { app, url, track, level, title, role, total, grade, passed, ms (waktu bermain atau null), badges: [{ icon, name }],
 //          stats: [[label, nilai]], art }   art = SVG ikon level (string) atau emoji.
+
+import { fmtDur } from './speed.js';
 
 const SITE_URL = 'https://projectsim.octonaut.id';
 export const APPS = {
@@ -23,7 +25,7 @@ export const cardBadges = (ids, byId) => (ids || []).filter((id) => !id.includes
 export function caption(info, withUrl = true) {
   const what = info.passed ? `Saya lulus Level ${info.level}` : `Saya memainkan Level ${info.level}`;
   const badges = info.badges && info.badges.length ? ` Lencana: ${info.badges.map((b) => b.name).join(', ')}.` : '';
-  return `${what} "${info.title}" (${info.track}) di ${info.app} Octonaut Academy dengan skor ${info.total}/100${info.role ? ` sebagai ${info.role}` : ''}.${badges} ` +
+  return `${what} "${info.title}" (${info.track}) di ${info.app} Octonaut Academy dengan skor ${info.total}/100${info.ms ? ` dalam ${fmtDur(info.ms)}` : ''}${info.role ? ` sebagai ${info.role}` : ''}.${badges} ` +
     `Bisa lampaui skor saya? Coba Level 1 gratis${withUrl ? `: ${info.url}` : '.'}`;
 }
 export const captionFull = (info) => `${caption(info)}\n\n${tagsOf(info).map((t) => `#${t}`).join(' ')}`;
@@ -152,7 +154,7 @@ function drawBadges(x, rows, cx, t) {
   }
 }
 function statRow(x, info, l, t, w) {
-  const st = (info.stats || []).slice(0, 3);
+  const st = (info.stats || []).slice(0, 4);
   const cw = w / st.length;
   st.forEach(([k, v], i) => {
     const cx = l + cw * (i + 0.5);
@@ -266,7 +268,7 @@ export function shareCard(info) {
     <img class="share-img" id="share-img" src="${cur[size] ? cur[size].url : BLANK}" width="${w}" height="${h}" style="aspect-ratio:${w} / ${h}" alt="Kartu hasil: ${esc(info.title)}, Level ${info.level}, skor ${info.total} dari 100">
     <div class="share-body">
       <h3>${info.passed ? `Pamerkan kelulusan Level ${info.level}` : 'Bagikan skor Anda'}</h3>
-      <p class="small muted" style="margin:0 0 10px">Kartu ini berisi skor, level, peran, dan lencana Anda. Nama dan email tidak dicantumkan.</p>
+      <p class="small muted" style="margin:0 0 10px">Kartu ini berisi skor, waktu bermain, level, peran, dan lencana Anda. Nama dan email tidak dicantumkan.</p>
       <div class="share-sizes" role="group" aria-label="Ukuran gambar">${sz('story', 'Story')}${sz('square', 'Persegi')}</div>
       <div class="share-btns">
         ${native ? '<button class="sbtn main" data-action="share-native">Bagikan…</button>' : ''}
