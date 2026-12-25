@@ -20,6 +20,8 @@ export const SCHEMA = [
     attempts INTEGER NOT NULL DEFAULT 0,
     best_at INTEGER NOT NULL,
     first_pass_at INTEGER,
+    pass_attempts INTEGER,
+    after_pass INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (email, scn, role)
   )`,
   'CREATE INDEX IF NOT EXISTS idx_progress_scn ON level_progress (scn, best DESC)',
@@ -58,12 +60,28 @@ export const SCHEMA = [
   'CREATE INDEX IF NOT EXISTS idx_profiles_pending ON profiles (pending_at) WHERE pending IS NOT NULL',
 ];
 
+// Kolom yang ditambahkan setelah tabel level_progress sudah dipakai di produksi (CREATE IF NOT EXISTS tidak menambah kolom).
+//   pass_attempts  percobaan ke berapa di level itu (semua peran) saat peran ini pertama kali lulus; NULL = belum lulus,
+//                  atau lulus sebelum kolom ini ada
+//   after_pass     jumlah percobaan peran ini yang dikirim setelah levelnya sudah lulus
+const ADDED_COLUMNS = [
+  ['pass_attempts', 'ALTER TABLE level_progress ADD COLUMN pass_attempts INTEGER'],
+  ['after_pass', 'ALTER TABLE level_progress ADD COLUMN after_pass INTEGER NOT NULL DEFAULT 0'],
+];
+
 export const PASS = 80;
 const ready = new WeakSet();
 
 export async function ensureSchema(db) {
   if (ready.has(db)) return;
   await db.batch(SCHEMA.map((q) => db.prepare(q)));
+  const columns = async () => new Set((await all(db.prepare('PRAGMA table_info(level_progress)'))).map((c) => c.name));
+  const have = await columns();
+  for (const [name, q] of ADDED_COLUMNS) {
+    if (have.has(name)) continue;
+    // permintaan lain bisa menambahkannya lebih dulu; hanya gagal bila kolomnya memang tetap tidak ada
+    try { await db.prepare(q).run(); } catch (e) { if (!(await columns()).has(name)) throw e; }
+  }
   ready.add(db);
 }
 
@@ -96,16 +114,23 @@ export async function progressRows(db, email) {
   return all(db.prepare('SELECT scn, role, best, grade, attempts, best_at, first_pass_at FROM level_progress WHERE email = ?1').bind(email));
 }
 
-/** Mencatat satu permainan selesai: percobaan +1, skor terbaik hanya naik, waktu lulus pertama dicatat sekali. */
+/**
+ * Mencatat satu permainan selesai: percobaan +1, skor terbaik hanya naik, waktu lulus pertama dan percobaan ke berapa
+ * saat lulus dicatat sekali.
+ */
 export async function recordResult(db, email, { scn, role, total, grade }, now) {
   await db.prepare(
-    `INSERT INTO level_progress (email, scn, role, best, grade, attempts, best_at, first_pass_at)
-     VALUES (?1, ?2, ?3, ?4, ?5, 1, ?6, CASE WHEN ?4 >= ${PASS} THEN ?6 ELSE NULL END)
+    `INSERT INTO level_progress (email, scn, role, best, grade, attempts, best_at, first_pass_at, pass_attempts, after_pass)
+     VALUES (?1, ?2, ?3, ?4, ?5, 1, ?6, CASE WHEN ?4 >= ${PASS} THEN ?6 ELSE NULL END,
+       CASE WHEN ?4 >= ${PASS} THEN 1 + COALESCE((SELECT SUM(a.attempts) FROM level_progress a WHERE a.email = ?1 AND a.scn = ?2), 0) ELSE NULL END,
+       EXISTS (SELECT 1 FROM level_progress b WHERE b.email = ?1 AND b.scn = ?2 AND b.first_pass_at IS NOT NULL))
      ON CONFLICT(email, scn, role) DO UPDATE SET
        attempts = level_progress.attempts + 1,
        grade = CASE WHEN excluded.best > level_progress.best THEN excluded.grade ELSE level_progress.grade END,
        best_at = CASE WHEN excluded.best > level_progress.best THEN excluded.best_at ELSE level_progress.best_at END,
        best = MAX(level_progress.best, excluded.best),
+       pass_attempts = CASE WHEN level_progress.first_pass_at IS NULL THEN excluded.pass_attempts ELSE level_progress.pass_attempts END,
+       after_pass = level_progress.after_pass + excluded.after_pass,
        first_pass_at = COALESCE(level_progress.first_pass_at, excluded.first_pass_at)`,
   ).bind(email, scn, role, total, grade, now).run();
 }
@@ -310,9 +335,13 @@ export const isArs = (key) => String(key || '').slice(0, 4) === ARS_PREFIX;
 export const isBim = (key) => String(key || '').slice(0, 4) === BIM_PREFIX;
 /** Milik aplikasi pendamping (ArsitekSim atau BIMSim), bukan Project Sim. */
 export const isSub = (key) => isArs(key) || isBim(key);
-export async function fame(db, email, scns, { refOf, app = 'ps' } = {}) {
+/** Syarat SQL: kolom kode level atau id pencapaian milik aplikasi `app`. */
+const ownedBy = (app) => {
   const pre = { ars: ARS_PREFIX, bim: BIM_PREFIX }[app];
-  const mine = (col) => (pre ? `substr(${col}, 1, 4) = '${pre}'` : `substr(${col}, 1, 4) NOT IN ('${ARS_PREFIX}', '${BIM_PREFIX}')`);
+  return (col) => (pre ? `substr(${col}, 1, 4) = '${pre}'` : `substr(${col}, 1, 4) NOT IN ('${ARS_PREFIX}', '${BIM_PREFIX}')`);
+};
+export async function fame(db, email, scns, { refOf, app = 'ps' } = {}) {
+  const mine = ownedBy(app);
   const players = await all(db.prepare(
     `SELECT p.email, p.name, COUNT(*) AS levels, SUM(CASE WHEN b.best >= ${PASS} THEN 1 ELSE 0 END) AS passed, SUM(b.best) AS points,
             MAX(b.last_at) AS last_at,
@@ -375,4 +404,49 @@ export async function publicFame(db, scns, app = 'ps') {
     levels: Object.fromEntries(Object.entries(F.levels).map(([k, list]) => [k, list.map((x) => ({ name: x.name, role: x.role, best: x.best, grade: x.grade, at: x.at, me: false }))])),
     recent: F.recent.map((r) => ({ name: r.name, id: r.id, scn: r.scn, at: r.at, me: false })),
   };
+}
+
+/**
+ * Percobaan ke berapa sebuah level pertama kali lulus, dari baris progres semua peran di level itu.
+ * Hasil: null bila belum lulus, atau { min, max, at }. min = max berarti angkanya pasti. Untuk level yang lulus sebelum
+ * pass_attempts dicatat, hanya total percobaan yang tersimpan, jadi yang bisa dipastikan hanya rentangnya.
+ */
+export function triesToPass(rows) {
+  const first = rows.filter((r) => r.first_pass_at).sort((a, b) => a.first_pass_at - b.first_pass_at)[0];
+  if (!first) return null;
+  const at = first.first_pass_at;
+  if (first.pass_attempts) return { min: first.pass_attempts, max: first.pass_attempts, at };
+  const sum = (k) => rows.reduce((n, r) => n + (r[k] || 0), 0);
+  // skor terbaik tiap peran berasal dari satu percobaan yang waktunya diketahui: sebelum atau sesudah lulus pertama
+  const before = rows.filter((r) => r.best_at < at).length;
+  const after = Math.max(sum('after_pass'), rows.filter((r) => r.best_at > at).length);
+  const max = Math.max(1, sum('attempts') - after);
+  return { min: Math.min(max, 1 + before), max, at };
+}
+
+/**
+ * Khusus pemilik: untuk setiap pemain Wall of Fame yang sudah lulus minimal satu level, percobaan hingga lulus per level.
+ * Urutan pemain sama dengan papan peringkat. Pemain yang memilih tidak tampil tidak ikut.
+ */
+export async function passTries(db, scns, app = 'ps') {
+  const rows = await all(db.prepare(
+    `SELECT lp.email, p.name, lp.scn, lp.best, lp.attempts, lp.best_at, lp.first_pass_at, lp.pass_attempts, lp.after_pass
+       FROM level_progress lp JOIN players p ON p.email = lp.email
+      WHERE p.show_in_fame = 1 AND ${ownedBy(app)('lp.scn')}`,
+  ));
+  const players = new Map();
+  for (const r of rows) {
+    const p = players.get(r.email) || { name: publicName(r.name), last: 0, scns: {} };
+    players.set(r.email, p);
+    p.last = Math.max(p.last, r.best_at);
+    (p.scns[r.scn] || (p.scns[r.scn] = [])).push(r);
+  }
+  return [...players.values()].map((p) => ({
+    name: p.name,
+    last: p.last,
+    points: Object.values(p.scns).reduce((n, list) => n + Math.max(...list.map((r) => r.best)), 0),
+    levels: scns.filter((k) => p.scns[k]).map((k) => ({ scn: k, tries: triesToPass(p.scns[k]) })).filter((l) => l.tries),
+  })).filter((p) => p.levels.length)
+    .sort((a, b) => b.levels.length - a.levels.length || b.points - a.points || a.last - b.last)
+    .map(({ name, levels }) => ({ name, levels }));
 }

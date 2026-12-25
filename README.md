@@ -270,6 +270,9 @@ Sama seperti LiteBIM: aplikasi harus di-host di **Cloudflare Pages** karena fold
   BreadcrumbList), lalu didaftarkan di `robots.txt` dan `sitemap.xml`. `GET /api/fame`, `/api/ars-fame`, dan `/api/bim-fame` tanpa login
   menjawab versi publik. Versi publik hanya berisi nama tampilan (nama depan + inisial), skor, level lulus, lencana,
   dan waktu; tanpa email, id akun, foto, atau tautan media sosial.
+- **Percobaan hingga lolos (khusus pemilik)**: akun di `OWNER_EMAILS` yang membuka halaman Wall of Fame itu dalam keadaan
+  masuk melihat bagian tambahan, yaitu percobaan ke berapa tiap pemain lolos per level (`store.passTries`). Angka pasti
+  dicatat di kolom `pass_attempts`; level yang lolos sebelum kolom itu ada ditampilkan sebagai rentang.
 - Gagal tertutup bila `SESSION_SECRET` belum diisi (tidak ada yang bisa masuk; tamu tetap bisa main Level 1), CSP bernonce, HSTS, perlindungan CSRF, pembatas laju login.
 
 ### Langkah deploy
