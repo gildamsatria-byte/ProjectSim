@@ -249,6 +249,9 @@ cukup untuk membangun ulang permainan (`js/replay.js`). Dengan begitu:
   skor terbaik, membuka level, atau memberi pencapaian. Level terkunci ditolak di server.
 - **Wall of Fame**: papan peringkat pemain (level lulus, total skor), juara tiap level, pencapaian terbaru, dan
   44 pencapaian. Hanya nama depan dan inisial yang tampil; pemain bisa memilih tidak tampil.
+- **Ajakan mengisi akun sosmed** (`js/social-nudge.js`): pemain yang sudah masuk, sudah lulus level, dan belum mengisi satu
+  tautan pun diajak ke kartu "Profil Wall of Fame saya". Muncul di hasil level ketiga aplikasi dan di beranda Project Sim.
+  "Nanti saja" menyembunyikannya 7 hari di perangkat itu; pemain yang memilih tidak tampil tidak diajak.
 
 Penyimpanan memakai **Cloudflare D1** (binding `DB`). Tabel dibuat otomatis saat pertama dipakai
 (lihat `functions/_lib/store.js`). Bila D1 belum dipasang, game tetap jalan dan progres disimpan di browser saja;
