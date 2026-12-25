@@ -1,6 +1,6 @@
 // Antarmuka Project Sim. Semua tombol memakai data-action (tanpa onclick inline, sesuai CSP).
 import { SCENARIO, SCENARIOS, ROLES, MODES, MATERIALS, RISKS, MAX_RISKS, DEFAULT_PLAN, MATERI, LEAN, CONSTRAINT_TYPES, BIM_LEVELS, CLASHES, PATHS, pathOf, LIFT, SITE } from './data.js';
-import { EQUIP, METHODS, RIGS, MATS, liftCalc, cleanLift, methodFits, pctU, liftLine } from './lift.js';
+import { EQUIP, METHODS, RIGS, MATS, SEQS, STABS, CAMBERS, SF_MIN, DEV_MAX, liftCalc, cleanLift, methodFits, seqFits, pctU, liftLine } from './lift.js';
 import { safestAlt } from './events-erection.js';
 import { FAC, cleanSite, rectOf, blockedReason, siteScore, SITE_ROLE } from './site.js';
 import { siteEditor, siteResult, sitePair, siteIcon } from './site-ui.js';
@@ -205,7 +205,8 @@ function render() {
   else app.innerHTML = viewHome();
   app.classList.toggle('wide', S.screen === 'play' && !!S.game && !S.game.finished);
   const slot = document.getElementById('v3d-slot');
-  if (slot && S.game) import('./view3d.js').then((m) => m.attach(slot, S.game)).catch((e) => { slot.innerHTML = '<p class="muted small">Model 3D tidak dapat ditampilkan di perangkat ini.</p>'; console.warn(e); });
+  // slot dicari ulang saat modul siap: halaman bisa sudah digambar ulang selagi modul dimuat
+  if (slot && S.game) import('./view3d.js').then((m) => m.attach(document.getElementById('v3d-slot'), S.game)).catch((e) => { slot.innerHTML = '<p class="muted small">Model 3D tidak dapat ditampilkan di perangkat ini.</p>'; console.warn(e); });
 }
 
 const soundBtn = () => `<button class="linkbtn" data-action="sound" aria-pressed="${soundOn()}" title="Efek suara">${soundOn() ? 'Suara: nyala' : 'Suara: mati'}</button>`;
@@ -378,6 +379,11 @@ function levelIcon(k) {
   if (st) return siteIcon(st, svg, g);
   const ex = SCENARIOS[k] && SCENARIOS[k].erection;
   if (ex) {
+    if (ex.cant) {
+      // balance cantilever: dua pier dengan lengan seimbang, celah closure di tengah
+      const arm = (x) => `<rect class="i-b" x="${x - 1.5}" y="28" width="3" height="${g - 28}"/><path class="i-b" d="M${x - 14} 23 H${x + 14} V25 Q${x + 4} 26 ${x + 2} 30 H${x - 2} Q${x - 4} 26 ${x - 14} 25 Z"/><path class="i-c" d="M${x - 13} 22 V17 M${x + 13} 22 V17 M${x - 13} 26 V33 M${x + 13} 26 V33"/>`;
+      return svg(arm(16) + arm(48));
+    }
     const dy = 38 - ex.level * 2;
     let b = [14, 50].map((x) => `<rect class="i-b" x="${x - 1.5}" y="${dy}" width="3" height="${g - dy}"/>`).join('');
     b += `<rect class="i-b" x="10" y="${dy - 3}" width="${ex.view.box ? 44 : 22}" height="3" rx="1"/>`;
@@ -473,8 +479,28 @@ function bridgeSvg(b, done) {
   </svg><figcaption>${done ? 'Rencana hasil akhir (potongan skematik)' : 'Kondisi awal (potongan skematik)'}</figcaption></figure>`;
 }
 
+/** Potongan skematik balance cantilever: lengan yang tumbuh seimbang dari dua pier, lalu bentang tersambung. */
+function cantileverSvg(e, done) {
+  const W = 360, H = 300, G = 230, dk = 110;
+  const P = [105, 255], arm = done ? 75 : 48, n = done ? 14 : 9, sw = arm / n;
+  const depth = (d) => 7 + 15 * (1 - d / 75) ** 2; // tinggi box mengecil ke ujung
+  const seg = (x, s, i) => { const a = x + s * i * sw, b = x + s * (i + 1) * sw; return `<path d="M${a} ${dk} L${b} ${dk} L${b} ${dk + depth((i + 1) * sw)} L${a} ${dk + depth(i * sw)} Z" fill="#C9D6F5" stroke="#16204A" stroke-width=".8"/>`; };
+  const arms = P.map((x) => `<rect x="${x - 5}" y="${dk + 20}" width="10" height="${G - dk - 20}" fill="#B9BEC6"/>${[-1, 1].map((s) => Array.from({ length: n }, (_, i) => seg(x, s, i)).join('')).join('')}`).join('');
+  const lifts = done ? '' : P.map((x) => [-1, 1].map((s) => { const t = x + s * (arm + 4); return `<path d="M${t - s * 14} ${dk - 3} H${t + s * 3} M${t} ${dk - 3} V${dk + 42}" stroke="#E8B51E" stroke-width="2.5" fill="none"/><rect x="${t - 4}" y="${dk + 42}" width="8" height="9" fill="#C9D6F5"/>`; }).join('')).join('');
+  const label = done ? e.title : `Lokasi ${e.location}`;
+  return `<figure><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${done ? 'Rencana hasil akhir' : 'Tahap erection'}: ${esc(label)}">
+    <rect width="${W}" height="${G}" fill="#16204A"/><rect y="${G}" width="${W}" height="${H - G}" fill="#3B3024"/>
+    <rect x="135" y="${G - 3}" width="90" height="3" fill="#8A93A3"/><rect x="26" y="${dk + 7}" width="8" height="${G - dk - 7}" fill="#B9BEC6"/><rect x="326" y="${dk + 7}" width="8" height="${G - dk - 7}" fill="#B9BEC6"/>
+    ${arms}${lifts}
+    ${done ? `<rect x="178" y="${dk}" width="4" height="7" fill="#F3D59B"/><text x="180" y="${dk - 8}" font-size="10" fill="#F3D59B" text-anchor="middle">closure</text>` : `<text x="180" y="${dk - 14}" font-size="10" fill="#F3D59B" text-anchor="middle">kiri dan kanan harus seimbang</text>`}
+    <text x="${W / 2}" y="18" font-size="13" font-weight="700" fill="#E6EAF5" text-anchor="middle">${esc(label.length > 46 ? label.slice(0, 45) + '…' : label)}</text>
+    <text x="${W / 2}" y="34" font-size="11" fill="#A3AECB" text-anchor="middle">${esc(`${e.girder.count} segmen, terberat ${e.girder.weight} t`)}</text>
+  </svg><figcaption>${done ? 'Rencana hasil akhir (potongan skematik)' : 'Tahap erection (potongan skematik)'}</figcaption></figure>`;
+}
+
 /** Potongan skematik erection: kondisi awal (pier siap, girder diangkat) dan rencana akhir (semua girder terpasang). */
 function erectionSvg(e, done) {
+  if (e.cant) return cantileverSvg(e, done);
   const W = 360, H = 300, G = 220;
   const n = e.view.spans, sp = 300 / n, x0 = 30;
   const SX = Array.from({ length: n + 1 }, (_, i) => x0 + i * sp);
@@ -508,6 +534,18 @@ function meter(label, value, max, color, right) {
   return `<div class="comp"><span>${label}</span><div class="bar"><i style="width:${Math.min(100, (value / max) * 100)}%;background:${color}"></i></div><b>${right}</b></div>`;
 }
 
+/** Diagram kecil keseimbangan di satu pier: lengan yang lebih panjang membuat diagram miring sesuai faktor aman. */
+function balanceSvg(c, seq) {
+  const d = SEQS[seq].diff, tone = c.balOk ? 'var(--green)' : c.bal.sf >= 1 ? 'var(--amber, #B7791F)' : 'var(--red)';
+  const tilt = c.balOk ? 0 : c.bal.sf >= 1 ? -2 : -5;
+  const seg = (s, i, extra) => `<rect x="${s < 0 ? 146 - (i + 1) * 13 : 154 + i * 13}" y="26" width="12" height="${14 - i}" fill="${extra ? tone : '#8FA6D6'}"/>`;
+  const L = Array.from({ length: 7 + d }, (_, i) => seg(-1, i, i >= 7)).join(''), R = Array.from({ length: 7 }, (_, i) => seg(1, i, false)).join('');
+  return `<svg class="bal" viewBox="0 0 300 84" role="img" aria-label="Momen tak seimbang ${fmt(c.bal.moment)} t.m, faktor aman ${c.bal.sf}">
+    <rect x="144" y="42" width="12" height="36" fill="#9AA3B2"/><rect x="20" y="78" width="260" height="2" fill="#9AA3B2"/>
+    <g transform="rotate(${tilt} 150 42)"><rect x="146" y="26" width="8" height="16" fill="#5B6B8C"/>${L}${R}</g>
+    <text x="150" y="14" font-size="11" font-weight="700" fill="${tone}" text-anchor="middle">${d ? `kiri lebih berat ${d} segmen` : 'kiri dan kanan seimbang'}</text></svg>`;
+}
+
 /** Tab Rencana Angkat: pilihan alat dan posisi, kalkulator beban, load chart, tanah, angin, dan biaya. */
 function liftTab(plan, sum, dis) {
   const L = LIFT;
@@ -521,8 +559,9 @@ function liftTab(plan, sum, dis) {
   const gd = L.girder;
   const chart = crane ? `<table class="lc"><thead><tr><th class="num">Radius (m)</th><th class="num">Kapasitas (t)</th><th class="num">Utilisasi</th></tr></thead><tbody>
       ${eq.chart.filter(([r]) => r >= 4).map(([r, cap]) => { const u = c.perCrane / cap; return `<tr class="${r === lp.radius ? 'on' : ''}"><td class="num">${r}</td><td class="num">${cap}</td><td class="num" style="color:${uTone(u, eq.crit)}">${pctU(u)}</td></tr>`; }).join('')}
-    </tbody></table>` : `<p class="small muted">${esc(eq.name)} bertumpu di atas pier yang sudah jadi. Kapasitas tetap ${eq.cap} t, tidak bergantung radius dan tanah.</p>`;
-  return `<p class="muted small">Susun lifting plan untuk ${gd.count} ${esc(gd.name)} (${gd.weight} t). Hitungan di kanan berubah setiap kali Anda mengganti pilihan. Batas aman angkatan normal ${pctU(eq.crit)} dari kapasitas; di atasnya critical lift, di atas 100% LMI menolak.</p>
+    </tbody></table>` : `<p class="small muted">${esc(eq.name)} bertumpu di atas ${eq.kind === 'sepasang' ? 'ujung kantilever yang sudah ditarik tendonnya' : 'pier yang sudah jadi'}. Kapasitas tetap ${eq.cap} t${eq.kind === 'sepasang' ? ' per frame' : ''}, tidak bergantung radius dan tanah.</p>`;
+  const unit = L.unit || 'girder';
+  return `<p class="muted small">Susun lifting plan untuk ${gd.count} ${esc(gd.name)} (${L.cant ? 'terberat ' : ''}${gd.weight} t). Hitungan di kanan berubah setiap kali Anda mengganti pilihan. Batas aman angkatan normal ${pctU(eq.crit)} dari kapasitas; di atasnya critical lift, di atas 100% LMI menolak.</p>
     <div class="lift-grid">
       <div class="lift-form">
         <label>Alat angkat ${sel('equip', L.equip.map((k) => opt('equip', k, `${EQUIP[k].name} · sewa Rp${EQUIP[k].rent} jt/mgg`, lp.equip === k)))}</label>
@@ -530,6 +569,9 @@ function liftTab(plan, sum, dis) {
         ${crane ? `<label>Posisi crane ${sel('radius', L.radii.map((x) => opt('radius', x.r, `radius ${x.r} m · ${x.note} · tanah ${x.soil} kPa`, lp.radius === x.r)))}</label>
         <label>Alas crane ${sel('mat', Object.entries(MATS).map(([k, m]) => opt('mat', k, `${m.label}${m.cost ? ` · Rp${m.cost} jt/mgg` : ''}`, lp.mat === k)))}</label>` : ''}
         <label>Rigging ${sel('rig', L.rigs.map((k) => opt('rig', k, `${RIGS[k].label} · ${RIGS[k].weight} t`, lp.rig === k)))}</label>
+        ${c.bal ? `<label>Urutan angkat ${sel('seq', Object.entries(SEQS).filter(([k]) => seqFits(k, eq)).map(([k, q]) => opt('seq', k, q.label, lp.seq === k)))}</label>
+        <label>Stabilisasi pier ${sel('stab', Object.entries(STABS).map(([k, q]) => opt('stab', k, `${q.label} · ${fmt(q.cap)} t.m${q.cost ? ` · Rp${fmt(q.cost)} jt` : ''}`, lp.stab === k)))}</label>
+        <label>Survei camber ${sel('camber', Object.entries(CAMBERS).map(([k, q]) => opt('camber', k, `${q.label}${q.cost ? ` · Rp${q.cost} jt/mgg` : ''}`, lp.camber === k)))}</label>` : ''}
         <label>Jendela kerja ${sel('nights', L.window.opts.map((n) => opt('nights', n, `${n} ${L.window.unit} per minggu${n > L.window.base ? ' (owner keberatan)' : ''}`, lp.nights === n)))}</label>
         <h4>Load chart ${esc(eq.name)}</h4>${chart}
       </div>
@@ -549,11 +591,23 @@ function liftTab(plan, sum, dis) {
         <h4>${crane ? 4 : 3}. Angin</h4>
         ${meter('Batas angin', c.wind, 60, c.wind >= L.windRef ? 'var(--green)' : 'var(--red)', `${c.wind} km/jam`)}
         <div class="small muted">Bidang angin ${esc(gd.name)} ${c.area} m² = ${c.ratio} m² per ton beban. ${c.ratio > 1.2 ? 'Di atas 1,2 m²/t sehingga batas angin tabel diturunkan.' : 'Di bawah 1,2 m²/t, batas angin tabel berlaku.'} Angin malam biasa di lokasi sampai ${L.windRef} km/jam.</div>
-        <h4>${crane ? 5 : 4}. Produktivitas dan biaya</h4>
-        <div class="costline"><span>Girder per minggu</span><span>${c.perWeek}</span></div>
-        <div class="costline"><span>Durasi erection (termasuk perakitan ${eq.setup} mgg)</span><span>${c.weeks} mgg</span></div>
+        ${c.bal ? `<h4>${crane ? 5 : 4}. Keseimbangan di pier</h4>
+        ${balanceSvg(c, lp.seq)}
+        <div class="costline"><span>Selisih segmen kiri dan kanan</span><span>${fmt(c.bal.extra)} t.m</span></div>
+        <div class="costline"><span>Variasi berat sendiri 2,5%</span><span>${fmt(c.bal.own)} t.m</span></div>
+        <div class="costline"><span>Beban kerja di satu lengan</span><span>${fmt(c.bal.live)} t.m</span></div>
+        ${c.bal.move ? `<div class="costline"><span>Satu frame maju lebih dulu</span><span>${fmt(c.bal.move)} t.m</span></div>` : ''}
+        <div class="costline total"><span>Momen tak seimbang (lengan penuh)</span><span>${fmt(c.bal.moment)} t.m</span></div>
+        ${meter('Faktor aman', c.bal.sf, 3, c.balOk ? 'var(--green)' : c.bal.sf >= 1 ? 'var(--amber, #B7791F)' : 'var(--red)', c.bal.sf.toLocaleString('id-ID'))}
+        <div class="small muted">Kapasitas stabilisasi ${fmt(c.bal.cap)} t.m dibagi momen tak seimbang, minimal ${SF_MIN.toLocaleString('id-ID')}. ${c.balOk ? 'Pier aman.' : c.bal.sf >= 1 ? 'Margin terlalu tipis, kepala pier bisa retak.' : 'Kantilever akan berputar di atas pier.'}</div>
+        ${meter('Selisih closure', c.dev, 100, c.camberOk ? 'var(--green)' : 'var(--red)', `${c.dev} mm`)}
+        <div class="small muted">Perkiraan selisih elevasi saat dua ujung bertemu, batas ${DEV_MAX} mm.</div>` : ''}
+        <h4>${(crane ? 5 : 4) + (c.bal ? 1 : 0)}. Produktivitas dan biaya</h4>
+        <div class="costline"><span>${unit[0].toUpperCase() + unit.slice(1)} per minggu</span><span>${c.perWeek}</span></div>
+        <div class="costline"><span>Durasi erection (termasuk persiapan ${eq.setup + (c.bal ? STABS[lp.stab].setup : 0)} mgg)</span><span>${c.weeks} mgg</span></div>
         <div class="costline"><span>Mobilisasi</span><span>Rp${fmt(eq.mob * c.n)} jt</span></div>
         <div class="costline"><span>Sewa, alas, rigging, dan izin per minggu</span><span>Rp${fmt(c.weekly)} jt</span></div>
+        ${c.bal && STABS[lp.stab].cost ? `<div class="costline"><span>Stabilisasi pier</span><span>Rp${fmt(STABS[lp.stab].cost)} jt</span></div>` : ''}
         <div class="costline total"><span>Biaya alat angkat</span><span>Rp${fmt(c.cost)} jt</span></div>
       </div>
     </div>`;
@@ -572,23 +626,26 @@ function liftReport(g, sc) {
     lg.planGround && `Tekanan tanah ${first.pressure} kPa melebihi daya dukung ${first.allow} kPa.`,
     lg.planRig && 'Sling langsung pada girder panjang tanpa spreader beam.',
     lg.windViolation && `Angkatan dilakukan di atas batas angin ${lg.windViolation} kali.`,
+    lg.planBalance && `Faktor aman guling rencana awal hanya ${first.bal.sf.toLocaleString('id-ID')} (momen ${fmt(first.bal.moment)} t.m, kapasitas ${fmt(first.bal.cap)} t.m).`,
+    lg.planCamber && `Survei camber terlalu jarang: perkiraan selisih closure ${first.dev} mm, batas ${DEV_MAX} mm.`,
+    lg.balFail && 'Erection dilanjutkan saat kantilever tidak seimbang atau tendon belum bekerja.',
     lg.lmi && 'LMI menolak angkatan dan alat harus diganti di tengah pekerjaan.',
   ].filter(Boolean);
   const row = (c) => `${esc(liftLine(c))}, tanah ${c.allow === null ? '-' : `${c.pressure}/${c.allow} kPa`}, angin ${c.wind} km/jam`;
   if (sc.collapse) {
     const ev = g.log.find((l) => /_runtuh$/.test(l.eventId));
-    return `<section class="card investigasi"><h3>Laporan investigasi: girder jatuh</h3>
+    return `<section class="card investigasi"><h3>Laporan investigasi: ${L.unit || 'girder'} jatuh</h3>
       <p>Minggu ${ev ? ev.week : '-'}. Pekerjaan erection dihentikan, skor K3 dan keselamatan angkat menjadi 0, dan skor level dibatasi 60.</p>
       <div class="costline"><span>Rencana yang dipakai</span><span>${row(first)}</span></div>
       ${finds.length ? `<b>Temuan</b><ul>${finds.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>` : ''}
-      ${alt ? `<div class="feedback"><b>Hitungan yang seharusnya:</b> ${row(alt.c)}. Utilisasi di bawah ${pctU(alt.c.eq.crit)}, tekanan tanah di bawah daya dukung, dan batas angin di atas ${L.windRef} km/jam.</div>` : ''}
-      <p class="small muted">Sebelum mencoba lagi: hitung beban kotor (girder + rigging + hook block), baca kapasitas pada radius yang benar-benar dipakai, cek tekanan outrigger atau track terhadap daya dukung tanah, dan turunkan batas angin untuk girder panjang yang ringan.</p>
+      ${alt ? `<div class="feedback"><b>Hitungan yang seharusnya:</b> ${row(alt.c)}. Utilisasi di bawah ${pctU(alt.c.eq.crit)}, tekanan tanah di bawah daya dukung, dan batas angin di atas ${L.windRef} km/jam.${alt.c.bal ? ` Momen tak seimbang ${fmt(alt.c.bal.moment)} t.m ditahan stabilisasi ${fmt(alt.c.bal.cap)} t.m.` : ''}</div>` : ''}
+      <p class="small muted">Sebelum mencoba lagi: hitung beban kotor (girder + rigging + hook block), baca kapasitas pada radius yang benar-benar dipakai, cek tekanan outrigger atau track terhadap daya dukung tanah, ${L.cant ? 'hitung momen tak seimbang di pier saat lengan paling panjang, dan jangan melepas alat sebelum tendon segmen ditarik' : 'dan turunkan batas angin untuk girder panjang yang ringan'}.</p>
     </section>`;
   }
   return `<section class="card"><h3>Rencana angkat</h3>
     <div class="costline"><span>Rencana awal</span><span>${row(first)}</span></div>
     ${JSON.stringify(g.liftPlan) !== JSON.stringify(cleanLift(L, g.plan.lift)) ? `<div class="costline"><span>Diganti di lapangan</span><span>${esc(g.lift.name)}${g.lift.radius ? ` · radius ${g.lift.radius} m` : ''}</span></div>` : ''}
-    ${finds.length ? `<ul class="small">${finds.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>` : '<p class="small">Rencana angkat bersih: utilisasi, tanah, rigging, dan angin semuanya dalam batas aman.</p>'}
+    ${finds.length ? `<ul class="small">${finds.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>` : `<p class="small">Rencana angkat bersih: utilisasi, tanah, rigging, ${L.cant ? 'angin, keseimbangan pier, dan camber' : 'dan angin'} semuanya dalam batas aman.</p>`}
   </section>`;
 }
 
@@ -1234,7 +1291,9 @@ function sCurve(g, compact = false) {
   for (let w = 0; w <= maxW; w++) pvPts.push(`${x(w).toFixed(1)},${y(pvAt(g, w)).toFixed(1)}`);
   const line = (key) => g.history.map((h) => `${x(h.week).toFixed(1)},${y(h[key]).toFixed(1)}`).join(' ');
   const yt = [];
-  const step = maxY > 10000 ? 3000 : 2000;
+  // sekitar 5 garis bantu berapa pun nilai proyeknya (kelipatan 1, 2, atau 5)
+  const mag = 10 ** Math.floor(Math.log10(maxY / 5));
+  const step = [1, 2, 5, 10].map((m) => m * mag).find((v) => maxY / v <= 6);
   for (let v = 0; v <= maxY; v += step) yt.push(v);
   const xt = [];
   for (let w = 0; w <= maxW; w += 4) xt.push(w);

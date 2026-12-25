@@ -70,7 +70,8 @@ export const ACHIEVEMENTS = [
   { id: 'tuntas_air', icon: '🌊', name: 'Tuntas Jalur Bendungan & Tanggul Air', desc: 'Lulus ketujuh level jalur Bendungan & Tanggul Air.' },
   { id: 'lifting_engineer', icon: '🏗️', name: 'Lifting Engineer', desc: 'Lulus level Erection Girder dengan rencana angkat bersih: tanpa critical lift, tanah dan rigging aman, tanpa melanggar batas angin.' },
   { id: 'gantry_sempurna', icon: '🚧', name: 'Gantry Sempurna', desc: 'Skor 90 ke atas di tol layang full span dengan launching gantry.' },
-  { id: 'tuntas_erection', icon: '🪝', name: 'Tuntas Jalur Erection Girder', desc: 'Lulus kelima level jalur Erection Girder.' },
+  { id: 'kantilever_seimbang', icon: '⚖️', name: 'Kantilever Seimbang', desc: 'Lulus jembatan balance cantilever tanpa sekali pun melanggar batas keseimbangan pier dan camber.' },
+  { id: 'tuntas_erection', icon: '🪝', name: 'Tuntas Jalur Erection Girder', desc: 'Lulus semua level jalur Erection Girder.' },
   { id: 'site_planner', icon: '🗺️', name: 'Site Planner', desc: 'Skor 100 di sebuah level Penataan Site Facility: semua kriteria terpenuhi dan jarak angkut di bawah acuan.' },
   { id: 'tuntas_site', icon: '🚧', name: 'Tuntas Jalur Penataan Site Facility', desc: 'Lulus semua level jalur Penataan Site Facility.' },
 ];
@@ -102,6 +103,7 @@ export function achievementsFor({ scn, state, sc, levels }) {
   if (scn === 'bendungan7' && sc.total >= 90 && !sc.unfinished) got.push('bendungan_sempurna');
   const lg = state.liftLog;
   if (passed && lg && !lg.planReject && !lg.planCritical && !lg.planGround && !lg.planRig && !lg.windViolation && !lg.collapse) got.push('lifting_engineer');
+  if (scn === 'erection6' && passed && lg && !lg.planBalance && !lg.planCamber && !lg.balFail) got.push('kantilever_seimbang');
   if (scn === 'erection5' && sc.total >= 90 && !sc.unfinished) got.push('gantry_sempurna');
   return got;
 }

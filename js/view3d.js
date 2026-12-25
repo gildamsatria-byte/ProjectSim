@@ -1734,6 +1734,251 @@ function kitErection(scene, e, key) {
   };
 }
 
+/* Balance cantilever (jalur Erection Girder Level 6): dua pier, segmen tumbuh ke kiri dan kanan, closure di tengah. */
+function kitCantilever(scene, e, key) {
+  const c = e.cant, N = c.perArm, SL = c.segLen, DK = e.view.deck, RW = c.width;
+  const PX = [-50, 50], armL = c.table + N * SL, END = PX[1] + armL + 1.4; // ujung bentang samping
+  const Ltot = END * 2, GW = Ltot + 130, GD = 130;
+  // tinggi box: tebal di pier, tipis di ujung (parabola)
+  const depth = (d) => 2.4 + 3 * (1 - Math.min(1, d / armL)) ** 2;
+  const ground = new T.Mesh(new T.PlaneGeometry(GW, GD), mat('#C9CFB8')); ground.rotation.x = -Math.PI / 2; ground.position.y = -0.04; scene.add(ground);
+  scene.add(new T.GridHelper(GW, 60, '#AEB59D', '#BCC2AA'));
+
+  // tol di bawah bentang utama
+  const road = tag(box(30, 0.08, GD, mat('#5E636B')), 'cross'); scene.add(road);
+  const med = tag(box(1, 0.6, GD, mat('#B9BEC6')), 'cross'); scene.add(med);
+  const cars = [];
+  for (let i = 0; i < 10; i++) { const v = tag(box(1.8, 1.4, 3.8, mat(['#C23B4A', '#F2F2EE', '#1F5FD1', '#E8B51E'][i % 4])), 'cross'); v.userData.dir = i % 2 ? -1 : 1; v.position.set(v.userData.dir * (4 + (i % 3) * 3.4), 0.08, -55 + i * 12); scene.add(v); cars.push(v); }
+  const cones = new T.Group(); scene.add(cones);
+  for (let i = 0; i < 16; i++) { const k = tag(new T.Mesh(new T.ConeGeometry(0.4, 1, 10).translate(0, 0.5, 0), mat('#FF7A1A')), 'cross'); k.position.set(-13 + (i % 8) * 3.7, 0, i < 8 ? -RW / 2 - 6 : RW / 2 + 6); cones.add(k); }
+
+  const office = tag(box(8, 3, 4, mat('#F2F2EE')), 'kantor'); office.position.set(-END - 14, 0, 26); scene.add(office);
+  const segMat = mat('#D3D8DF'), segAlt = mat('#BFC6D0'), cMat = mat('#B9BEC6'), yMat = mat('#E8B51E'), dMat = mat('#3D4A5C');
+  // casting yard: segmen siap pasang
+  const stock = [];
+  for (let i = 0; i < 12; i++) { const b = tag(box(SL, 2.6, RW * 0.8, i % 2 ? segMat : segAlt), 'gudang'); b.position.set(-END - 26 + (i % 6) * 5, 0, -24 - Math.floor(i / 6) * 13); scene.add(b); stock.push(b); }
+
+  // E2: pier utama dan pier ujung
+  const topP = DK - depth(0);
+  const piers = [...PX, -END, END].map((x, i) => { const main = i < 2; const p = tag(box(main ? 4.4 : 2.2, main ? topP : DK - 2.4, main ? 7 : 8, cMat), 'E2'); p.position.x = x; scene.add(p); return p; });
+  // tiap kantilever satu grup dengan poros di kepala pier, supaya bisa miring saat tidak seimbang
+  const arms = PX.map((x) => { const g = new T.Group(); g.position.set(x, topP, 0); scene.add(g); return g; });
+  const mkSeg = (d0, d1, side, m) => {
+    // penampang memanjang trapesium: atas rata, bawah mengikuti parabola
+    const a = side * d0, b = side * d1, y = DK - topP;
+    const poly = [[a, y], [b, y], [b, y - depth(d1)], [a, y - depth(d0)]];
+    if (side < 0) poly.reverse();
+    const web = prismZ(poly, -RW * 0.27, RW * 0.27, m);
+    const g = new T.Group(); g.add(tag(web, 'E5'));
+    const top = tag(box(Math.abs(b - a), 0.45, RW, m), 'E5'); top.position.set((a + b) / 2, y - 0.45, 0); g.add(top);
+    return g;
+  };
+  const tables = arms.map((g) => { const t = new T.Group(); for (const s of [-1, 1]) t.add(mkSeg(0, c.table - 0.05, s, cMat)); t.traverse((o) => { if (o.isMesh) o.userData.act = 'E4'; }); g.add(t); return t; });
+  const segs = []; // [pier][sisi 0 kiri, 1 kanan][nomor]
+  arms.forEach((g) => segs.push([-1, 1].map((s) => Array.from({ length: N }, (_, i) => { const m = mkSeg(c.table + i * SL, c.table + (i + 1) * SL - 0.07, s, i % 2 ? segMat : segAlt); g.add(m); return m; }))));
+  // stabilisasi: tendon vertikal di pier dan perancah sementara
+  const tend = arms.map((g) => { const t = new T.Group(); for (const dx of [-2.6, 2.6]) for (const dz of [-2, 2]) { const r = tag(box(0.3, 5, 0.3, mat('#C2452D')), 'stab'); r.position.set(dx, -5, dz); t.add(r); } g.add(t); return t; });
+  const props = PX.map((x) => { const t = new T.Group(); for (const s of [-1, 1]) for (const dz of [-2.6, 2.6]) { const h = DK - depth(9); const r = tag(box(0.7, h, 0.7, mat('#C2452D')), 'stab'); r.position.set(x + s * 9, 0, dz); t.add(r); for (let y = 4; y < h; y += 4) { const b = tag(box(0.25, 0.25, 5.2, mat('#C2452D')), 'stab'); b.position.set(x + s * 9, y, 0); t.add(b); } } scene.add(t); return t; });
+
+  // E9: closure tengah dan ujung, E6: parapet, E8: aspal, E7: bentang pendekat
+  const gap = 2 * (PX[1] - armL);
+  const clos = [0, -(END - 0.7), END - 0.7].map((x, i) => { const m = tag(box(i ? 1.4 : gap, 2.4, RW, mat('#E3B95B')), 'E9'); m.position.set(x, DK - 2.4, 0); scene.add(m); return m; });
+  const para = [-1, 1].map((s) => { const m = tag(box(Ltot, 1, 0.4, mat('#A7ADB6')), 'E6'); m.position.set(0, DK, s * (RW / 2 - 0.2)); scene.add(m); return m; });
+  const asph = tag(box(Ltot, 0.12, RW - 1, mat('#2E3238')), 'E8'); asph.position.set(0, DK, 0); scene.add(asph);
+  const ramps = [-1, 1].map((d) => { const g = new T.Group(); const r = tag(box(40, 1.6, RW, mat('#B9BEC6')), 'E7'); r.position.set(d * (END + 20), DK - 1.6, 0); g.add(r); for (const f of [18, 38]) { const p = tag(box(2, DK - 1.6, 6, cMat), 'E7'); p.position.set(d * (END + f), 0, 0); g.add(p); } scene.add(g); return g; });
+
+  // alat angkat: sepasang lifting frame di ujung kantilever, atau satu crawler crane
+  const mkFrame = () => {
+    const g = new T.Group(); scene.add(g);
+    for (const z of [-3.4, 3.4]) { const b = tag(box(9, 0.9, 0.7, yMat), 'crane'); b.position.set(-1.5, 2, z); g.add(b); const l = tag(box(0.7, 2, 0.7, yMat), 'crane'); l.position.set(-1.5, 0, z); g.add(l); const r = tag(box(0.7, 2, 0.7, yMat), 'crane'); r.position.set(-5.2, 0, z); g.add(r); }
+    const cr = tag(box(1.2, 0.8, 8.4, dMat), 'crane'); cr.position.set(1.8, 2.9, 0); g.add(cr);
+    return g;
+  };
+  const frames = [mkFrame(), mkFrame()];
+  const ropes = [0, 1].map(() => [-2.6, 2.6].map(() => { const r = new T.Mesh(new T.CylinderGeometry(0.09, 0.09, 1, 6), mat('#222')); scene.add(r); return r; }));
+  const hang = [0, 1].map(() => { const g = new T.Group(); const w = tag(box(SL, 2.4, RW * 0.54, mat('#E9EDF3')), 'E5'); const t = tag(box(SL, 0.45, RW, mat('#E9EDF3')), 'E5'); t.position.y = 2.4; g.add(w, t); scene.add(g); return g; });
+  const crane = new T.Group(); scene.add(crane);
+  crane.add(tag(box(7, 1.4, 6, dMat), 'crane')); const cab = tag(box(4, 2.6, 4, yMat), 'crane'); cab.position.y = 1.4; crane.add(cab);
+  const boom = tag(box(1, 1, 1, yMat, false), 'crane'); scene.add(boom);
+  const trucks = [0, 1].map(() => { const g = new T.Group(); g.add(tag(box(9, 1.2, 3, dMat), 'crane')); const k = tag(box(2.4, 2.8, 3, yMat), 'crane'); k.position.x = 5.8; g.add(k); scene.add(g); return g; });
+
+  const anemo = new T.Group(); anemo.position.set(PX[0], DK, -RW / 2 + 0.6); scene.add(anemo);
+  anemo.add(tag(box(0.2, 8, 0.2, mat('#6B7384')), 'anemo'));
+  const cups = new T.Group(); cups.position.y = 8; anemo.add(cups);
+  for (let i = 0; i < 3; i++) { const s = tag(new T.Mesh(new T.SphereGeometry(0.45, 8, 6), yMat), 'anemo'); s.position.set(Math.cos(i * 2.09) * 1.1, 0, Math.sin(i * 2.09) * 1.1); cups.add(s); }
+
+  const DN = 360, dVel = new Float32Array(DN * 3);
+  const dGeo = new T.BufferGeometry(); dGeo.setAttribute('position', new T.Float32BufferAttribute(new Float32Array(DN * 3), 3));
+  const dust = new T.Points(dGeo, new T.PointsMaterial({ color: '#A39A8A', size: 1.1, transparent: true, opacity: 0.8, depthWrite: false })); dust.visible = false; scene.add(dust);
+
+  const model = new T.Group(); scene.add(model);
+  const md = edges(Ltot, 2.4, RW); md.position.set(0, DK - 1.2, 0); model.add(md);
+  for (const x of PX) { const ed = edges(4.4, topP, 7); ed.position.set(x, topP / 2, 0); model.add(ed); }
+
+  const reduced = typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const dummy = new T.Group(); dummy.visible = false;
+  const anim = { on: false, t: 0, key: null, x: 0, y: 0, z: 0, vy: 0, done: false, side: 1, hit: 0 };
+  let game = null, windy = false, clock = 0, lean = 0, cur = 0, tips = [], tiltTo = 0;
+
+  /** Jumlah segmen terpasang di tiap lengan dari progres E5, mengikuti urutan angkat rencana. */
+  function layout(e5, seq) {
+    const placed = Math.min(4 * N, Math.floor(e5 * 4 * N + 1e-6));
+    return [0, 1].map((p) => {
+      const k = Math.max(0, Math.min(2 * N, placed - p * 2 * N));
+      if (seq === 'simultan') return [Math.floor(k / 2), Math.floor(k / 2)];
+      if (seq === 'dua') { const f = Math.floor(k / 4), r = k % 4; return [f * 2 + Math.min(2, r), f * 2 + Math.max(0, r - 2)]; }
+      return [Math.ceil(k / 2), Math.floor(k / 2)];
+    });
+  }
+  function rope(r, x, z, top, bottom) { r.position.set(x, (top + bottom) / 2, z); r.scale.y = Math.max(0.1, top - bottom); }
+
+  function startCollapse() {
+    const i = hang[0].visible ? 0 : 1;
+    anim.on = true; anim.t = reduced ? 9 : 0; anim.done = false; anim.vy = 0; anim.i = i; anim.side = i ? 1 : -1;
+    anim.x = tips[i] !== undefined ? tips[i] : 0; anim.y = DK - 6; anim.z = 0;
+    const a = dGeo.attributes.position.array;
+    for (let j = 0; j < DN; j++) { a[j * 3] = anim.x + (Math.random() - 0.5) * 8; a[j * 3 + 1] = 0.4; a[j * 3 + 2] = (Math.random() - 0.5) * 10; dVel[j * 3] = (Math.random() - 0.5) * 9; dVel[j * 3 + 1] = Math.random() * 6 + 1; dVel[j * 3 + 2] = (Math.random() - 0.5) * 9; }
+    dGeo.attributes.position.needsUpdate = true;
+    if (V && V.wrap && !reduced) { const al = document.createElement('div'); al.className = 'v3d-alarm'; V.wrap.appendChild(al); setTimeout(() => al.remove(), 4200); }
+  }
+
+  return {
+    home: new T.Vector3(24, DK + 14, 108), target: new T.Vector3(0, DK * 0.62, 0), minD: 24, maxD: 320, fog: [230, 480],
+    lamps: [[-22, RW / 2 + 8], [22, -RW / 2 - 8], [PX[1] + 10, RW / 2 + 8]], rainBox: [GW, 55, GD], rainX: 0,
+    crane: dummy, jib: dummy, model,
+    names: { gudang: 'Stockyard segmen (stok pengaman)', kantor: 'Direksi keet (kantor lapangan)', crane: 'Alat angkat segmen', cross: 'Tol aktif, ditutup saat erection malam', stab: 'Stabilisasi sementara: menahan momen tak seimbang', anemo: 'Anemometer: batas angin lifting plan' },
+    apply(p, g) {
+      game = g;
+      const L = (g && g.lift) || {};
+      const e5 = p.E5 || 0;
+      piers.forEach((m, i) => { const v = seq(p.E2, 4, i); m.visible = v > 0.01; m.scale.y = Math.max(0.03, v); });
+      tables.forEach((t, i) => { t.visible = (p.E4 || 0) > (i + 1) / 3; });
+      const free = (p.E6 || 0) > 0.5; // stabilisasi dilepas setelah closure
+      tend.forEach((t, i) => { t.visible = tables[i].visible && !free && L.stab !== 'tanpa'; });
+      props.forEach((t, i) => { t.visible = tables[i].visible && !free && L.stab === 'perancah'; });
+      const lay = layout(e5, L.seq);
+      segs.forEach((pr, a) => pr.forEach((side, s) => side.forEach((m, i) => { m.visible = i < lay[a][s]; })));
+      clos.forEach((m) => { m.visible = (p.E9 || 0) > 0.05; m.scale.y = Math.max(0.05, Math.min(1, (p.E9 || 0) * 1.5)); });
+      para.forEach((m) => { m.visible = (p.E6 || 0) > 0.02; m.scale.x = Math.max(0.02, p.E6 || 0); });
+      asph.visible = (p.E8 || 0) > 0.05; asph.scale.x = Math.max(0.02, p.E8 || 0);
+      ramps.forEach((r, i) => { r.visible = seq(p.E7, 2, i) > 0.3; });
+      stock.forEach((b, i) => { b.visible = (p.E3 || 0) > (i + 1) / 13 && e5 < 0.98 - i * 0.07; });
+      cones.visible = e5 > 0.001 && e5 < 1;
+      anemo.visible = tables[0].visible;
+
+      const active = tables[1].visible && (p.E4 || 0) > 0.99 && e5 < 0.999;
+      cur = e5 >= 0.5 ? 1 : 0;
+      const [nl, nr] = lay[cur];
+      const pair = L.equip ? L.method === 'sepasang' : true;
+      const both = L.seq === 'simultan' || !L.seq;
+      // sisi yang sedang diangkat: keduanya bila simultan, kalau tidak sisi yang giliran
+      const turn = L.seq === 'dua' ? ((nl + nr) % 4 < 2 ? 0 : 1) : nl > nr ? 1 : 0;
+      tips = [nl, nr].map((k, s) => PX[cur] + (s ? 1 : -1) * (c.table + (Math.min(N - 1, k) + 0.5) * SL));
+      const cyc = reduced ? 0.6 : Math.min(1, (clock % 9) / 6); // segmen naik dari trailer, lalu menempel
+      [0, 1].forEach((s) => {
+        const on = active && [nl, nr][s] < N && (both || s === turn);
+        const d = c.table + (Math.min(N - 1, [nl, nr][s])) * SL;
+        const y = 1.4 + (DK - 2.85 - 1.4) * cyc;
+        frames[s].visible = active && pair && !anim.on;
+        frames[s].position.set(PX[cur] + (s ? 1 : -1) * d, DK, 0); frames[s].rotation.y = s ? 0 : Math.PI;
+        trucks[s].visible = on; trucks[s].position.set(tips[s], 0, 0); trucks[s].rotation.y = Math.PI / 2;
+        if (!(anim.on && s === anim.i)) { hang[s].visible = on && !anim.on; hang[s].position.set(tips[s], y, 0); hang[s].rotation.set(0, 0, 0); }
+        ropes[s].forEach((r, j) => { r.visible = on && !anim.on; rope(r, tips[s], pair ? (j ? 2.6 : -2.6) : (j ? 0.6 : -0.6), pair ? DK + 3 : DK + 12, y + 2.85); });
+      });
+      const crOn = active && !pair;
+      crane.visible = boom.visible = crOn;
+      if (crOn) {
+        const x = tips[turn], z = RW / 2 + Math.max(8, (L.radius || 16) * 0.8);
+        crane.position.set(x, 0, z);
+        const a = new T.Vector3(x, 3.4, z - 1), b = new T.Vector3(x, DK + 13, 0);
+        boom.position.copy(a).add(b).multiplyScalar(0.5); boom.scale.z = a.distanceTo(b); boom.lookAt(b);
+      }
+      arms.forEach((g2, i) => { g2.rotation.z = i === cur ? lean : 0; });
+      windy = !!(g && V && V.eventId && /_angin$/.test(V.eventId));
+    },
+    workerPos(id, s, g) {
+      const r = (k) => ((s * k) % 100) / 100;
+      const pr = (k) => (g.acts.find((x) => x.id === k) || { progress: 0 }).progress;
+      const side = r(11) > 0.5 ? 1 : -1;
+      switch (id) {
+        case 'E2': return [PX[s % 2] - 6 + r(37) * 12, 0, 6 + r(53) * 5];
+        case 'E3': return [-END - 26 + r(37) * 26, 0, -30 + r(53) * 5];
+        case 'E4': return [PX[pr('E4') > 0.34 ? 1 : 0] + side * r(37) * 3, pr('E4') > 0.34 ? DK : 0, pr('E4') > 0.34 ? -4 + r(53) * 8 : 6 + r(53) * 4];
+        case 'E5': { const [a, b] = layout(pr('E5'), g.lift && g.lift.seq)[pr('E5') >= 0.5 ? 1 : 0]; return [PX[pr('E5') >= 0.5 ? 1 : 0] + side * r(37) * (c.table + (side < 0 ? a : b) * SL - 0.5), DK, -4 + r(53) * 8]; }
+        case 'E9': return [side * (gap / 2 + 1 + r(37) * 8), DK, -4 + r(53) * 8];
+        case 'E7': return [side * (END + 6 + r(37) * 30), 0, RW / 2 + 2 + r(53) * 4];
+        default: return [-END + r(37) * Ltot, DK, -4 + r(53) * 8];
+      }
+    },
+    marker(id, M0) {
+      // adegan ini lebih lebar dari level lain, jadi papan kejadian diperbesar
+      const M = { ...M0, sign: (...a) => { const s = M0.sign(...a); s.scale.multiplyScalar(2.2); return s; } };
+      const k = String(id || '').replace(key + '_', '');
+      const px = PX[cur], y = DK + 9;
+      tiltTo = k === 'imbang' ? 0.035 : k === 'retakpier' ? 0.02 : 0;
+      if (k === 'runtuh') {
+        const why = game && game.flags && game.flags.runtuh;
+        tiltTo = why === 'imbang' || why === 'sepihak' ? 0.11 : 0;
+        const stamp = `${id}:${game ? game.week : 0}`;
+        if (anim.key !== stamp) { anim.key = stamp; startCollapse(); }
+        M.sign('Segmen jatuh, pekerjaan dihentikan', px, DK + 16, 0);
+        return;
+      }
+      if (anim.key) { anim.on = false; anim.done = false; anim.key = null; dust.visible = false; }
+      const tx = tips[1] !== undefined ? tips[1] : px;
+      switch (k) {
+        case 'lmi': M.ring(tx, DK + 3, 0, 1.6); M.sign('LMI: beban melebihi kapasitas', tx, y, 0); break;
+        case 'critical': M.sign('Critical lift', tx, y, 0); break;
+        case 'amblas': M.pulse(M.add(box(9, 0.6, 8, M.red), crane.position.x, 0, crane.position.z)); M.sign('Dudukan crane amblas', crane.position.x, 9, crane.position.z); break;
+        case 'miring': M.sign('Crane miring', crane.position.x, 10, crane.position.z); break;
+        case 'angin': M.sign(`Angin ${e.wind} km/jam`, PX[0], DK + 12, 0); break;
+        case 'ayun': M.ring(tx, DK - 1, 0, 1.6); M.sign('Segmen membentur kantilever', tx, y, 0); break;
+        case 'imbang': M.pulse(M.add(box(6, 0.8, 8, M.red), px, topP - 0.4, 0)); M.sign('Pier table berputar', px, y, 0); break;
+        case 'retakpier': M.pulse(M.add(box(5, 1.6, 7.6, M.red), px, topP - 1.8, 0)); M.sign('Kepala pier retak', px, y, 0); break;
+        case 'sepihak': M.ring(tx, 3, 0, 1.8); M.sign('Trailer sisi kanan belum datang', tx, 9, 0); break;
+        case 'stressing': M.ring(tx - SL, DK + 0.5, 0, 1.4); M.sign('Tendon belum ditarik', tx - SL, y, 0); break;
+        case 'camber': M.ring(tx, DK, 0, 1.4); M.sign('Elevasi menyimpang', tx, y, 0); break;
+        case 'closure': M.pulse(M.add(box(gap, 2.6, RW + 0.2, M.red), 0, DK - 2.5, 0)); M.sign('Closure tengah bentang', 0, y, 0); break;
+        case 'kirim': M.ring(-END - 14, 4, -24, 1.8); M.sign('Shear key segmen pecah', -END - 14, 9, -24); break;
+        case 'izin': M.sign('Izin penutupan dibatalkan', 0, 9, RW / 2 + 10); break;
+        case 'alat': M.sign('Hidrolik alat angkat bocor', tx, y, 0); break;
+        case 'hujan': M.sign('Hujan deras saat jadwal cor', 0, DK + 12, 0); break;
+        case 'mutu': M.pulse(M.add(box(6, 4, 8, M.red), PX[0], 4, 0)); M.sign('Uji beton gagal', PX[0], DK + 6, 0); break;
+        case 'kecelakaan': M.ring(tx, DK + 1, RW / 2); M.sign('Pekerja terjatuh', tx, DK + 7, RW / 2); break;
+        case 'termin': M.sign('Termin telat', -END - 14, 7, 26); break;
+        case 'change': M.sign('Change order: trotoar', 0, DK + 7, RW / 2 + 2); break;
+        default: break;
+      }
+    },
+    rainEvent: (id) => /_(hujan|angin)$/.test(String(id || '')),
+    topY: () => DK + 12,
+    tick(dt) {
+      clock += dt;
+      // poros miring ke sisi kiri (berlawanan jarum jam) bila sisi kiri lebih berat
+      const to = tiltTo * (anim.on ? -anim.side : 1);
+      lean = reduced ? to : lean + (to - lean) * Math.min(1, dt * 2);
+      for (const v of cars) { if (cones.visible && Math.abs(v.position.z) < 20) continue; v.position.z += v.userData.dir * dt * 9; if (Math.abs(v.position.z) > 60) v.position.z = -60 * v.userData.dir; }
+      cups.rotation.y += dt * (windy ? 14 : 3);
+      if (!anim.on) return;
+      anim.t += dt;
+      const h = hang[anim.i]; h.visible = true;
+      if (anim.t < 0.9) h.position.set(anim.x, anim.y, 0);
+      else if (!anim.done) {
+        anim.vy += 9.81 * 2.2 * dt; anim.y -= anim.vy * dt;
+        h.position.set(anim.x, anim.y, 0); h.rotation.z = -anim.side * Math.min(0.4, (anim.t - 0.9) * 0.4);
+        if (anim.y <= 0.3 || reduced) { anim.done = true; h.position.y = 0.3; dust.visible = !reduced; anim.hit = anim.t; }
+      }
+      if (dust.visible) {
+        const a = dGeo.attributes.position.array, age = anim.t - anim.hit;
+        for (let i = 0; i < DN; i++) { a[i * 3] += dVel[i * 3] * dt; a[i * 3 + 1] = Math.max(0.1, a[i * 3 + 1] + dVel[i * 3 + 1] * dt); a[i * 3 + 2] += dVel[i * 3 + 2] * dt; dVel[i * 3 + 1] -= dt * 1.5; }
+        dGeo.attributes.position.needsUpdate = true;
+        dust.material.opacity = Math.max(0, 0.85 - age * 0.22);
+        if (age > 4) dust.visible = false;
+      }
+    },
+  };
+}
+
 /* =====================================================================
    Kerangka bersama: kamera, cahaya, pekerja, lampu, hujan, penanda, lapisan BIM
    ===================================================================== */
@@ -1761,7 +2006,7 @@ function build(container, key) {
   const br = SCENARIOS[key] && SCENARIOS[key].bridge;
   const dm = SCENARIOS[key] && SCENARIOS[key].dam;
   const er = SCENARIOS[key] && SCENARIOS[key].erection;
-  const kit = er ? kitErection(scene, er, key) : tw ? kitTower(scene, tw, key) : br ? kitBridge(scene, br, key) : dm ? kitDam(scene, dm, key) : key === 'jalan' ? kitJalan(scene) : key === 'bendungan' ? kitBendungan(scene) : key === 'seawall' ? kitSeawall(scene) : kitGedung(scene);
+  const kit = er ? (er.cant ? kitCantilever : kitErection)(scene, er, key) : tw ? kitTower(scene, tw, key) : br ? kitBridge(scene, br, key) : dm ? kitDam(scene, dm, key) : key === 'jalan' ? kitJalan(scene) : key === 'bendungan' ? kitBendungan(scene) : key === 'seawall' ? kitSeawall(scene) : kitGedung(scene);
   scene.fog = new T.Fog(scene.background, kit.fog[0], kit.fog[1]);
   const camera = new T.PerspectiveCamera(42, 2, 0.5, 900);
   camera.position.copy(kit.home);
