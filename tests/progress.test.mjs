@@ -13,6 +13,7 @@ import { PASS_SCORE, isUnlocked, summarizeLevels, achievementsFor, levelInfo, AC
 import { handle } from '../functions/api/[[path]].js';
 import { signSession, COOKIE } from '../functions/_lib/auth.js';
 import { resetRateLimit } from '../functions/_lib/ratelimit.js';
+import * as store from '../functions/_lib/store.js';
 import { publicName } from '../functions/_lib/store.js';
 import { famePageHandler } from '../functions/_lib/famePage.js';
 
@@ -550,4 +551,73 @@ test('API admin: pemilik bisa menghapus data peringkat pemain, pemain biasa tida
   // level 2 terkunci lagi untuk pemain itu
   r = await api(env, sari, 'result', finishedRecord('gedung8', 'pm'));
   assert.equal(r.status, 403);
+});
+
+/* ---------------- percobaan hingga lolos (khusus pemilik) ---------------- */
+
+const attempt = (db, email, scn, role, total, at) => store.recordResult(db, email, { scn, role, total, grade: 'X' }, at);
+
+test('percobaan hingga lolos: dihitung dari semua peran dan tidak berubah setelah lulus', async () => {
+  const db = d1();
+  await store.ensureSchema(db);
+  await store.upsertPlayer(db, { email: 'sari@example.com', name: 'Sari Wulandari' }, 1);
+  await store.upsertPlayer(db, { email: 'budi@example.com', name: 'Budi Santoso' }, 1);
+  await store.upsertPlayer(db, { email: 'ani@example.com', name: 'Ani' }, 1);
+  await store.setShowInFame(db, 'ani@example.com', false);
+  await attempt(db, 'sari@example.com', 'gedung', 'pm', 60, 10);
+  await attempt(db, 'sari@example.com', 'gedung', 'gudang', 70, 20);
+  await attempt(db, 'sari@example.com', 'gedung', 'pm', 82, 30); // lolos, percobaan ke-3
+  await attempt(db, 'sari@example.com', 'gedung', 'pm', 90, 40);
+  await attempt(db, 'sari@example.com', 'gedung', 'pelaksana', 85, 50);
+  await attempt(db, 'sari@example.com', 'gedung8', 'pm', 50, 60); // belum lolos
+  await attempt(db, 'sari@example.com', 'ars-tapak1', 'arsitek', 95, 70); // aplikasi lain
+  await attempt(db, 'budi@example.com', 'gedung', 'pm', 40, 10); // belum pernah lolos
+  await attempt(db, 'ani@example.com', 'gedung', 'pm', 90, 10); // memilih tidak tampil
+  assert.deepEqual(await store.passTries(db, LEVELS), [
+    { name: 'Sari W.', levels: [{ scn: 'gedung', tries: { min: 3, max: 3, at: 30 } }] },
+  ]);
+});
+
+test('percobaan hingga lolos: tabel lama ditambah kolomnya, data lama tetap dan menjadi rentang', async () => {
+  const db = d1();
+  await db.prepare(`CREATE TABLE level_progress (email TEXT NOT NULL, scn TEXT NOT NULL, role TEXT NOT NULL, best INTEGER NOT NULL,
+    grade TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, best_at INTEGER NOT NULL, first_pass_at INTEGER, PRIMARY KEY (email, scn, role))`).run();
+  const old = (scn, best, attempts, bestAt, pass) => db.prepare('INSERT INTO level_progress VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)').bind('sari@example.com', scn, 'pm', best, 'B', attempts, bestAt, pass).run();
+  await old('gedung', 85, 1, 10, 10); // sekali coba: pasti 1
+  await old('gedung8', 88, 4, 20, 20); // 1 sampai 4
+  await old('gedung12', 90, 2, 40, 30); // skor terbaik setelah lulus: pasti 1
+  await old('gedung18', 70, 2, 50, null); // belum lulus
+  await store.ensureSchema(db);
+  await store.upsertPlayer(db, { email: 'sari@example.com', name: 'Sari' }, 1);
+  const tries = async () => Object.fromEntries((await store.passTries(db, LEVELS))[0].levels.map((l) => [l.scn, [l.tries.min, l.tries.max]]));
+  assert.deepEqual(await tries(), { gedung: [1, 1], gedung8: [1, 4], gedung12: [1, 1] });
+  // main lagi setelah lulus tidak melebarkan rentang; yang belum lulus kini tercatat pasti
+  await attempt(db, 'sari@example.com', 'gedung8', 'pm', 60, 60);
+  await attempt(db, 'sari@example.com', 'gedung8', 'gudang', 95, 61);
+  await attempt(db, 'sari@example.com', 'gedung18', 'pm', 84, 70);
+  assert.deepEqual(await tries(), { gedung: [1, 1], gedung8: [1, 4], gedung12: [1, 1], gedung18: [3, 3] });
+});
+
+test('halaman Wall of Fame: percobaan hingga lolos hanya untuk pemilik dan tidak di-cache', async () => {
+  const env = { SESSION_SECRET: SECRET, LOGIN_LOG_ENDPOINT: 'off', DB: d1(), OWNER_EMAILS: 'pemilik@example.com' };
+  await store.ensureSchema(env.DB);
+  await store.upsertPlayer(env.DB, { email: 'sari@example.com', name: 'Sari <b>' }, 1);
+  await attempt(env.DB, 'sari@example.com', 'gedung', 'pm', 60, 10);
+  await attempt(env.DB, 'sari@example.com', 'gedung', 'pm', 82, 20);
+  const open = async (email) => {
+    const cookie = email ? COOKIE + '=' + await signSession({ email, name: 'X' }, env) : '';
+    const res = await famePageHandler('ps')({ request: new Request('https://projectsim.test/wall-of-fame', { headers: { cookie } }), env });
+    return { cc: res.headers.get('cache-control'), html: await res.text() };
+  };
+  const mine = await open('pemilik@example.com');
+  assert.equal(mine.cc, 'private, no-store');
+  assert.match(mine.html, /Percobaan hingga lolos/);
+  assert.match(mine.html, /Level 1: [^<]+<\/td><td class="n"><b>2<\/b>/);
+  assert.ok(!mine.html.includes('@example.com'));
+  assert.ok(!mine.html.includes('Sari <b>'));
+  for (const e of ['', 'sari@example.com']) {
+    const r = await open(e);
+    assert.equal(r.cc, 'public, max-age=300');
+    assert.ok(!r.html.includes('Percobaan hingga lolos'));
+  }
 });
