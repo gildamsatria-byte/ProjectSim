@@ -257,6 +257,13 @@ cukup untuk membangun ulang permainan (`js/replay.js`). Dengan begitu:
   atau email. Di HP menu berbagi bawaan terbuka dengan gambarnya; di komputer gambar diunduh dan teksnya disalin.
   Pratinjau tautan memakai tag Open Graph di `index.html` tiap aplikasi dan `assets/og-*.jpg`.
 
+- **Tantang teman** (`js/challenge.js`): setelah lulus, pemain bisa mengirim tautan
+  `/?tantang=<level>&dari=<nama tampilan>&peran=<peran>&skor=<angka>` (juga di `/arsitek/` dan `/bim/`). Teman langsung bisa
+  memainkan level itu, walaupun level itu masih terkunci baginya atau ia belum masuk, lalu skornya dibandingkan dengan target.
+  Main di level yang syarat skornya belum terpenuhi hanya percobaan: tidak dicatat, tidak membuka level, dan tidak memberi
+  pencapaian; server tetap menolaknya. Skor di tautan hanya target tampilan dan tidak pernah dicatat. Nama pengirim hanya
+  disertakan bila ia masuk dan tampil di Wall of Fame. Pratinjau tautan dibuat di `functions/_lib/duelMeta.js`.
+
 Penyimpanan memakai **Cloudflare D1** (binding `DB`). Tabel dibuat otomatis saat pertama dipakai
 (lihat `functions/_lib/store.js`). Bila D1 belum dipasang, game tetap jalan dan progres disimpan di browser saja;
 hasil yang tertunda karena koneksi putus dikirim ulang otomatis.

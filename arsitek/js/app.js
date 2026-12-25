@@ -10,6 +10,7 @@ import * as cloud from '/js/cloud.js';
 import { loginUrl, cloudState, guestOpen, GUEST_LOCK, queue } from '/js/guest.js';
 import { socialNudge, snoozeSocial } from '/js/social-nudge.js';
 import { shareCard, handleShare, cardBadges, APPS } from '/js/share.js';
+import { openDuel, duelBanner, duelResult, duelCard, trialText, handleDuelShare } from '/js/challenge.js';
 import { SCN_ICON, HERO_ART } from './icons.js';
 import { mountKebakaran, showResult as showKebakaran } from './kebakaran-ui.js';
 
@@ -29,13 +30,18 @@ const S = { screen: 'home', scn: null, result: null, sent: null, drag: null, sta
 // Rancangan yang diuji tamu (belum masuk). Dikirim ke /api/ars-result setelah login; server menilai ulang.
 const GUEST_RESULTS = queue('arsiteksim_pending_v1');
 
+// Tantangan dari teman (?tantang=...): levelnya langsung terbuka di layar main.
+const Duel = openDuel('ars', { known: (k) => ALL_SCNS.includes(k) });
+
 const levels = () => (C.state === 'on' ? C.levels : summarizeLevels(L.rows));
 const owner = () => C.state === 'on' && !!(C.me && C.me.owner);
 // C.state 'guest' = belum masuk: Level 1 setiap jalur terbuka, skor disimpan di perangkat dan dikirim setelah login.
 const isGuest = () => C.state === 'guest';
-const unlocked = (scn) => (isGuest() ? guestOpen(levelInfo(scn).level) : isUnlocked(scn, levels(), owner()));
+const unlocked = (scn) => Duel.opens(scn) || (isGuest() ? guestOpen(levelInfo(scn).level) : isUnlocked(scn, levels(), owner()));
 const lockMsg = (scn) => { const { level } = levelInfo(scn); return isGuest() && isUnlocked(scn, levels()) ? GUEST_LOCK : `Raih skor ${PASS_SCORE} di Level ${level - 1}${isGuest() ? ', lalu masuk dengan Google' : ''}`; };
 const loginBtn = (label = 'Masuk dengan Google') => `<a class="btn" href="${esc(loginUrl())}">${esc(label)}</a>`;
+/** Percobaan tantangan di level yang syarat skornya belum terpenuhi: tidak dicatat di perangkat maupun di akun. */
+const isTrial = (scn) => C.state !== 'loading' && Duel.covers(scn) && !isUnlocked(scn, levels(), owner());
 const myAch = () => (C.state === 'on' ? C.achievements.map((a) => a.id) : L.ach.map((a) => a.id));
 
 function blankDesign(scn) {
@@ -88,6 +94,8 @@ function recordLocal(scn, res) {
 }
 
 async function submit(scn, design, res) {
+  Duel.record(scn, res.total);
+  if (isTrial(scn)) { S.sent = { status: 'trial' }; return; }
   const before = levels();
   const { fresh, after } = recordLocal(scn, res);
   const next = levelInfo(scn).next;
@@ -125,6 +133,20 @@ function renderTop() {
   top.innerHTML = cloudDot() + (S.screen === 'home' ? fameBtn() : S.screen === 'fame' ? '<button class="linkbtn" data-action="home">Menu</button>' : '<button class="linkbtn" data-action="home">Menu</button>' + fameBtn());
 }
 
+/* ---------------- tantangan dari dan ke teman (js/challenge.js) ---------------- */
+const duelInfo = (scn) => { const { level, path } = levelInfo(scn); return { level, pathName: path.name, title: SCENARIOS[scn].title }; };
+const duelTop = (button) => { const ch = Duel.get(); return ch ? duelBanner(ch, { ...duelInfo(ch.scn), locked: isTrial(ch.scn), button }) : ''; };
+
+/** Setelah diperiksa: hasil tantangan yang diterima, lalu ajakan menantang teman bila lulus. */
+function duelAfter(scn, R) {
+  const ch = Duel.opens(scn) ? Duel.get() : null;
+  const lv = levels();
+  const from = levelInfo(scn).path.scns.find((k) => !isPassed(k, lv));
+  const start = isTrial(scn) && from ? `<button class="btn" data-action="play" data-scn="${from}">Buka Level ${levelInfo(from).level} →</button>` : '';
+  return (ch ? duelResult(ch, { total: R.total, done: true, start }) : '')
+    + (R.passed ? duelCard({ app: 'ars', scn, skor: Math.max(R.total, (lv[scn] || {}).best || 0), me: C.state === 'on' ? C.me : null, ...duelInfo(scn), back: ch && R.total > ch.skor ? ch : null }) : '');
+}
+
 /* ---------------- beranda ---------------- */
 function viewHome() {
   const lv = levels();
@@ -147,6 +169,7 @@ function viewHome() {
   };
   const badges = ach.map((id) => achievementById(id)).filter(Boolean);
   return `<div class="stack">
+    ${duelTop('Terima tantangan →')}
     <section class="ars-hero">${HERO_ART}
       <div class="kicker">OCTONAUT ACADEMY · JALUR ARSITEK · PERSIAPAN STRA</div>
       <h1>ArsitekSim</h1>
@@ -168,7 +191,7 @@ function viewPlay() {
   const head = `<section class="card ars-brief"><div class="row"><span class="pill">${path.icon} ${esc(path.name)} · Level ${level}</span><span class="spacer"></span><button class="btn ghost" data-action="home">Kembali ke menu</button></div>
     <h2 class="ars-brief-h" style="margin:10px 0 4px"><span class="brief-ico">${SCN_ICON[S.scn] || ''}</span>${esc(sc.title)}</h2><p style="margin:0">${esc(sc.brief)}</p></section>`;
   const body = sc.kind === 'tapak' ? viewTapak(sc) : sc.kind === 'kebakaran' ? '<div id="ks-root" class="ks-app"></div>' : sc.kind === 'hijau' ? viewHijau(sc) : viewAkses(sc);
-  return `<div class="stack">${head}${body}<div id="ars-result" aria-live="polite"></div></div>`;
+  return `<div class="stack">${Duel.opens(S.scn) ? duelTop('') : ''}${head}${body}<div id="ars-result" aria-live="polite"></div></div>`;
 }
 
 const field = (f, label, v, attrs = '', unit = '') => `<label class="ars-f"><span>${label}</span><span class="ars-in"><input type="number" data-f="${f}" value="${esc(v)}" ${attrs}>${unit ? `<i>${unit}</i>` : ''}</span></label>`;
@@ -504,7 +527,7 @@ function renderResult() {
   const sent = S.sent || {};
   const next = sent.unlocked;
   const fresh = (sent.fresh || []).map(achievementById).filter(Boolean);
-  const status = sent.status === 'sending' ? '<span class="pill gray">Mengirim ke akun…</span>' : sent.status === 'ok' ? `<span class="pill green">☁ Tercatat di akun${sent.total != null && sent.total !== R.total ? ` (skor server ${sent.total})` : ''}</span>` : sent.status === 'error' ? `<span class="pill red">${esc(sent.error)}</span>` : sent.status === 'guest' ? `<span class="pill amber">👤 Skor tamu tersimpan di perangkat ini</span> <span>Masuk dengan Google untuk menyimpan skor ini ke Wall of Fame${R.passed && levelInfo(S.scn).next ? ` dan membuka Level ${levelInfo(S.scn).level + 1}` : ''}.</span>` : '<span class="pill gray">💾 Tersimpan di perangkat ini</span>';
+  const status = sent.status === 'trial' ? `<span class="pill amber">⚔️ Percobaan</span> <span>${esc(trialText({ level: levelInfo(S.scn).level, guest: isGuest() }))}</span>` : sent.status === 'sending' ? '<span class="pill gray">Mengirim ke akun…</span>' : sent.status === 'ok' ? `<span class="pill green">☁ Tercatat di akun${sent.total != null && sent.total !== R.total ? ` (skor server ${sent.total})` : ''}</span>` : sent.status === 'error' ? `<span class="pill red">${esc(sent.error)}</span>` : sent.status === 'guest' ? `<span class="pill amber">👤 Skor tamu tersimpan di perangkat ini</span> <span>Masuk dengan Google untuk menyimpan skor ini ke Wall of Fame${R.passed && levelInfo(S.scn).next ? ` dan membuka Level ${levelInfo(S.scn).level + 1}` : ''}.</span>` : '<span class="pill gray">💾 Tersimpan di perangkat ini</span>';
   const nextScn = levelInfo(S.scn).next;
   box.innerHTML = `<section class="card ars-score ${R.passed ? 'pass' : 'fail'}">
     <div class="row"><div class="ars-big">${R.total}<small>/100</small></div><div><div class="ars-grade">Nilai ${R.grade} · ${R.passed ? '✓ Lulus' : `Belum lulus (ambang ${PASS_SCORE})`}</div><div class="row small" style="margin-top:4px">${status}</div></div><span class="spacer"></span>
@@ -513,6 +536,7 @@ function renderResult() {
     ${next ? `<p class="ars-unlock">🔓 Level ${levelInfo(next).level} terbuka: <b>${esc(SCENARIOS[next].title)}</b></p>` : ''}
     ${fresh.length ? `<div class="new-ach">${fresh.map((a) => `<span class="pill" title="${esc(a.desc)}">${a.icon} ${esc(a.name)}</span>`).join('')}</div>` : ''}
   </section>
+  ${duelAfter(S.scn, R)}
   ${R.passed ? socialNudge(C.state, C.me) + shareCard(shareInfo(R)) : ''}
   <section class="card"><h3>Pembahasan per kriteria</h3><div class="ars-crit">${R.kriteria.map((k) => `<details ${k.poin < k.maks ? 'open' : ''} class="${k.poin === k.maks ? 'ok' : k.poin > 0 ? 'mid' : 'bad'}"><summary><span class="ars-cn">${esc(k.judul)}</span><span class="ars-cp">${k.poin}/${k.maks}</span></summary>
       <div class="ars-cd"><div><span class="k">Rancangan Anda</span>${esc(k.anda)}</div><div><span class="k">Syarat</span>${esc(k.syarat)}</div><p>${esc(k.jelas)}</p><p class="small muted">Acuan: ${esc(k.acuan)}</p></div></details>`).join('')}</div>
@@ -610,12 +634,14 @@ document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-action]');
   if (!b || b.tagName === 'INPUT') return;
   const a = b.dataset.action;
+  if (handleDuelShare(b)) return;
+  if (a === 'duel-close') { Duel.close(); if (S.screen === 'play' && !unlocked(S.scn)) { S.screen = 'home'; S.result = null; } render(); return; }
   if (a === 'home') { S.screen = 'home'; S.result = null; render(); }
   else if (a.startsWith('share-')) handleShare(a, b);
   else if (a === 'social-later') { snoozeSocial(); renderResult(); }
   else if (a === 'fame') { S.screen = 'fame'; C.fame = null; C.fameState = null; render(); }
-  else if (a === 'play') {
-    const scn = b.dataset.scn;
+  else if (a === 'play' || a === 'duel-play') {
+    const scn = a === 'play' ? b.dataset.scn : Duel.get().scn;
     if (!SCENARIOS[scn]) return;
     if (!unlocked(scn)) {
       const { level } = levelInfo(scn);
@@ -697,5 +723,6 @@ document.addEventListener('pointercancel', endDrag);
 /* ---------------- mulai ---------------- */
 const q = new URLSearchParams(location.search).get('level');
 if (q && SCENARIOS[q]) { S.scn = q; }
+if (Duel.fresh) { S.scn = Duel.get().scn; S.screen = 'play'; }
 render();
 initCloud().then(() => { if (q && SCENARIOS[q] && unlocked(q)) { S.screen = 'play'; render(); } });

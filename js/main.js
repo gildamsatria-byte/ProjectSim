@@ -18,6 +18,7 @@ import { PASS_SCORE, isUnlocked, isPassed, lockText, levelInfo, summarizeLevels,
 import * as cloud from './cloud.js';
 import { loginUrl, cloudState, guestOpen, GUEST_LOCK } from './guest.js';
 import { socialNudge, snoozeSocial, PROFILE_PARAM } from './social-nudge.js';
+import { openDuel, duelBanner, duelResult, duelCard, duelChip, trialText, handleDuelShare } from './challenge.js';
 
 const KEY = 'projectsim_v1';
 const BEST = 'projectsim_best_v1';
@@ -33,6 +34,9 @@ const num2 = (v) => v.toFixed(2).replace('.', ',');
 let S = load() || { screen: 'home', role: null, plan: null, tab: 'jadwal', game: null, fb: null };
 S.menu = null;
 S.scn = (S.game && S.game.scn) || S.scn || 'gedung';
+// tantangan dari teman (/?tantang=...): beranda dibuka dengan level itu terpilih
+const Duel = openDuel('ps', { known: (k) => PATHS.some((p) => p.scns.includes(k)), roles: Object.keys(ROLES) });
+if (Duel.fresh) { S.screen = 'home'; S.scn = Duel.get().scn; S.confirm = false; S.plan = null; }
 useScenario(S.scn);
 if (!S.plan || !Object.keys(S.plan.modes || {}).every((k) => k in DEFAULT_PLAN.modes)) S.plan = clone(DEFAULT_PLAN);
 const bestKey = (scn, role) => (scn === 'gedung' ? role : `${scn}:${role}`);
@@ -55,7 +59,9 @@ function localRows() {
 const levels = () => (C.state === 'on' ? C.levels : summarizeLevels(localRows()));
 const isOwnerMode = () => C.state === 'on' && !!(C.me && C.me.owner);
 const isGuest = () => C.state === 'guest';
-const unlocked = (scn) => (isGuest() ? guestOpen(levelInfo(scn).level) : isUnlocked(scn, levels(), isOwnerMode()));
+const unlocked = (scn) => Duel.opens(scn) || (isGuest() ? guestOpen(levelInfo(scn).level) : isUnlocked(scn, levels(), isOwnerMode()));
+/** Percobaan tantangan di level yang syarat skornya belum terpenuhi: tidak dicatat di perangkat maupun di akun. */
+const isTrial = (scn) => C.state !== 'loading' && Duel.covers(scn) && !isUnlocked(scn, levels(), isOwnerMode());
 /** Alasan level terkunci: syarat skor, atau ajakan login untuk tamu. */
 const lockMsg = (scn) => (isGuest() && isUnlocked(scn, levels()) ? GUEST_LOCK : isGuest() && levelInfo(scn).prev && !isUnlocked(scn, levels()) ? `${lockText(scn)}, lalu masuk dengan Google` : lockText(scn));
 const loginBtn = (label = 'Masuk dengan Google') => `<a class="btn" href="${esc(loginUrl())}">${esc(label)}</a>`;
@@ -103,7 +109,7 @@ let saveTimer = null;
 /** Simpan permainan berjalan ke akun (ditunda sebentar agar tidak mengirim setiap klik). */
 function syncSave(now = false) {
   const g = S.game;
-  if (C.state !== 'on' || !g || g.finished || !Array.isArray(g.actions)) return;
+  if (C.state !== 'on' || !g || g.finished || !Array.isArray(g.actions) || isTrial(g.scn)) return;
   clearTimeout(saveTimer);
   saveTimer = setTimeout(async () => {
     try {
@@ -127,6 +133,8 @@ function dropCloudSave(scn) {
 /** Hasil akhir: dikirim ke server yang memutar ulang rekaman dan menghitung skor sendiri. */
 async function submitResult(g) {
   const sc = score(g);
+  Duel.record(g.scn, sc.total, !sc.unfinished);
+  if (isTrial(g.scn)) { S.result = { state: 'trial' }; return; }
   const lvBefore = levels();
   recordBest();
   if (!Array.isArray(g.actions)) { S.result = { state: 'legacy' }; return; }
@@ -217,9 +225,35 @@ function renderTop() {
       : `<button class="btn toprun" data-action="top-run" title="${g.overtime ? 'Lembur aktif' : 'Tanpa lembur'}">▶ Jalankan minggu ${nx}${g.overtime ? ' · lembur' : ''}</button>`);
   }
   if (S.screen === 'play' && g && !g.finished) parts.push('<button class="linkbtn" data-action="gm-restart" title="Ulangi permainan dari awal">↻ Ulangi</button>', '<button class="linkbtn" data-action="gm-quit" title="Hentikan permainan">■ Hentikan</button>');
+  if (Duel.opens(S.scn)) parts.push(duelChip(Duel.get()));
   parts.push(cloudDot(), soundBtn());
   parts.push('<button class="linkbtn" data-action="home">Menu</button>');
   top.innerHTML = parts.join('');
+}
+
+/* ---------------- tantangan dari dan ke teman (js/challenge.js) ---------------- */
+
+const duelInfo = (scn) => { const { level, path } = levelInfo(scn); return { level, pathName: path.name, title: SCENARIOS[scn].scenario.title }; };
+
+function duelHome() {
+  const ch = Duel.get();
+  if (!ch) return '';
+  const site = !!SCENARIOS[ch.scn].site;
+  const running = !site && S.game && !S.game.finished;
+  return duelBanner(ch, {
+    ...duelInfo(ch.scn), roleName: ch.peran ? ROLES[ch.peran].name : '', locked: isTrial(ch.scn), button: 'Terima tantangan →',
+    note: running ? 'Permainan yang tersimpan di perangkat ini akan diganti bila Anda memulai tantangan.' : '',
+  });
+}
+
+/** Setelah level selesai: hasil tantangan yang diterima, lalu ajakan menantang teman bila lulus. */
+function duelAfter(scn, role, total, { pass, done = true }) {
+  const ch = Duel.opens(scn) ? Duel.get() : null;
+  const from = PATHS.find((p) => p.scns.includes(scn)).scns.find((k) => !isPassed(k, levels()));
+  const start = isTrial(scn) && from ? `<button class="btn" data-action="next-level" data-scn="${from}">Buka Level ${levelInfo(from).level} →</button>` : '';
+  const mine = (levels()[scn] || { roles: {} }).roles[role] || 0;
+  return (ch ? duelResult(ch, { total, done, start }) : '')
+    + (pass ? duelCard({ app: 'ps', scn, skor: Math.max(total, mine), peran: role in ROLES ? role : null, me: C.state === 'on' ? C.me : null, ...duelInfo(scn), back: ch && done && total > ch.skor ? ch : null }) : '');
 }
 
 /* ---------------- beranda ---------------- */
@@ -262,6 +296,7 @@ function viewHome() {
   const cloudSaves = C.state === 'on' ? C.saves.filter((x) => SCENARIOS[x.scn] && !(x.scn === localSaved && x.week <= S.game.week)) : [];
   const ach = myAch();
   return `<div class="stack">
+    ${duelHome()}
     <div class="home-top">
       <section class="banner" role="img" aria-label="Ilustrasi kartun lokasi proyek konstruksi">
         <div class="banner-in">
@@ -1108,22 +1143,26 @@ function levelResult(g, sc, weakest) {
   const pass = sc.total >= PASS_SCORE && !sc.unfinished;
   const R = S.result || {};
   const nextOpen = next && unlocked(next);
+  const trial = R.state === 'trial';
   const sync = {
     ok: '<span class="pill green">☁ Skor tervalidasi server dan tersimpan di akun</span>',
     sending: '<span class="pill gray">Mengirim hasil ke akun…</span>',
     pending: '<span class="pill amber">Hasil disimpan di perangkat dan akan dikirim ke akun saat koneksi tersedia</span>',
     local: '<span class="pill gray">💾 Tersimpan di perangkat ini</span>',
     guest: `<span class="pill amber">👤 Skor tamu tersimpan di perangkat ini</span> <span class="small">Masuk dengan Google untuk menyimpan skor ini ke Wall of Fame${pass && next ? ` dan membuka Level ${level + 1}` : ''}.</span> <a class="btn" href="${esc(loginUrl())}">${pass ? 'Masuk & simpan skor' : 'Masuk dengan Google'}</a>`,
+    trial: `<span class="pill amber">⚔️ Percobaan</span> <span class="small">${esc(trialText({ level, guest: isGuest() }))}</span>`,
     legacy: '<span class="pill gray">Permainan versi lama: skor hanya tersimpan di perangkat ini</span>',
     error: `<span class="pill red">${esc(R.msg || 'Hasil ditolak server.')}</span>`,
   }[R.state] || '';
   const fresh = (R.newAchievements || []).map((id) => achievementById(id)).filter(Boolean);
-  const head = pass
+  const head = pass && trial
+    ? `<h2 style="margin:0">✓ Skor Anda ${sc.total}, cukup untuk lulus Level ${level}</h2>`
+    : pass
     ? `<h2 style="margin:0">✓ Lulus Level ${level}</h2><p style="margin:4px 0 0">${next ? (nextOpen ? `Level ${level + 1} · <b>${esc(SCENARIOS[next].scenario.short)}</b> sudah terbuka.` : isGuest() ? `Level ${level + 1} · <b>${esc(SCENARIOS[next].scenario.short)}</b> terbuka setelah Anda masuk dengan Google.` : `Level ${level + 1} akan terbuka setelah hasil ini tersimpan.`) : `Anda menuntaskan level terakhir jalur ${esc(path.name)}.`}</p>`
     : `<h2 style="margin:0">Belum lulus Level ${level}</h2><p style="margin:4px 0 0">Butuh skor minimal ${PASS_SCORE}${next ? ` untuk membuka Level ${level + 1}` : ''}. Skor Anda ${sc.total}, kurang ${Math.max(1, PASS_SCORE - sc.total)} poin.${sc.unfinished ? ' Proyek juga belum tuntas.' : ''} Perbaiki komponen yang paling kurang: ${weakest.map((k) => `<b>${COMPONENT_LABEL[k]}</b> (${Math.round(sc.parts[k])})`).join(' dan ')}.</p>`;
   return `<section class="card level-result ${pass ? 'pass' : 'fail'}">
     <div class="row" style="gap:16px;align-items:flex-start"><div style="flex:1">${head}<div style="margin-top:8px">${sync}</div></div>
-    ${pass && next && nextOpen ? `<button class="btn big" data-action="next-level" data-scn="${next}">Lanjut ke Level ${level + 1} →</button>` : ''}</div>
+    ${pass && !trial && next && nextOpen ? `<button class="btn big" data-action="next-level" data-scn="${next}">Lanjut ke Level ${level + 1} →</button>` : ''}</div>
     ${fresh.length ? `<div class="new-ach"><b>Pencapaian baru!</b>${fresh.map((a) => `<span class="badge big" title="${esc(a.desc)}">${a.icon} ${esc(a.name)}</span>`).join('')}</div>` : ''}
   </section>`;
 }
@@ -1141,6 +1180,7 @@ function viewDebrief() {
       <button class="btn ghost" data-action="home">Ganti peran</button>
     </section>
     ${levelResult(g, sc, weakest)}
+    ${duelAfter(g.scn || 'gedung', g.role, sc.total, { pass: sc.total >= PASS_SCORE && !sc.unfinished, done: !sc.unfinished })}
     ${sc.total >= PASS_SCORE && !sc.unfinished ? socialNudge(C.state, C.me, { button: true }) : ''}
     ${shareCard(shareInfo(g, sc))}
     <div class="grid2">
@@ -1233,6 +1273,18 @@ function gantt(acts, week, deadline, compact = false) {
 
 /* ---------------- interaksi ---------------- */
 
+/** Masuk ke fase perencanaan level terpilih dengan peran ini. */
+function startPlan(role) {
+  S.role = role;
+  useScenario(S.scn);
+  S.plan = clone(DEFAULT_PLAN);
+  S.tab = LIFT ? 'angkat' : ROLES[S.role].plans[0];
+  S.visited = [S.tab];
+  S.confirm = false;
+  S.screen = 'plan';
+  S.game = null;
+}
+
 let justPicked = false;
 app.addEventListener('click', (e) => {
   const t = e.target.closest('[data-action]');
@@ -1241,18 +1293,29 @@ app.addEventListener('click', (e) => {
   if (t.getAttribute('aria-disabled') === 'true') { play('locked'); return; }
   const a = t.dataset.action;
   if (a.startsWith('share-')) { play('click'); handleShare(a, t); return; }
+  if (handleDuelShare(t)) { play('click'); return; }
   if (a === 'role') {
     if (!unlocked(S.scn)) { play('locked'); return; }
     play('select');
-    S.role = t.dataset.role;
-    if (S.game && !S.game.finished && (S.game.scn || 'gedung') !== S.scn) S.game = null;
+    startPlan(t.dataset.role);
+  } else if (a === 'duel-play') {
+    const ch = Duel.get();
+    if (!ch) return;
+    play('start');
+    S.scn = ch.scn;
     useScenario(S.scn);
-    S.plan = clone(DEFAULT_PLAN);
-    S.tab = LIFT ? 'angkat' : ROLES[S.role].plans[0];
-    S.visited = [S.tab];
-    S.confirm = false;
-    S.screen = 'plan';
-    S.game = null;
+    if (SITE) openSite();
+    else if (ch.peran) startPlan(ch.peran);
+    else {
+      S.plan = clone(DEFAULT_PLAN);
+      render();
+      document.getElementById('pilih-peran').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
+    window.scrollTo({ top: 0 });
+  } else if (a === 'duel-close') {
+    play('click');
+    Duel.close();
   } else if (a === 'social-open') {
     play('click');
     S.screen = 'fame';
@@ -1568,6 +1631,8 @@ function siteAction(a, t) {
 /** Catat hasil: skor terbaik lokal, lalu kirim tata letak ke server (server menilai ulang). */
 async function submitSite(site, res) {
   const scn = S.scn;
+  Duel.record(scn, res.total);
+  if (isTrial(scn)) { S.siteSend = { state: 'trial' }; return; }
   const lvBefore = levels();
   const b = best();
   const k = bestKey(scn, SITE_ROLE);
@@ -1602,7 +1667,7 @@ function viewSite() {
   const sd = S.siteSend || {};
   const { next } = levelInfo(S.scn);
   const msg = S.siteMsg; S.siteMsg = null;
-  const status = sd.state === 'sending' ? 'Menyimpan hasil ke akun…' : sd.state === 'ok' ? 'Hasil tersimpan di akun Anda.' : sd.state === 'pending' ? 'Hasil akan dikirim ke akun saat koneksi pulih.' : sd.state === 'local' ? 'Hasil tersimpan di perangkat ini.' : sd.state === 'guest' ? 'Skor tamu tersimpan di perangkat ini. Masuk dengan Google untuk menyimpan skor ini ke Wall of Fame dan membuka level berikutnya.' : sd.state === 'error' ? sd.msg : '';
+  const status = sd.state === 'sending' ? 'Menyimpan hasil ke akun…' : sd.state === 'ok' ? 'Hasil tersimpan di akun Anda.' : sd.state === 'pending' ? 'Hasil akan dikirim ke akun saat koneksi pulih.' : sd.state === 'local' ? 'Hasil tersimpan di perangkat ini.' : sd.state === 'guest' ? 'Skor tamu tersimpan di perangkat ini. Masuk dengan Google untuk menyimpan skor ini ke Wall of Fame dan membuka level berikutnya.' : sd.state === 'trial' ? trialText({ level: cur.level, guest: isGuest() }) : sd.state === 'error' ? sd.msg : '';
   const ach = (sd.newAchievements || []).map((id) => achievementById(id)).filter(Boolean);
   const extra = `${status ? `<p class="small muted" style="margin:8px 0 0">${esc(status)}</p>` : ''}
     ${ach.length ? `<div class="row small" style="gap:6px;margin-top:8px">${ach.map((a) => `<span class="pill green">${a.icon} ${esc(a.name)}</span>`).join('')}</div>` : ''}
@@ -1621,6 +1686,7 @@ function viewSite() {
       <div class="row site-check-row"><button class="btn" data-action="site-check">✓ Periksa tata letak</button><span class="small muted">${res ? 'Geser fasilitas lagi lalu periksa ulang untuk memperbaiki skor.' : 'Penilaian per kriteria muncul di bawah setelah diperiksa. Lulus dengan skor 80.'}</span></div>
     </section>
     ${res ? siteResult(SITE, res, extra) : ''}
+    ${res ? duelAfter(S.scn, SITE_ROLE, res.total, { pass: res.passed }) : ''}
     ${res && res.passed ? socialNudge(C.state, C.me, { button: true }) + shareCard(siteShareInfo(S.scn, res)) : ''}
   </div>`;
 }

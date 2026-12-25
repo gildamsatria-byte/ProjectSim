@@ -10,6 +10,7 @@
 import { readSession, secretReady, DEFAULT_CLIENT_ID } from './_lib/auth.js';
 import { securityHeaders, withHeaders, newNonce } from './_lib/headers.js';
 import { loginPage } from './_lib/loginPage.js';
+import { duelMeta, withDuelMeta } from './_lib/duelMeta.js';
 
 // Satu-satunya halaman yang boleh dibuka tanpa login. privacy.html wajib publik karena dibaca
 // pengguna sebelum masuk dan diminta oleh layar persetujuan Google. Bentuk tanpa .html disertakan
@@ -45,6 +46,15 @@ function addNonceToInlineScripts(res, nonce) {
   return new HTMLRewriter()
     .on('script', { element(el) { if (!el.hasAttribute('src')) el.setAttribute('nonce', nonce); } })
     .transform(res);
+}
+
+/** Tautan tantangan (/?tantang=...) mendapat judul dan pratinjau sendiri. */
+async function addDuelMeta(res, url) {
+  const m = res.status === 200 && isHtml(res) ? duelMeta(url) : null;
+  if (!m) return res;
+  const out = new Response(withDuelMeta(await res.text(), m), res);
+  for (const h of ['content-length', 'content-encoding', 'etag']) out.headers.delete(h);
+  return out;
 }
 
 const isHtml = (res) => (res.headers.get('content-type') || '').toLowerCase().startsWith('text/html');
@@ -108,7 +118,7 @@ export async function gate(request, env, nextFn) {
   }
 
   if (session || guest) {
-    const res = await nextFn();
+    const res = method === 'GET' ? await addDuelMeta(await nextFn(), url) : await nextFn();
     return withHeaders(isHtml(res) ? addNonceToInlineScripts(res, nonce) : res, { ...sec, 'cache-control': 'private, no-cache' });
   }
 
