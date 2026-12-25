@@ -17,6 +17,7 @@ import { replay, recordOf } from './replay.js';
 import { PASS_SCORE, isUnlocked, isPassed, lockText, levelInfo, summarizeLevels, ACHIEVEMENTS, achievementById, achievementsFor } from './progress.js';
 import * as cloud from './cloud.js';
 import { loginUrl, cloudState, guestOpen, GUEST_LOCK } from './guest.js';
+import { socialNudge, snoozeSocial, PROFILE_PARAM } from './social-nudge.js';
 
 const KEY = 'projectsim_v1';
 const BEST = 'projectsim_best_v1';
@@ -171,7 +172,7 @@ async function loadFame() {
     const r = await cloud.api('/api/fame');
     if (r.status === 200) { C.fame = r.json; C.fameState = 'ok'; } else C.fameState = 'error';
   } catch (e) { C.fameState = 'error'; }
-  if (S.screen === 'fame') render();
+  if (S.screen === 'fame') renderKeepLinks();
 }
 
 function load() {
@@ -271,6 +272,7 @@ function viewHome() {
       </section>
     </div>
     ${journeyCard(lv, ach)}
+    ${PATHS.some((p) => p.scns.some((k) => isPassed(k, lv))) ? socialNudge(C.state, C.me, { button: true }) : ''}
     <a class="card row ars-link" href="/arsitek/" style="display:flex;align-items:center;gap:14px;text-decoration:none;color:inherit"><span style="font-size:28px">📐</span><div style="flex:1 1 320px"><b>Baru: ArsitekSim</b><div class="muted small">Simulasi skenario arsitek untuk persiapan STRA: tapak dan regulasi (KDB, KLB, KDH, GSB) serta aksesibilitas (Permen PUPR 14/2017). Akun dan Wall of Fame sama dengan Project Sim.</div></div><span class="btn ghost">Buka ArsitekSim →</span></a>
     <a class="card row ars-link" href="/bim/" style="display:flex;align-items:center;gap:14px;text-decoration:none;color:inherit"><span style="font-size:28px">🧱</span><div style="flex:1 1 320px"><b>Baru: BIMSim</b><div class="muted small">Latihan peran BIM Modeller, BIM Coordinator, dan BIM Manager, masing-masing 7 level: review model, quality control, BEP, MIDP dan TIDP, serta koordinasi desain. Akun dan Wall of Fame sama dengan Project Sim.</div></div><span class="btn ghost">Buka BIMSim →</span></a>
     ${saved ? `<div class="card row"><div><b>Permainan tersimpan di perangkat ini</b><div class="muted small">Level ${levelInfo(localSaved).level} · ${esc(SCENARIOS[localSaved].scenario.short)} · ${esc(ROLES[S.game.role].name)}, minggu ${S.game.week}</div></div><span class="spacer"></span><button class="btn" data-action="resume">Lanjutkan</button></div>` : ''}
@@ -653,11 +655,31 @@ function shrinkPhoto(file) {
   });
 }
 
+/** Gambar ulang setelah data datang tanpa menghapus tautan yang sedang diketik atau memindahkan kursor. */
+function renderKeepLinks() {
+  const el = document.activeElement;
+  const k = el && el.dataset ? el.dataset.link : null;
+  const sel = k ? [el.selectionStart, el.selectionEnd] : null;
+  C.linkDraft = readLinkDraft() || C.linkDraft;
+  render();
+  const input = k && app.querySelector(`[data-link="${k}"]`);
+  if (input) { input.focus({ preventScroll: true }); input.setSelectionRange(...sel); }
+}
+
+/** Bawa pemain ke isian media sosial di kartu profil. */
+function focusProfile() {
+  const card = document.getElementById('profil-saya');
+  if (!card) return;
+  card.scrollIntoView({ block: 'center' });
+  const input = card.querySelector('[data-link]');
+  if (input) input.focus({ preventScroll: true });
+}
+
 function profileCard() {
   if (C.state !== 'on' || !C.me) return '';
   const h = C.linkDraft || C.me.handles || {};
   const P = C.profMsg;
-  return `<section class="card prof-card"><h3>Profil Wall of Fame saya</h3>
+  return `<section class="card prof-card" id="profil-saya"><h3>Profil Wall of Fame saya</h3>
     <p class="muted small" style="margin-top:0">Foto dan tautan ini tampil di papan peringkat untuk semua pemain yang masuk. ${C.me.owner ? 'Sebagai pemilik, foto Anda langsung tampil.' : 'Foto baru ditinjau dulu oleh pengelola sebelum tampil.'} Kosongkan kolom untuk menghapus tautan.</p>
     ${C.me.pendingPhoto ? `<div class="mod-note pending" role="status"><b>⏳ Foto Anda sedang menunggu persetujuan.</b> Pengelola akan meninjaunya lebih dulu. Setelah disetujui, foto akan tampil di Wall of Fame. ${C.me.photo ? 'Sementara itu, foto lama Anda yang tetap tampil.' : 'Sementara itu, papan peringkat menampilkan inisial nama Anda.'}</div>` : ''}
     ${!C.me.pendingPhoto && C.me.photoStatus === 'rejected' ? '<div class="mod-note rejected" role="status"><b>Foto terakhir Anda tidak disetujui.</b> Silakan unggah foto lain yang sopan dan menampilkan diri Anda.</div>' : ''}
@@ -691,7 +713,7 @@ async function loadModeration() {
     const r = await cloud.api('/api/moderation');
     if (r.status === 200 && r.json) C.modQueue = r.json.queue || [];
   } catch (e) { /* coba lagi saat halaman dibuka ulang */ }
-  if (S.screen === 'fame') render();
+  if (S.screen === 'fame') renderKeepLinks();
 }
 
 async function moderatePhoto(pid, approve) {
@@ -1172,6 +1194,7 @@ function viewDebrief() {
       <button class="btn ghost" data-action="home">Ganti peran</button>
     </section>
     ${levelResult(g, sc, weakest)}
+    ${sc.total >= PASS_SCORE && !sc.unfinished ? socialNudge(C.state, C.me, { button: true }) : ''}
     ${shareCard(g, sc)}
     <div class="grid2">
       <div class="stack">
@@ -1283,6 +1306,16 @@ app.addEventListener('click', (e) => {
     S.confirm = false;
     S.screen = 'plan';
     S.game = null;
+  } else if (a === 'social-open') {
+    play('click');
+    S.screen = 'fame';
+    loadFame(); loadModeration();
+    render();
+    focusProfile();
+    return;
+  } else if (a === 'social-later') {
+    play('click');
+    snoozeSocial();
   } else if (a === 'links-save') {
     play('click');
     const links = readLinkDraft() || {};
@@ -1641,6 +1674,7 @@ function viewSite() {
       <div class="row site-check-row"><button class="btn" data-action="site-check">✓ Periksa tata letak</button><span class="small muted">${res ? 'Geser fasilitas lagi lalu periksa ulang untuk memperbaiki skor.' : 'Penilaian per kriteria muncul di bawah setelah diperiksa. Lulus dengan skor 80.'}</span></div>
     </section>
     ${res ? siteResult(SITE, res, extra) : ''}
+    ${res && res.passed ? socialNudge(C.state, C.me, { button: true }) : ''}
   </div>`;
 }
 
@@ -1708,8 +1742,11 @@ function recordBest() {
   try { localStorage.setItem(BEST, JSON.stringify(b)); } catch (e) { /* abaikan */ }
 }
 
+// /?profil=sosmed (dari ajakan di ArsitekSim dan BIMSim): langsung buka kartu profil di Wall of Fame
+const toProfile = new URLSearchParams(location.search).has(PROFILE_PARAM);
+if (toProfile) { S.screen = 'fame'; history.replaceState(null, '', location.pathname); }
 render();
-initCloud();
+initCloud().then(() => { if (toProfile && S.screen === 'fame') focusProfile(); });
 
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && (S.confirm || S.menu)) { S.confirm = false; S.menu = null; render(); }

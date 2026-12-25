@@ -15,6 +15,7 @@ import { signSession, COOKIE } from '../functions/_lib/auth.js';
 import { resetRateLimit } from '../functions/_lib/ratelimit.js';
 import { publicName } from '../functions/_lib/store.js';
 import { famePageHandler } from '../functions/_lib/famePage.js';
+import { needsSocial, SNOOZE_MS } from '../js/social-nudge.js';
 
 const LEVELS = D.PATHS.find((p) => p.id === 'gedung').scns;
 const dp = () => JSON.parse(JSON.stringify(D.DEFAULT_PLAN));
@@ -550,4 +551,17 @@ test('API admin: pemilik bisa menghapus data peringkat pemain, pemain biasa tida
   // level 2 terkunci lagi untuk pemain itu
   r = await api(env, sari, 'result', finishedRecord('gedung8', 'pm'));
   assert.equal(r.status, 403);
+});
+
+test('ajakan sosmed: hanya untuk pemain masuk yang tampil di Wall of Fame dan belum mengisi satu akun pun', () => {
+  const none = { ig: '', fb: '', x: '', li: '' };
+  const me = { showInFame: true, handles: none };
+  const now = 1e12;
+  assert.equal(needsSocial('on', me, now, 0), true);
+  assert.equal(needsSocial('guest', null, now, 0), false);
+  assert.equal(needsSocial('off', me, now, 0), false);
+  assert.equal(needsSocial('on', { ...me, handles: { ...none, li: 'nama' } }, now, 0), false);
+  assert.equal(needsSocial('on', { ...me, showInFame: false }, now, 0), false);
+  assert.equal(needsSocial('on', me, now, now - 1000), false, 'ditunda lewat "Nanti saja"');
+  assert.equal(needsSocial('on', me, now, now - SNOOZE_MS), true, 'muncul lagi setelah 7 hari');
 });
