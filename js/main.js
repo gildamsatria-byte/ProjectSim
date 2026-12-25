@@ -6,7 +6,7 @@ import { FAC, cleanSite, rectOf, blockedReason, siteScore, SITE_ROLE } from './s
 import { siteEditor, siteResult, sitePair, siteIcon } from './site-ui.js';
 import { siteAchievementsFor } from './progress.js';
 import { useScenario } from './scenario.js';
-import { scoreCanvas, shareLinks, captionFull, canvasBlob } from './share.js';
+import { shareCard, handleShare, cardBadges, APPS } from './share.js';
 import { eventById } from './events.js';
 import {
   planSummary, newGame, advanceWeek, decide, optionStatus, indicators, score, fmt, effectivePlan, pvAt,
@@ -1114,79 +1114,26 @@ function ppcChart(g) {
 
 /* ---------------- berbagi skor ---------------- */
 
+/** Gambar level di kartu hasil. Ikon gedung 4 lantai terlalu kecil bila berdiri sendiri, jadi Level 1 punya gambar sendiri. */
+function cardArt(scn) {
+  if (scn !== 'gedung') return levelIcon(scn);
+  const win = [0, 1, 2, 3].map((f) => [0, 1, 2, 3].filter((i) => f < 3 || i === 0 || i === 3).map((i) => `<rect x="${17.5 + i * 8}" y="${16 + f * 9}" width="5" height="4.5" rx=".6"/>`).join('')).join('');
+  return `<svg viewBox="0 0 64 64"><rect class="i-b" x="14" y="12" width="36" height="38" rx="1.5"/><rect class="i-b" x="24" y="8" width="16" height="4" rx="1"/><g fill="#2B3768">${win}<rect x="28.5" y="42" width="7" height="8" rx=".6"/></g><line class="i-g" x1="6" y1="50" x2="58" y2="50"/></svg>`;
+}
+/** Bagian kartu yang sama untuk simulasi mingguan dan Penataan Site Facility. */
+function shareBase(scn, sc, ids) {
+  const { path, level } = levelInfo(scn);
+  return { ...APPS.ps, track: `Jalur ${path.name}`, level, title: SCENARIOS[scn].scenario.title, total: sc.total, grade: sc.grade, badges: cardBadges(ids, achievementById), art: cardArt(scn) };
+}
 function shareInfo(g, sc) {
-  const p = ppc(g);
+  const scn = g.scn || 'gedung';
   return {
-    title: SCENARIOS[g.scn || 'gedung'].scenario.title, role: ROLES[g.role].name, total: sc.total, grade: sc.grade, gradeText: sc.gradeText,
-    finish: sc.finish, deadline: g.deadline, ppc: p === null ? null : Math.round(p * 100), incidents: g.incidents,
-    margin: `${sc.marginPct >= 0 ? '+' : ''}${sc.marginPct.toFixed(1).replace('.', ',')}%`,
-    bim: BIM_LEVELS[g.plan.bim || 'tanpa'].label.split(':')[0].replace(' (gambar 2D)', ''),
+    ...shareBase(scn, sc, achievementsFor({ scn, state: g, sc, levels: levels() })),
+    role: ROLES[g.role].name.split(' (')[0], passed: sc.total >= PASS_SCORE && !sc.unfinished,
+    stats: [['Selesai', `minggu ${sc.finish} / ${g.deadline}`], ['Margin', `${sc.marginPct >= 0 ? '+' : ''}${sc.marginPct.toFixed(1).replace('.', ',')}%`], ['Insiden K3', `${g.incidents}`]],
   };
 }
-
-let shareCache = null;
-function shareCard(g, sc) {
-  const info = shareInfo(g, sc);
-  const key = JSON.stringify(info);
-  if (!shareCache || shareCache.key !== key) { const c = scoreCanvas(info); shareCache = { key, info, canvas: c, url: c.toDataURL('image/png') }; }
-  const native = typeof navigator.share === 'function';
-  return `<section class="card share">
-    <img class="share-img" src="${shareCache.url}" alt="Kartu skor ${esc(info.total)} grade ${esc(info.grade)}" width="220" height="220">
-    <div class="share-body">
-      <h3>Bagikan skor Anda</h3>
-      <p class="small muted" style="margin:0 0 10px">Pamerkan hasil simulasi dan ajak rekan mencoba. Yang dibagikan hanya skor, skenario, dan peran.</p>
-      <div class="share-btns">
-        ${native ? '<button class="sbtn main" data-action="share-native">Bagikan…</button>' : ''}
-        <button class="sbtn ig" data-action="share-ig">Instagram</button>
-        <button class="sbtn fb" data-action="share-fb">Facebook</button>
-        <button class="sbtn li" data-action="share-li">LinkedIn</button>
-        <button class="sbtn x" data-action="share-x">X</button>
-        <button class="sbtn" data-action="share-dl">Unduh gambar</button>
-        <button class="sbtn" data-action="share-copy">Salin teks</button>
-      </div>
-      <div class="small share-note" id="share-note" role="status"></div>
-    </div>
-  </section>`;
-}
-
-const shareNote = (t) => { const n = document.getElementById('share-note'); if (n) n.textContent = t; };
-async function copyCaption() {
-  try { await navigator.clipboard.writeText(captionFull(shareCache.info)); return true; } catch (e) { return false; }
-}
-function downloadImage() {
-  const a = document.createElement('a');
-  a.href = shareCache.url; a.download = `projectsim-skor-${shareCache.info.total}.png`;
-  document.body.appendChild(a); a.click(); a.remove();
-}
-async function nativeShare() {
-  const blob = await canvasBlob(shareCache.canvas);
-  const file = new File([blob], `projectsim-skor-${shareCache.info.total}.png`, { type: 'image/png' });
-  const text = captionFull(shareCache.info);
-  if (navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file], text });
-  else await navigator.share({ text });
-}
-async function handleShare(a) {
-  if (!shareCache) return;
-  play('click');
-  const open = (url) => window.open(url, '_blank', 'noopener,noreferrer,width=640,height=680');
-  try {
-    if (a === 'share-native') { await nativeShare(); shareNote('Terima kasih sudah berbagi.'); }
-    else if (a === 'share-dl') { downloadImage(); shareNote('Gambar kartu skor diunduh.'); }
-    else if (a === 'share-copy') shareNote((await copyCaption()) ? 'Teks dan tagar disalin.' : 'Teks tidak bisa disalin otomatis di peramban ini.');
-    else if (a === 'share-x') open(shareLinks(shareCache.info).x);
-    else if (a === 'share-fb' || a === 'share-li') {
-      const ok = await copyCaption();
-      open(shareLinks(shareCache.info)[a === 'share-fb' ? 'facebook' : 'linkedin']);
-      shareNote(`${ok ? 'Teks sudah disalin, tempel di kolom postingan. ' : ''}Unggah juga gambar kartu skor (tombol Unduh gambar) agar postingan lebih menarik.`);
-    } else if (a === 'share-ig') {
-      const mobile = matchMedia('(pointer: coarse)').matches;
-      if (mobile && typeof navigator.share === 'function') { await nativeShare(); shareNote('Pilih Instagram (Feed atau Story) di menu berbagi.'); }
-      else { downloadImage(); const ok = await copyCaption(); shareNote(`Gambar diunduh${ok ? ' dan teks disalin' : ''}. Instagram tidak menerima posting dari web, jadi unggah gambar ini lewat aplikasi Instagram lalu tempel teksnya.`); }
-    }
-  } catch (err) {
-    if (err && err.name !== 'AbortError') shareNote('Berbagi dibatalkan atau tidak didukung. Coba Unduh gambar lalu unggah manual.');
-  }
-}
+const siteShareInfo = (scn, res) => ({ ...shareBase(scn, res, siteAchievementsFor({ scn, res, levels: levels() })), passed: res.passed });
 
 /* ---------------- debriefing ---------------- */
 
@@ -1235,7 +1182,7 @@ function viewDebrief() {
     ${levelResult(g, sc, weakest)}
     ${duelAfter(g.scn || 'gedung', g.role, sc.total, { pass: sc.total >= PASS_SCORE && !sc.unfinished, done: !sc.unfinished })}
     ${sc.total >= PASS_SCORE && !sc.unfinished ? socialNudge(C.state, C.me, { button: true }) : ''}
-    ${shareCard(g, sc)}
+    ${shareCard(shareInfo(g, sc))}
     <div class="grid2">
       <div class="stack">
         <section class="card">
@@ -1345,7 +1292,7 @@ app.addEventListener('click', (e) => {
   if (S.siteNoClick && t.dataset.action.startsWith('site-')) return;
   if (t.getAttribute('aria-disabled') === 'true') { play('locked'); return; }
   const a = t.dataset.action;
-  if (a.startsWith('share-')) { handleShare(a); return; }
+  if (a.startsWith('share-')) { play('click'); handleShare(a, t); return; }
   if (handleDuelShare(t)) { play('click'); return; }
   if (a === 'role') {
     if (!unlocked(S.scn)) { play('locked'); return; }
@@ -1740,7 +1687,7 @@ function viewSite() {
     </section>
     ${res ? siteResult(SITE, res, extra) : ''}
     ${res ? duelAfter(S.scn, SITE_ROLE, res.total, { pass: res.passed }) : ''}
-    ${res && res.passed ? socialNudge(C.state, C.me, { button: true }) : ''}
+    ${res && res.passed ? socialNudge(C.state, C.me, { button: true }) + shareCard(siteShareInfo(S.scn, res)) : ''}
   </div>`;
 }
 

@@ -9,6 +9,7 @@ import {
 import * as cloud from '/js/cloud.js';
 import { loginUrl, cloudState, guestOpen, GUEST_LOCK, queue } from '/js/guest.js';
 import { socialNudge, snoozeSocial } from '/js/social-nudge.js';
+import { shareCard, handleShare, cardBadges, APPS } from '/js/share.js';
 import { openDuel, duelBanner, duelResult, duelCard, trialText, handleDuelShare } from '/js/challenge.js';
 import { SCN_ICON, HERO_ART } from './icons.js';
 import { mountKebakaran, showResult as showKebakaran } from './kebakaran-ui.js';
@@ -512,6 +513,11 @@ function drawWc() {
 }
 
 /* ---------------- hasil ---------------- */
+function shareInfo(R) {
+  const { path, level } = levelInfo(S.scn);
+  return { ...APPS.ars, track: `Jalur ${path.name}`, level, title: SCENARIOS[S.scn].title, total: R.total, grade: R.grade, passed: R.passed, badges: cardBadges(achievementsFor(S.scn, R, levels()), achievementById), art: SCN_ICON[S.scn] };
+}
+
 function renderResult() {
   const box = document.getElementById('ars-result');
   if (!box) return;
@@ -531,7 +537,7 @@ function renderResult() {
     ${fresh.length ? `<div class="new-ach">${fresh.map((a) => `<span class="pill" title="${esc(a.desc)}">${a.icon} ${esc(a.name)}</span>`).join('')}</div>` : ''}
   </section>
   ${duelAfter(S.scn, R)}
-  ${R.passed ? socialNudge(C.state, C.me) : ''}
+  ${R.passed ? socialNudge(C.state, C.me) + shareCard(shareInfo(R)) : ''}
   <section class="card"><h3>Pembahasan per kriteria</h3><div class="ars-crit">${R.kriteria.map((k) => `<details ${k.poin < k.maks ? 'open' : ''} class="${k.poin === k.maks ? 'ok' : k.poin > 0 ? 'mid' : 'bad'}"><summary><span class="ars-cn">${esc(k.judul)}</span><span class="ars-cp">${k.poin}/${k.maks}</span></summary>
       <div class="ars-cd"><div><span class="k">Rancangan Anda</span>${esc(k.anda)}</div><div><span class="k">Syarat</span>${esc(k.syarat)}</div><p>${esc(k.jelas)}</p><p class="small muted">Acuan: ${esc(k.acuan)}</p></div></details>`).join('')}</div>
     <p class="small muted" style="margin-bottom:0">${SCENARIOS[S.scn].kind === 'hijau' ? 'Latihan mandiri, bukan pemeriksaan resmi. OTTV memakai rumus dan faktor radiasi matahari Jakarta dari SNI 6389:2020, dengan penyederhanaan: SC efektif peneduh diringkas menjadi empat pilihan P/H, nilai U dan SC kaca serta harga material adalah contoh. Untuk proyek nyata pakai data produk dan perhitungan lengkap.' : SCENARIOS[S.scn].kind === 'kebakaran' ? 'Latihan mandiri, bukan pemeriksaan resmi. Penilaian memakai angka Permen PU 26/PRT/M/2008, Permenaker 04/1980, dan NFPA 10 dengan penyederhanaan: satu lantai di permukaan tanah dan jarak tempuh dihitung pada grid 25 cm. Garis putus-putus di denah adalah jalur dari titik terjauh ke eksit.' : 'Latihan mandiri, bukan pemeriksaan resmi. Angka KRK di skenario ini adalah contoh; untuk proyek nyata pakai KRK/RDTR daerah dan peraturan terbaru.'}</p></section>`;
@@ -631,6 +637,7 @@ document.addEventListener('click', (e) => {
   if (handleDuelShare(b)) return;
   if (a === 'duel-close') { Duel.close(); if (S.screen === 'play' && !unlocked(S.scn)) { S.screen = 'home'; S.result = null; } render(); return; }
   if (a === 'home') { S.screen = 'home'; S.result = null; render(); }
+  else if (a.startsWith('share-')) handleShare(a, b);
   else if (a === 'social-later') { snoozeSocial(); renderResult(); }
   else if (a === 'fame') { S.screen = 'fame'; C.fame = null; C.fameState = null; render(); }
   else if (a === 'play' || a === 'duel-play') {

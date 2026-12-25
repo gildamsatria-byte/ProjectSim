@@ -1,3 +1,10 @@
+# Perayap pratinjau tautan (kartu di LinkedIn, WhatsApp/Facebook, X). Halaman game tetap noindex.
+User-agent: LinkedInBot
+User-agent: facebookexternalhit
+User-agent: Twitterbot
+Allow: /
+Disallow: /api/
+
 User-agent: *
 Allow: /wall-of-fame
 Allow: /arsitek/wall-of-fame
