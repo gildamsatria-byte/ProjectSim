@@ -2,6 +2,7 @@
 //
 // Isinya hanya nama tampilan pemain (nama depan dan inisial), skor, jumlah level lulus, dan lencana
 // (store.publicFame). Tidak ada email, id akun, foto, atau tautan media sosial.
+// Pemilik (OWNER_EMAILS) yang sedang masuk melihat satu bagian tambahan: percobaan ke berapa tiap pemain lolos.
 //
 // Menambah gim baru (mis. BIMSim): tambahkan satu entri di FAME_APPS (judul, deskripsi, jalur, nama level, kunci
 // app di store.fame), lalu buat berkas functions/<jalur>/wall-of-fame/index.js berisi
@@ -9,6 +10,7 @@
 // dan tambahkan alamatnya ke PUBLIC di functions/_middleware.js, robots.txt, dan sitemap.xml.
 
 import * as store from './store.js';
+import { readSession, isOwner } from './auth.js';
 import { PATHS, SCENARIOS } from '../../js/data.js';
 import { achievementById } from '../../js/progress.js';
 import * as ARS from '../../arsitek/js/engine.js';
@@ -75,8 +77,24 @@ const fmtDate = (ms) => {
   try { return new Date(ms).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Jakarta' }); } catch (e) { return ''; }
 };
 
-/** HTML lengkap halaman Wall of Fame publik. F = hasil store.publicFame, atau null bila database belum tersedia. */
-export function famePageHtml(key, F, origin) {
+/** Bagian khusus pemilik. tries = hasil store.passTries. */
+function triesSection(A, tries) {
+  const label = {};
+  for (const p of A.paths()) p.scns.forEach((k, i) => { label[k] = `${p.name}, Level ${i + 1}: ${A.levelName(k)}`; });
+  const text = ({ min, max }) => (min === max ? `<b>${max}</b>` : `<b>${min} sampai ${max}</b>`);
+  const rows = tries.flatMap((p) => p.levels.map((l, i) => `<tr>${i ? '' : `<th scope="rowgroup" rowspan="${p.levels.length}">${esc(p.name)}</th>`}<td>${esc(label[l.scn] || l.scn)}</td><td class="n">${text(l.tries)}</td><td class="n">${esc(fmtDate(l.tries.at))}</td></tr>`));
+  const vague = tries.some((p) => p.levels.some((l) => l.tries.min !== l.tries.max));
+  return `<section class="card" id="percobaan"><h2>🛡 Percobaan hingga lolos</h2><p class="muted">Hanya terlihat oleh pemilik. Yang dihitung adalah permainan yang diselesaikan dan tercatat di akun, dari semua peran, sampai skor 80 pertama di level itu.${vague ? ' Rentang seperti "1 sampai 3" berarti level itu lolos sebelum pencatatan ini ada, jadi angka pastinya tidak tersimpan.' : ''}</p>
+${rows.length ? `<div class="scroll"><table><thead><tr><th scope="col">Pemain</th><th scope="col">Level</th><th scope="col" class="n">Percobaan</th><th scope="col" class="n">Pertama lolos</th></tr></thead><tbody>
+${rows.join('\n')}
+</tbody></table></div>` : '<p class="empty">Belum ada pemain yang lolos level.</p>'}</section>`;
+}
+
+/**
+ * HTML lengkap halaman Wall of Fame publik. F = hasil store.publicFame, atau null bila database belum tersedia.
+ * tries hanya diisi untuk pemilik.
+ */
+export function famePageHtml(key, F, origin, tries = null) {
   const A = FAME_APPS[key];
   const url = origin + A.path;
   const players = (F && F.players) || [];
@@ -150,6 +168,8 @@ table{width:100%;border-collapse:collapse;font-size:15px}
 caption{text-align:left;color:#A3AECB;font-size:13px;padding-bottom:6px}
 th,td{padding:8px 6px;border-bottom:1px solid rgba(255,255,255,.1);text-align:left}
 .n{text-align:right}
+.scroll{overflow-x:auto}
+th[scope=rowgroup]{vertical-align:top}
 ol.lv{list-style:none;padding:0;margin:0}
 ol.lv li{padding:6px 0;border-bottom:1px solid rgba(255,255,255,.08)}
 .lvn{display:block;font-size:14px;color:#C9D2EA}
@@ -170,6 +190,7 @@ footer{font-size:13px;color:#A3AECB}
 <p><a class="cta" href="${esc(A.play)}">Main gratis sekarang, tanpa login →</a><a class="cta ghost" href="${esc(A.other.href)}">${esc(A.other.text)}</a></p>
 ${F ? '' : '<p class="card muted">Papan peringkat sedang tidak bisa dimuat. Coba lagi nanti.</p>'}
 <section class="card"><h2>Pemain terbaik ${esc(A.name)}</h2>${table}</section>
+${tries ? triesSection(A, tries) : ''}
 <section class="card"><h2>Juara tiap level</h2>${champs}</section>
 <section class="card"><h2>Pencapaian terbaru</h2>${rec}</section>
 <section class="card"><h2>Cara masuk Wall of Fame</h2><p>Mainkan Level 1 di jalur mana pun tanpa login. Raih skor minimal 80 untuk lulus, lalu masuk dengan akun Google untuk menyimpan skor, membuka level berikutnya, dan tampil di papan ini. Yang tampil hanya nama depan dan inisial nama belakang. Pemain bisa memilih tidak tampil kapan saja.</p></section>
@@ -185,13 +206,19 @@ export function famePageHandler(key) {
     const A = FAME_APPS[key];
     const origin = new URL(request.url).origin;
     let F = null;
+    let tries = null;
+    const who = await readSession(request, env);
+    const owner = !!who && isOwner(who.email, env);
     const db = env && env.DB;
     if (db && typeof db.prepare === 'function') {
       try { await store.ensureSchema(db); F = await store.publicFame(db, A.scns(), A.store); } catch (e) { F = null; }
+      if (F && owner) {
+        try { tries = await store.passTries(db, A.scns(), A.store); } catch (e) { console.error('projectsim passTries', e && e.message); }
+      }
     }
-    return new Response(request.method === 'HEAD' ? null : famePageHtml(key, F, origin), {
+    return new Response(request.method === 'HEAD' ? null : famePageHtml(key, F, origin, tries), {
       status: 200,
-      headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=300' },
+      headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': owner ? 'private, no-store' : 'public, max-age=300', vary: 'Cookie' },
     });
   };
 }
