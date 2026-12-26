@@ -14,7 +14,7 @@
 //   POST /api/result        kirim rekaman permainan selesai; server memutar ulang dan menghitung skor sendiri.
 //                           Level Penataan Site Facility mengirim { scn, site } dan dinilai ulang dengan js/site.js.
 //                           Isian ms (waktu bermain) opsional; hanya untuk bonus dan rekor waktu (js/speed.js), bukan skor.
-//   POST /api/profile       tampil atau sembunyi di Wall of Fame
+//   POST /api/profile       tampil atau sembunyi di Wall of Fame, foto, avatar bawaan, dan tautan media sosial
 //   GET  /api/fame          Wall of Fame (tanpa login: versi publik, nama tampilan dan skor saja)
 //
 // ArsitekSim (/arsitek/) memakai login, profil, dan database yang sama, dengan papan peringkat sendiri:
@@ -37,6 +37,7 @@ import { PATHS, SCENARIOS } from '../../js/data.js';
 import { cleanSite, siteScore, SITE_ROLE } from '../../js/site.js';
 import { isUnlocked, summarizeLevels, achievementsFor, siteAchievementsFor, levelInfo, PASS_SCORE } from '../../js/progress.js';
 import { cleanMs } from '../../js/speed.js';
+import { isAvatar } from '../../js/avatars.js';
 import * as ARS from '../../arsitek/js/engine.js';
 import * as BIM from '../../bim/js/engine.js';
 
@@ -227,7 +228,7 @@ async function data(route, request, env, url, body, { fail, ok, now }) {
     }
 
     if (route === 'profile') {
-      // showInFame (boolean), photo (data URL JPEG, atau null untuk menghapus), links { ig, fb, x, li }
+      // showInFame (boolean), photo (data URL JPEG, atau null untuk menghapus), avatar (id dari js/avatars.js, atau null untuk inisial), links { ig, fb, x, li }
       const changes = {};
       if ('showInFame' in body && typeof body.showInFame !== 'boolean') return fail(400, 'Format permintaan tidak valid.');
       if ('photo' in body) {
@@ -237,6 +238,10 @@ async function data(route, request, env, url, body, { fail, ok, now }) {
           if (!ph) return fail(400, 'Foto harus berupa gambar JPEG kecil (maksimal 48 KB).');
           changes.photo = ph;
         }
+      }
+      if ('avatar' in body) {
+        if (body.avatar !== null && !isAvatar(body.avatar)) return fail(400, 'Avatar tidak dikenal.');
+        changes.avatar = body.avatar;
       }
       if ('links' in body) {
         if (!body.links || typeof body.links !== 'object' || Array.isArray(body.links)) return fail(400, 'Format permintaan tidak valid.');
