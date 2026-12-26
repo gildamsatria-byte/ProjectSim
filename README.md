@@ -262,6 +262,9 @@ cukup untuk membangun ulang permainan (`js/replay.js`). Dengan begitu:
   skor terbaik, membuka level, atau memberi pencapaian. Level terkunci ditolak di server.
 - **Wall of Fame**: papan peringkat pemain (level lulus, total skor), juara tiap level, pencapaian terbaru, dan
   44 pencapaian. Hanya nama depan dan inisial yang tampil; pemain bisa memilih tidak tampil.
+- **Avatar bawaan** (`js/avatars.js`, gambar di `assets/avatar/`): pemain yang belum punya foto bisa memilih salah satu dari
+  12 avatar di kartu "Profil Wall of Fame saya", atau tetap memakai inisial. Avatar tidak perlu moderasi. Urutan yang tampil: foto
+  yang sudah disetujui, avatar, lalu inisial. Pilihan disimpan di kolom `profiles.avatar`, yang ditambahkan otomatis.
 - **Ajakan mengisi akun sosmed** (`js/social-nudge.js`): pemain yang sudah masuk, sudah lulus level, dan belum mengisi satu
   tautan pun diajak ke kartu "Profil Wall of Fame saya". Muncul di hasil level ketiga aplikasi dan di beranda Project Sim.
   "Nanti saja" menyembunyikannya 7 hari di perangkat itu; pemain yang memilih tidak tampil tidak diajak.

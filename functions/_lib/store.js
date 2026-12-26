@@ -4,6 +4,7 @@
 // Tabel dibuat otomatis saat pertama dipakai (CREATE TABLE IF NOT EXISTS), jadi tidak perlu migrasi manual.
 
 import { speedBonus } from '../../js/speed.js';
+import { avatarUrl } from '../../js/avatars.js';
 
 export const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS players (
@@ -51,6 +52,7 @@ export const SCHEMA = [
   // pid adalah id publik acak untuk URL foto, supaya email tidak pernah muncul di URL.
   // Moderasi: foto baru masuk ke pending dan baru tampil (photo) setelah disetujui pemilik.
   // photo_status: 'pending' | 'rejected' | NULL (tidak ada yang menunggu).
+  // avatar: id avatar bawaan (js/avatars.js), tampil selama belum ada foto yang disetujui; NULL = inisial nama.
   `CREATE TABLE IF NOT EXISTS profiles (
     email TEXT PRIMARY KEY,
     pid TEXT NOT NULL UNIQUE,
@@ -60,24 +62,29 @@ export const SCHEMA = [
     pending_at INTEGER,
     photo_status TEXT,
     ig TEXT, fb TEXT, x TEXT, li TEXT,
+    avatar TEXT,
     updated_at INTEGER NOT NULL
   )`,
   'CREATE INDEX IF NOT EXISTS idx_profiles_pending ON profiles (pending_at) WHERE pending IS NOT NULL',
 ];
 
-// Kolom yang ditambahkan setelah tabel level_progress sudah dipakai di produksi (CREATE IF NOT EXISTS tidak menambah kolom).
+// Kolom yang ditambahkan setelah tabelnya sudah dipakai di produksi (CREATE IF NOT EXISTS tidak menambah kolom).
+// level_progress:
 //   pass_attempts  percobaan ke berapa di level itu (semua peran) saat peran ini pertama kali lulus; NULL = belum lulus,
 //                  atau lulus sebelum kolom ini ada
 //   after_pass     jumlah percobaan peran ini yang dikirim setelah levelnya sudah lulus
 //   best_ms        waktu bermain (ms) saat skor terbaik diraih; NULL = sebelum waktu dicatat
 //   fast_ms        waktu lulus tercepat (ms)
 //   bonus          bonus kecepatan terbaik (0, 5, atau 10); terpisah dari skor, lihat js/speed.js
+// profiles:
+//   avatar         id avatar bawaan, lihat js/avatars.js
 const ADDED_COLUMNS = [
-  ['pass_attempts', 'ALTER TABLE level_progress ADD COLUMN pass_attempts INTEGER'],
-  ['after_pass', 'ALTER TABLE level_progress ADD COLUMN after_pass INTEGER NOT NULL DEFAULT 0'],
-  ['best_ms', 'ALTER TABLE level_progress ADD COLUMN best_ms INTEGER'],
-  ['fast_ms', 'ALTER TABLE level_progress ADD COLUMN fast_ms INTEGER'],
-  ['bonus', 'ALTER TABLE level_progress ADD COLUMN bonus INTEGER NOT NULL DEFAULT 0'],
+  ['level_progress', 'pass_attempts', 'INTEGER'],
+  ['level_progress', 'after_pass', 'INTEGER NOT NULL DEFAULT 0'],
+  ['level_progress', 'best_ms', 'INTEGER'],
+  ['level_progress', 'fast_ms', 'INTEGER'],
+  ['level_progress', 'bonus', 'INTEGER NOT NULL DEFAULT 0'],
+  ['profiles', 'avatar', 'TEXT'],
 ];
 
 export const PASS = 80;
@@ -86,12 +93,13 @@ const ready = new WeakSet();
 export async function ensureSchema(db) {
   if (ready.has(db)) return;
   await db.batch(SCHEMA.map((q) => db.prepare(q)));
-  const columns = async () => new Set((await all(db.prepare('PRAGMA table_info(level_progress)'))).map((c) => c.name));
-  const have = await columns();
-  for (const [name, q] of ADDED_COLUMNS) {
-    if (have.has(name)) continue;
+  const columns = async (table) => new Set((await all(db.prepare(`PRAGMA table_info(${table})`))).map((c) => c.name));
+  const have = {};
+  for (const [table, name, type] of ADDED_COLUMNS) {
+    if (!have[table]) have[table] = await columns(table);
+    if (have[table].has(name)) continue;
     // permintaan lain bisa menambahkannya lebih dulu; hanya gagal bila kolomnya memang tetap tidak ada
-    try { await db.prepare(q).run(); } catch (e) { if (!(await columns()).has(name)) throw e; }
+    try { await db.prepare(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`).run(); } catch (e) { if (!(await columns(table)).has(name)) throw e; }
   }
   ready.add(db);
 }
@@ -247,31 +255,32 @@ function newPid() {
   return Array.from(b, (c) => c.toString(16).padStart(2, '0')).join('');
 }
 
-const PROFILE_COLS = 'pid, photo IS NOT NULL AS has_photo, photo_v, pending IS NOT NULL AS has_pending, pending_at, photo_status, ig, fb, x, li';
+const PROFILE_COLS = 'pid, photo IS NOT NULL AS has_photo, photo_v, pending IS NOT NULL AS has_pending, pending_at, photo_status, ig, fb, x, li, avatar';
 
 export async function getProfile(db, email) {
   return db.prepare(`SELECT ${PROFILE_COLS} FROM profiles WHERE email = ?1`).bind(email).first();
 }
 
 /**
- * Simpan sebagian profil. changes: { photo?: base64|null, ig?, fb?, x?, li? } (string kosong = hapus).
+ * Simpan sebagian profil. changes: { photo?: base64|null, avatar?: id, ig?, fb?, x?, li? } (string kosong = hapus).
  * Foto baru menunggu moderasi, kecuali approve = true (unggahan pemilik). Foto lama tetap tampil selama menunggu.
- * photo: null menghapus foto yang tampil dan yang menunggu.
+ * photo: null menghapus foto yang tampil dan yang menunggu; avatar pilihan tetap tersimpan dan tampil lagi.
  */
 export async function saveProfile(db, email, changes, now, { approve = false } = {}) {
-  const cur = await db.prepare('SELECT pid, photo, photo_v, pending, pending_at, photo_status, ig, fb, x, li FROM profiles WHERE email = ?1').bind(email).first();
-  const n = cur ? { ...cur } : { pid: newPid(), photo: null, photo_v: null, pending: null, pending_at: null, photo_status: null, ig: null, fb: null, x: null, li: null };
+  const cur = await db.prepare('SELECT pid, photo, photo_v, pending, pending_at, photo_status, ig, fb, x, li, avatar FROM profiles WHERE email = ?1').bind(email).first();
+  const n = cur ? { ...cur } : { pid: newPid(), photo: null, photo_v: null, pending: null, pending_at: null, photo_status: null, ig: null, fb: null, x: null, li: null, avatar: null };
   if ('photo' in changes) {
     if (!changes.photo) Object.assign(n, { photo: null, photo_v: null, pending: null, pending_at: null, photo_status: null });
     else if (approve) Object.assign(n, { photo: changes.photo, photo_v: now, pending: null, pending_at: null, photo_status: null });
     else Object.assign(n, { pending: changes.photo, pending_at: now, photo_status: 'pending' });
   }
+  if ('avatar' in changes) n.avatar = changes.avatar || null;
   for (const k of SOCIAL) if (k in changes) n[k] = changes[k] || null;
   await db.prepare(
-    `INSERT INTO profiles (email, pid, photo, photo_v, pending, pending_at, photo_status, ig, fb, x, li, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
+    `INSERT INTO profiles (email, pid, photo, photo_v, pending, pending_at, photo_status, ig, fb, x, li, avatar, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
      ON CONFLICT(email) DO UPDATE SET photo = excluded.photo, photo_v = excluded.photo_v, pending = excluded.pending, pending_at = excluded.pending_at,
-       photo_status = excluded.photo_status, ig = excluded.ig, fb = excluded.fb, x = excluded.x, li = excluded.li, updated_at = excluded.updated_at`,
-  ).bind(email, n.pid, n.photo, n.photo_v, n.pending, n.pending_at, n.photo_status, n.ig, n.fb, n.x, n.li, now).run();
+       photo_status = excluded.photo_status, ig = excluded.ig, fb = excluded.fb, x = excluded.x, li = excluded.li, avatar = excluded.avatar, updated_at = excluded.updated_at`,
+  ).bind(email, n.pid, n.photo, n.photo_v, n.pending, n.pending_at, n.photo_status, n.ig, n.fb, n.x, n.li, n.avatar, now).run();
   return getProfile(db, email);
 }
 
@@ -309,20 +318,23 @@ export async function moderate(db, pid, approve, now) {
   return !!(r && r.meta && r.meta.changes);
 }
 
-/** Bentuk publik profil: URL foto bervesi dan tautan yang dibangun dari nama pengguna yang sudah divalidasi. */
+/** Bentuk publik profil: URL foto bervesi (atau avatar pilihan bila belum ada foto) dan tautan yang dibangun dari nama pengguna yang sudah divalidasi. */
 export function publicProfile(r) {
   if (!r) return { photo: null, links: {} };
   const links = {};
   for (const k of SOCIAL) if (r[k]) links[k] = socialUrl(k, r[k]);
-  return { photo: r.has_photo ? `/api/avatar?p=${r.pid}&v=${r.photo_v}` : null, links };
+  return { photo: r.has_photo ? `/api/avatar?p=${r.pid}&v=${r.photo_v}` : avatarUrl(r.avatar), links };
 }
 
-/** Profil untuk pemiliknya sendiri: ditambah status moderasi foto dan nama pengguna mentah untuk formulir. */
+/** Profil untuk pemiliknya sendiri: foto dan avatar dipisah (photo hanya foto sungguhan), ditambah status moderasi foto dan nama pengguna mentah untuk formulir. */
 export function ownProfile(r) {
+  const pub = publicProfile(r);
   const handles = {};
   for (const k of SOCIAL) handles[k] = (r && r[k]) || '';
   return {
-    ...publicProfile(r),
+    ...pub,
+    photo: r && r.has_photo ? pub.photo : null,
+    avatar: r && avatarUrl(r.avatar) ? r.avatar : null,
     handles,
     photoStatus: (r && r.photo_status) || null,
     pendingPhoto: r && r.has_pending ? `/api/avatar?p=${r.pid}&pending=1&v=${r.pending_at}` : null,
