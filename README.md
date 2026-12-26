@@ -220,6 +220,18 @@ penanda bernomor yang bisa diketuk untuk melompat ke barisnya.
 - Acuan: ISO 19650-1, -2, dan -5, Lampiran Nasional UK (penamaan, status, revisi), IFC4 (ISO 16739-1) dan Pset_*Common,
   ISO 7817-1 (LOIN), Permen PUPR 22/PRT/M/2018, Permen PUPR 21/2021 (BGH). Kode proyek, perusahaan, dan isi EIR adalah contoh.
 
+## Dokumentasi
+
+Dokumentasi lengkap ada di folder [`docs/`](docs/README.md):
+
+- [Panduan pemain](docs/panduan-pemain.md): jalur dan level, peran, Last Planner, BIM, skor, Wall of Fame
+- [Arsitektur](docs/arsitektur.md): struktur berkas, alur modul, keadaan aplikasi, model 3D
+- [Mesin simulasi](docs/mesin-simulasi.md): rumus jadwal, progres, EVM, lean, skor, rekaman tindakan
+- [Menambah skenario dan kejadian](docs/menambah-skenario.md): format data dan langkah menambah skenario
+- [Progres pemain dan Wall of Fame](docs/progres-dan-wall-of-fame.md): naik level, putar ulang, API dan tabel D1
+- [Keamanan dan deploy](docs/keamanan-dan-deploy.md): gerbang login, API, variabel lingkungan, deploy
+- [Pengujian](docs/pengujian.md): menjalankan uji dan mencoba di komputer sendiri
+
 ## Cara bermain
 
 1. **Pilih peran.** Peran menentukan modul perencanaan yang bisa Anda ubah dan bobot skor. Modul lain diatur NPC.
