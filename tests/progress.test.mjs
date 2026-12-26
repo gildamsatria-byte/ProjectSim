@@ -17,6 +17,8 @@ import * as store from '../functions/_lib/store.js';
 import { publicName } from '../functions/_lib/store.js';
 import { famePageHandler } from '../functions/_lib/famePage.js';
 import { needsSocial, SNOOZE_MS } from '../js/social-nudge.js';
+import { AVATARS, avatarUrl } from '../js/avatars.js';
+import { existsSync } from 'node:fs';
 
 const LEVELS = D.PATHS.find((p) => p.id === 'gedung').scns;
 const dp = () => JSON.parse(JSON.stringify(D.DEFAULT_PLAN));
@@ -506,6 +508,45 @@ test('API profil: foto JPEG kecil, tautan media sosial dinormalisasi, tampil di 
   r = await api(env, sari, 'profile', { photo: null, links: { ig: '', fb: '', x: '', li: '' } });
   assert.equal(r.json.photo, null);
   assert.deepEqual(r.json.links, {});
+});
+
+test('API profil: avatar bawaan tampil tanpa moderasi, kalah dari foto yang disetujui, dan muncul lagi saat foto dihapus', async () => {
+  resetRateLimit();
+  for (const a of AVATARS) assert.ok(existsSync(new URL('..' + avatarUrl(a.id), import.meta.url)), a.id);
+  const env = { SESSION_SECRET: SECRET, LOGIN_LOG_ENDPOINT: 'off', DB: d1(), OWNER_EMAILS: 'pemilik@example.com' };
+  // tabel profiles dari sebelum kolom avatar ada
+  await env.DB.prepare(store.SCHEMA.find((q) => q.includes('EXISTS profiles')).replace('avatar TEXT,', '')).run();
+  const owner = await session('pemilik@example.com', 'Pemilik Game');
+  const sari = await session('sari@example.com', 'Sari Wulandari');
+  await api(env, sari, 'result', finishedRecord('gedung', 'pm'));
+  const shown = async () => (await api(env, owner, 'fame')).json.players[0].photo;
+
+  for (const bad of ['tidak-ada', '../hero', '', 5, {}]) assert.equal((await api(env, sari, 'profile', { avatar: bad })).status, 400, String(bad));
+  assert.equal(await shown(), null);
+
+  let r = await api(env, sari, 'profile', { avatar: 'gurita' });
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  assert.equal(r.json.avatar, 'gurita');
+  assert.equal(r.json.photo, null, 'avatar bukan foto');
+  assert.equal(r.json.photoStatus, null);
+  assert.equal(await shown(), '/assets/avatar/gurita.svg');
+  assert.equal((await api(env, owner, 'moderation')).json.queue.length, 0);
+
+  // menyimpan tautan tidak mengubah avatar; foto yang menunggu belum menggantikannya
+  await api(env, sari, 'profile', { links: { ig: 'sari' } });
+  const jpeg = 'data:image/jpeg;base64,' + Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(3000, 7)]).toString('base64');
+  await api(env, sari, 'profile', { photo: jpeg });
+  assert.equal(await shown(), '/assets/avatar/gurita.svg');
+  const { queue } = (await api(env, owner, 'moderation')).json;
+  await api(env, owner, 'moderate', { pid: queue[0].pid, approve: true });
+  assert.match(await shown(), /^\/api\/avatar\?p=/);
+
+  r = await api(env, sari, 'profile', { photo: null });
+  assert.equal(r.json.avatar, 'gurita');
+  assert.equal(await shown(), '/assets/avatar/gurita.svg');
+  r = await api(env, sari, 'profile', { avatar: null });
+  assert.equal(r.json.avatar, null);
+  assert.equal(await shown(), null);
 });
 
 test('API admin: pemilik bisa menghapus data peringkat pemain, pemain biasa tidak', async () => {

@@ -18,6 +18,7 @@ import { PASS_SCORE, isUnlocked, isPassed, lockText, levelInfo, summarizeLevels,
 import * as cloud from './cloud.js';
 import { loginUrl, cloudState, guestOpen, GUEST_LOCK } from './guest.js';
 import { socialNudge, snoozeSocial, PROFILE_PARAM } from './social-nudge.js';
+import { AVATARS, avatarUrl } from './avatars.js';
 import { cleanMs, mergeTime, runTime, stopwatch, clockChip, targetPill, timeLine, timeStats, fastLine, champTime, fmtClock } from './speed.js';
 import { openDuel, duelBanner, duelResult, duelCard, duelOutcome, bestRun, duelChip, trialText, handleDuelShare } from './challenge.js';
 
@@ -779,10 +780,18 @@ function renderKeepLinks() {
   const el = document.activeElement;
   const k = el && el.dataset ? el.dataset.link : null;
   const sel = k ? [el.selectionStart, el.selectionEnd] : null;
+  const ava = el && el.dataset ? el.dataset.avatar : undefined;
   C.linkDraft = readLinkDraft() || C.linkDraft;
   render();
   const input = k && app.querySelector(`[data-link="${k}"]`);
   if (input) { input.focus({ preventScroll: true }); input.setSelectionRange(...sel); }
+  if (ava !== undefined) focusAvatar(ava);
+}
+
+/** Fokus kembali ke pilihan avatar setelah kartu digambar ulang, supaya bisa dilanjutkan dengan papan ketik. */
+function focusAvatar(id) {
+  const b = app.querySelector(`[data-avatar="${id}"]`);
+  if (b) b.focus({ preventScroll: true });
 }
 
 /** Bawa pemain ke isian media sosial di kartu profil. */
@@ -794,18 +803,28 @@ function focusProfile() {
   if (input) input.focus({ preventScroll: true });
 }
 
+/** Pilihan avatar bawaan, hanya untuk pemain yang fotonya belum tampil. Langsung tersimpan saat diketuk. */
+function avatarPicker() {
+  if (C.me.photo) return '';
+  const cur = C.me.avatar || '';
+  const opt = (id, name, inner) => `<button type="button" class="ava-opt" data-action="avatar-pick" data-avatar="${id}" aria-pressed="${cur === id}" aria-label="${esc(name)}" title="${esc(name)}">${inner}</button>`;
+  return `<div class="ava-pick" role="group" aria-labelledby="ava-pick-t"><b id="ava-pick-t">${C.me.pendingPhoto ? 'Avatar selama foto ditinjau' : 'Belum punya foto? Pilih avatar'}</b>
+      <p class="muted small">Avatar langsung tampil di Wall of Fame tanpa menunggu persetujuan, dan diganti otomatis oleh foto Anda setelah foto itu tampil.</p>
+      <div class="ava-opts">${opt('', 'Inisial nama', `<span class="ava-i" aria-hidden="true">${initials(C.me.name)}</span>`)}${AVATARS.map((a) => opt(a.id, a.name, `<img src="${avatarUrl(a.id)}" alt="" width="56" height="56">`)).join('')}</div></div>`;
+}
+
 function profileCard() {
   if (C.state !== 'on' || !C.me) return '';
   const h = C.linkDraft || C.me.handles || {};
   const P = C.profMsg;
   return `<section class="card prof-card" id="profil-saya"><h3>Profil Wall of Fame saya</h3>
     <p class="muted small" style="margin-top:0">Foto dan tautan ini tampil di papan peringkat untuk semua pemain yang masuk. ${C.me.owner ? 'Sebagai pemilik, foto Anda langsung tampil.' : 'Foto baru ditinjau dulu oleh pengelola sebelum tampil.'} Kosongkan kolom untuk menghapus tautan.</p>
-    ${C.me.pendingPhoto ? `<div class="mod-note pending" role="status"><b>⏳ Foto Anda sedang menunggu persetujuan.</b> Pengelola akan meninjaunya lebih dulu. Setelah disetujui, foto akan tampil di Wall of Fame. ${C.me.photo ? 'Sementara itu, foto lama Anda yang tetap tampil.' : 'Sementara itu, papan peringkat menampilkan inisial nama Anda.'}</div>` : ''}
+    ${C.me.pendingPhoto ? `<div class="mod-note pending" role="status"><b>⏳ Foto Anda sedang menunggu persetujuan.</b> Pengelola akan meninjaunya lebih dulu. Setelah disetujui, foto akan tampil di Wall of Fame. ${C.me.photo ? 'Sementara itu, foto lama Anda yang tetap tampil.' : `Sementara itu, papan peringkat menampilkan ${C.me.avatar ? 'avatar pilihan' : 'inisial nama'} Anda.`}</div>` : ''}
     ${!C.me.pendingPhoto && C.me.photoStatus === 'rejected' ? '<div class="mod-note rejected" role="status"><b>Foto terakhir Anda tidak disetujui.</b> Silakan unggah foto lain yang sopan dan menampilkan diri Anda.</div>' : ''}
     <div class="prof-row">
       <div class="prof-photo">${C.me.pendingPhoto
         ? `<span class="ava-wrap"><img class="ava-l is-pending" src="${esc(C.me.pendingPhoto)}" alt="Foto baru Anda, menunggu persetujuan" width="96" height="96"><span class="ava-badge" title="Menunggu persetujuan">⏳</span></span>`
-        : C.me.photo ? `<img class="ava-l" src="${esc(C.me.photo)}" alt="Foto profil Anda" width="96" height="96">` : `<span class="ava-l ava-i" aria-hidden="true">${initials(C.me.name)}</span>`}
+        : C.me.photo ? `<img class="ava-l" src="${esc(C.me.photo)}" alt="Foto profil Anda" width="96" height="96">` : C.me.avatar ? `<img class="ava-l" src="${esc(avatarUrl(C.me.avatar))}" alt="Avatar Anda" width="96" height="96">` : `<span class="ava-l ava-i" aria-hidden="true">${initials(C.me.name)}</span>`}
         <label class="btn ghost small-btn">${C.me.photo || C.me.pendingPhoto ? 'Ganti foto' : 'Tambah foto'}<input type="file" accept="image/*" data-action="photo-file" class="sr-only"></label>
         ${C.me.photo || C.me.pendingPhoto ? '<button class="linkbtn" data-action="photo-del">Hapus foto</button>' : ''}
       </div>
@@ -813,6 +832,7 @@ function profileCard() {
         <div class="row"><button class="btn" data-action="links-save" ${C.profBusy ? 'disabled' : ''}>${C.profBusy ? 'Menyimpan…' : 'Simpan tautan'}</button>${P ? `<span class="small ${P.err ? 'neg' : 'pos'}" role="status">${esc(P.text)}</span>` : ''}</div>
       </div>
     </div>
+    ${avatarPicker()}
   </section>`;
 }
 
@@ -889,7 +909,7 @@ async function saveProfile(body, okText) {
   try {
     const r = await cloud.api('/api/profile', body);
     if (r.status === 200 && r.json) {
-      Object.assign(C.me, { photo: r.json.photo, links: r.json.links, handles: r.json.handles, showInFame: r.json.showInFame, photoStatus: r.json.photoStatus, pendingPhoto: r.json.pendingPhoto });
+      Object.assign(C.me, { photo: r.json.photo, avatar: r.json.avatar, links: r.json.links, handles: r.json.handles, showInFame: r.json.showInFame, photoStatus: r.json.photoStatus, pendingPhoto: r.json.pendingPhoto });
       if ('links' in body) C.linkDraft = null;
       C.profMsg = { text: okText };
       C.fame = null; loadFame();
@@ -935,7 +955,7 @@ function viewFame() {
   const show = !C.me || C.me.showInFame;
   const guestCta = isGuest() ? `<section class="card row guest-cta"><div style="flex:1 1 320px"><b>Mau namamu ada di sini?</b><div class="muted small">Mainkan Level 1 tanpa login, raih skor minimal ${PASS_SCORE}, lalu masuk dengan Google untuk menyimpan skor ke Wall of Fame. Pengunjung tanpa login hanya melihat nama tampilan dan skor, tanpa foto dan tautan media sosial.</div></div>${loginBtn()}</section>` : '';
   return `<div class="stack">
-    <section class="card row fame-head"><div><div class="kicker">OCTONAUT PROJECT SIM</div><h1 style="margin:2px 0">🏆 Wall of Fame</h1><p class="muted" style="margin:0">Pemain terbaik, juara tiap level, dan pencapaian terbaru. Yang tampil hanya nama depan dan inisial, ditambah foto dan tautan media sosial bila Anda mengisinya (foto dan tautan hanya terlihat oleh pemain yang masuk). Email tidak pernah ditampilkan. Papan ini juga bisa dibuka tanpa login di <a href="/wall-of-fame">projectsim.octonaut.id/wall-of-fame</a>.</p></div><span class="spacer"></span><button class="btn ghost" data-action="home">Kembali ke menu</button></section>
+    <section class="card row fame-head"><div><div class="kicker">OCTONAUT PROJECT SIM</div><h1 style="margin:2px 0">🏆 Wall of Fame</h1><p class="muted" style="margin:0">Pemain terbaik, juara tiap level, dan pencapaian terbaru. Yang tampil hanya nama depan dan inisial, ditambah foto atau avatar dan tautan media sosial bila Anda mengisinya (foto, avatar, dan tautan hanya terlihat oleh pemain yang masuk). Email tidak pernah ditampilkan. Papan ini juga bisa dibuka tanpa login di <a href="/wall-of-fame">projectsim.octonaut.id/wall-of-fame</a>.</p></div><span class="spacer"></span><button class="btn ghost" data-action="home">Kembali ke menu</button></section>
     ${C.state === 'on' ? `<label class="toggle fame-opt"><input type="checkbox" data-action="show-fame" ${show ? 'checked' : ''}><span><b>Tampilkan saya di Wall of Fame</b><br><span class="small muted">${show ? `Tampil sebagai "${esc((C.me && C.me.name) || 'Anda')}".` : 'Anda disembunyikan dari papan peringkat publik. Progres tetap tersimpan.'}</span></span></label>` : ''}
     ${guestCta}
     ${moderationCard()}
@@ -1445,6 +1465,13 @@ app.addEventListener('click', (e) => {
     play('click');
     C.linkDraft = readLinkDraft();
     saveProfile({ photo: null }, 'Foto dihapus.');
+    return;
+  } else if (a === 'avatar-pick') {
+    const id = t.dataset.avatar;
+    if (C.profBusy || id === (C.me.avatar || '')) return;
+    play('select');
+    C.linkDraft = readLinkDraft();
+    saveProfile({ avatar: id || null }, id ? 'Avatar tersimpan.' : 'Avatar dilepas, inisial nama yang tampil.').then(() => focusAvatar(id));
     return;
   } else if (a === 'to-roles') {
     play('click');
