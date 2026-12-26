@@ -88,6 +88,8 @@ export const SFX = {
   recover: () => { tone(N.G4, 0, 0.1, 'sine', 0.3); tone(N.B4, 0.08, 0.1, 'sine', 0.3); tone(N.D5, 0.16, 0.18, 'sine', 0.3); },
   // insiden K3
   alarm: () => { for (let i = 0; i < 3; i++) tone(880, i * 0.22, 0.18, 'sawtooth', 0.18, 600); },
+  // ledakan kembang api saat lulus level
+  burst: () => { noise(0, 0.35, 0.22, 420); noise(0.12, 0.4, 0.06, 4200); },
   finishGood: () => [N.C5, N.E5, N.G5, N.C6, N.G5, N.C6].forEach((f, i) => tone(f, i * 0.11, i === 5 ? 0.6 : 0.16, 'triangle', 0.35)),
   finishOk: () => [N.C5, N.E5, N.G5].forEach((f, i) => tone(f, i * 0.13, i === 2 ? 0.5 : 0.18, 'triangle', 0.3)),
   finishBad: () => [N.G4, N.E4, N.C4].forEach((f, i) => tone(f, i * 0.2, i === 2 ? 0.6 : 0.22, 'sawtooth', 0.14)),

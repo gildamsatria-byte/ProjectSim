@@ -265,6 +265,9 @@ cukup untuk membangun ulang permainan (`js/replay.js`). Dengan begitu:
 - **Ajakan mengisi akun sosmed** (`js/social-nudge.js`): pemain yang sudah masuk, sudah lulus level, dan belum mengisi satu
   tautan pun diajak ke kartu "Profil Wall of Fame saya". Muncul di hasil level ketiga aplikasi dan di beranda Project Sim.
   "Nanti saja" menyembunyikannya 7 hari di perangkat itu; pemain yang memilih tidak tampil tidak diajak.
+- **Selebrasi lulus level** (`js/celebrate.js`): kembang api dan ucapan selamat sekitar 5 detik setiap kali pemain lulus level di
+  ketiga aplikasi, lebih meriah di level terakhir jalur. Ketuk layar atau tekan Esc untuk menutup. Bila perangkat pemain
+  meminta gerak dikurangi, hanya ucapannya yang tampil. Suara ledakan mengikuti tombol suara Project Sim.
 - **Kartu hasil untuk dibagikan** (`js/share.js`): setelah lulus level di ketiga aplikasi, pemain mendapat gambar berisi skor, waktu bermain,
   level, peran, dan lencana dalam ukuran Story (1080 x 1920) dan persegi (1080 x 1080). Gambar dibuat di peramban, tanpa nama
   atau email. Di HP menu berbagi bawaan terbuka dengan gambarnya; di komputer gambar diunduh dan teksnya disalin.

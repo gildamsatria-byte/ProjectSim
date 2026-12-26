@@ -7,6 +7,7 @@ import {
 } from './engine.js';
 import * as cloud from '/js/cloud.js';
 import { loginUrl, cloudState, guestOpen, queue } from '/js/guest.js';
+import { celebrate } from '/js/celebrate.js';
 import { socialNudge, snoozeSocial } from '/js/social-nudge.js';
 import { shareCard, handleShare, cardBadges, APPS } from '/js/share.js';
 import { cleanMs, mergeTime, runTime, stopwatch, clockChip, targetPill, timeLine, timeStats, fastLine, champTime, fmtClock } from '/js/speed.js';
@@ -329,6 +330,10 @@ function runTest() {
   const empty = sc.rows.length - sc.rows.filter((r) => colsOf(sc, r).filter((c) => colActive(sc, c, design[r.id])).every((c) => design[r.id][c.f])).length;
   if (empty) alertNote(`${empty} baris belum lengkap dan dihitung salah.`);
   document.getElementById('ars-result').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  if (res.passed) {
+    const { level, next, path } = levelInfo(S.scn);
+    celebrate({ level, total: res.total, last: !next, path: `Peran ${path.name}`, trial: isTrial(S.scn) });
+  }
 }
 
 /* ---------------- Wall of Fame ---------------- */

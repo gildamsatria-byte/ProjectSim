@@ -17,6 +17,7 @@ import { replay, recordOf } from './replay.js';
 import { PASS_SCORE, isUnlocked, isPassed, lockText, levelInfo, summarizeLevels, ACHIEVEMENTS, achievementById, achievementsFor } from './progress.js';
 import * as cloud from './cloud.js';
 import { loginUrl, cloudState, guestOpen, GUEST_LOCK } from './guest.js';
+import { celebrate } from './celebrate.js';
 import { socialNudge, snoozeSocial, PROFILE_PARAM } from './social-nudge.js';
 import { cleanMs, mergeTime, runTime, stopwatch, clockChip, targetPill, timeLine, timeStats, fastLine, champTime, fmtClock } from './speed.js';
 import { openDuel, duelBanner, duelResult, duelCard, duelOutcome, bestRun, duelChip, trialText, handleDuelShare } from './challenge.js';
@@ -1224,6 +1225,18 @@ const siteShareInfo = (scn, res) => ({ ...shareBase(scn, res, siteAchievementsFo
 
 /* ---------------- debriefing ---------------- */
 
+/** Kembang api setelah lulus level (js/celebrate.js). */
+function cheer(scn, total) {
+  const { level, next, path } = levelInfo(scn);
+  celebrate({ level, total, last: !next, path: `Jalur ${path.name}`, trial: isTrial(scn) }, { onBurst: () => play('burst') });
+}
+/** Suara penutup proyek, ditambah kembang api bila lulus. */
+function finishFx(g) {
+  const sc = score(g);
+  setTimeout(() => play(sc.grade === 'A' || sc.grade === 'B' ? 'finishGood' : sc.grade === 'C' ? 'finishOk' : 'finishBad'), 350);
+  if (sc.total >= PASS_SCORE && !sc.unfinished) cheer(g.scn || 'gedung', sc.total);
+}
+
 /** Kartu hasil level: lulus (membuka level berikutnya) atau belum, plus status sinkron dan pencapaian baru. */
 function levelResult(g, sc, weakest) {
   const { level, next, path } = levelInfo(g.scn);
@@ -1486,8 +1499,7 @@ app.addEventListener('click', (e) => {
     S.fb = null;
     if (S.game.finished) {
       submitResult(S.game);
-      const g = score(S.game).grade;
-      setTimeout(() => play(g === 'A' || g === 'B' ? 'finishGood' : g === 'C' ? 'finishOk' : 'finishBad'), 350);
+      finishFx(S.game);
     } else {
       syncSave();
       const delay = statusSounds(before, snap(S.game), 300);
@@ -1565,8 +1577,7 @@ app.addEventListener('click', (e) => {
     S.fb = null;
     if (S.game.finished) {
       submitResult(S.game);
-      const g = score(S.game).grade;
-      setTimeout(() => play(g === 'A' || g === 'B' ? 'finishGood' : g === 'C' ? 'finishOk' : 'finishBad'), 350);
+      finishFx(S.game);
     } else {
       syncSave();
       const delay = statusSounds(before, snap(S.game), 300);
@@ -1713,6 +1724,7 @@ function siteAction(a, t) {
     S.siteRes = res; S.sitePick = null;
     play(res.passed ? 'finishGood' : res.total >= 60 ? 'finishOk' : 'finishBad');
     submitSite(cur, res);
+    if (res.passed) cheer(S.scn, res.total);
     setTimeout(() => { const el = document.getElementById('site-hasil'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 60);
   } else if (a === 'site-next') {
     const { next } = levelInfo(S.scn);
