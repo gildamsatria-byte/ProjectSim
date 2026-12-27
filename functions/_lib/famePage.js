@@ -24,6 +24,7 @@ export const FAME_APPS = {
     store: 'ps',
     name: 'Project Sim',
     path: '/wall-of-fame',
+    proyek: true, // ajakan ke /proyek/
     play: '/',
     title: 'Wall of Fame Project Sim: Papan Peringkat Game Simulasi Manajemen Proyek Konstruksi',
     h1: 'Wall of Fame Project Sim',
@@ -79,6 +80,10 @@ const fmtDate = (ms) => {
   if (!ms) return '';
   try { return new Date(ms).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Jakarta' }); } catch (e) { return ''; }
 };
+
+/** Ajakan ke proyek buatan pemain. Formulir GET biasa, karena halaman ini tanpa JavaScript. */
+const PROYEK_OFFER = `<section class="card" id="proyek-pemain"><h2>🛠️ Proyek buatan pemain</h2><p>Punya kode undangan? Mainkan proyek gedung atau jembatan buatan pemain lain tanpa login. Pemain yang sudah lulus Level 5 di jalur mana pun bisa membuat proyek sendiri dan mengundang pemain.</p>
+<form class="kode" action="/proyek/" method="get"><input name="kode" aria-label="Kode undangan" placeholder="Contoh: K7M2QX" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="120" required><button class="cta">Mainkan →</button><a class="cta ghost" href="/proyek/">Buat atau lihat proyek</a></form></section>`;
 
 /** Bagian khusus pemilik. tries = hasil store.passTries. */
 function triesSection(A, tries) {
@@ -197,6 +202,12 @@ ul.recent{padding-left:18px}
 .filter{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
 .filter a{border:1px solid rgba(255,255,255,.25);border-radius:999px;padding:6px 14px;font-size:14px;text-decoration:none;color:#E6EAF5}
 .filter a[aria-current]{background:#F2C98A;border-color:#F2C98A;color:#1A2040;font-weight:700}
+#proyek-pemain h2{margin-top:4px}
+.kode{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.kode input{flex:1 1 200px;max-width:280px;min-width:0;font:inherit;color:#fff;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.3);border-radius:999px;padding:9px 16px}
+.kode input::placeholder{color:#A3AECB;opacity:1}
+button.cta{font:inherit;font-weight:700;border:0;cursor:pointer}
+.kode .cta{margin:0}
 footer{font-size:13px;color:#A3AECB}
 </style>
 </head>
@@ -209,6 +220,7 @@ footer{font-size:13px;color:#A3AECB}
 <h1>🏆 ${esc(A.h1)}</h1>
 <p class="lede">${esc(A.intro)}</p>
 <p><a class="cta" href="${esc(A.play)}">Main gratis sekarang, tanpa login →</a><a class="cta ghost" href="${esc(A.other.href)}">${esc(A.other.text)}</a></p>
+${A.proyek ? PROYEK_OFFER : ''}
 ${F ? '' : '<p class="card muted">Papan peringkat sedang tidak bisa dimuat. Coba lagi nanti.</p>'}
 ${champions}
 <section class="card" id="papan"><h2>Pemain terbaik ${esc(A.name)}</h2>${filter}${table}</section>

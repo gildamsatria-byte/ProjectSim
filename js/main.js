@@ -19,6 +19,7 @@ import * as cloud from './cloud.js';
 import { loginUrl, cloudState, guestOpen, GUEST_LOCK } from './guest.js';
 import { celebrate } from './celebrate.js';
 import { socialNudge, snoozeSocial, PROFILE_PARAM } from './social-nudge.js';
+import { proyekOffer } from './proyek-offer.js';
 import { AVATARS, avatarUrl } from './avatars.js';
 import { cleanMs, mergeTime, runTime, stopwatch, clockChip, targetPill, timeLine, timeStats, fastLine, champTime, fmtClock } from './speed.js';
 import { openDuel, duelBanner, duelResult, duelCard, duelOutcome, bestRun, duelChip, trialText, handleDuelShare } from './challenge.js';
@@ -240,9 +241,11 @@ const soundBtn = () => `<button class="linkbtn" data-action="sound" aria-pressed
 const cloudDot = () => (C.state === 'on' ? '<span class="cloud-dot on" id="cloud-dot" title="Progres tersimpan di akun Anda dan bisa dilanjutkan di perangkat lain">☁ akun</span>' + (isOwnerMode() ? ' <span class="cloud-dot on" title="Akun pemilik/editor: semua level terbuka tanpa syarat skor 80">🔓 mode pemilik</span>' : '') : C.state === 'off' ? '<span class="cloud-dot" title="Progres hanya tersimpan di perangkat ini">💾 lokal</span>' : isGuest() ? `<a class="cloud-dot" href="${esc(loginUrl())}" title="Anda bermain sebagai tamu. Masuk untuk menyimpan skor dan tampil di Wall of Fame">👤 tamu · masuk</a>` : '');
 const fameBtn = () => '<button class="linkbtn" data-action="fame" title="Wall of Fame dan pencapaian">🏆 Wall of Fame</button>';
 
+const proyekBtn = () => '<a class="linkbtn" href="/proyek/" title="Mainkan atau buat proyek buatan pemain" style="text-decoration:none">🛠️ Proyek pemain</a>';
+
 function renderTop() {
   const chip = S.screen === 'site' || S.screen === 'plan' || (S.screen === 'play' && S.game && !S.game.finished) ? clockChip(S.scn, clockTotal()) : '';
-  if (S.screen === 'home' || S.screen === 'fame' || !S.role) { top.innerHTML = chip + cloudDot() + (S.screen === 'fame' ? '<button class="linkbtn" data-action="home">Menu</button>' : fameBtn()) + soundBtn(); return; }
+  if (S.screen === 'home' || S.screen === 'fame' || !S.role) { top.innerHTML = chip + cloudDot() + proyekBtn() + (S.screen === 'fame' ? '<button class="linkbtn" data-action="home">Menu</button>' : fameBtn()) + soundBtn(); return; }
   const g = S.game;
   const parts = [`<span class="ti-meta">Level ${levelInfo(SCENARIO.key).level} · ${esc(SCENARIO.short)}</span>`, `<span class="ti-meta">Peran: <b>${esc(ROLES[S.role].name)}</b></span>`];
   if (S.screen === 'play' && g) parts.push(`<span>Minggu <b>${g.week}</b> dari batas <b>${g.deadline}</b></span>`);
@@ -338,9 +341,9 @@ function viewHome() {
     </div>
     ${journeyCard(lv, ach)}
     ${PATHS.some((p) => p.scns.some((k) => isPassed(k, lv))) ? socialNudge(C.state, C.me, { button: true }) : ''}
+    ${proyekOffer(lv, isOwnerMode())}
     <a class="card row ars-link" href="/arsitek/" style="display:flex;align-items:center;gap:14px;text-decoration:none;color:inherit"><span style="font-size:28px">📐</span><div style="flex:1 1 320px"><b>Baru: ArsitekSim</b><div class="muted small">Simulasi skenario arsitek untuk persiapan STRA: tapak dan regulasi (KDB, KLB, KDH, GSB) serta aksesibilitas (Permen PUPR 14/2017). Akun dan Wall of Fame sama dengan Project Sim.</div></div><span class="btn ghost">Buka ArsitekSim →</span></a>
     <a class="card row ars-link" href="/bim/" style="display:flex;align-items:center;gap:14px;text-decoration:none;color:inherit"><span style="font-size:28px">🧱</span><div style="flex:1 1 320px"><b>Baru: BIMSim</b><div class="muted small">Latihan peran BIM Modeller, BIM Coordinator, dan BIM Manager, masing-masing 7 level: review model, quality control, BEP, MIDP dan TIDP, serta koordinasi desain. Akun dan Wall of Fame sama dengan Project Sim.</div></div><span class="btn ghost">Buka BIMSim →</span></a>
-    <a class="card row ars-link" href="/proyek/" style="display:flex;align-items:center;gap:14px;text-decoration:none;color:inherit"><span style="font-size:28px">🛠️</span><div style="flex:1 1 320px"><b>Baru: Proyek buatan pemain</b><div class="muted small">Punya kode undangan? Mainkan proyek gedung atau jembatan buatan pemain lain. Sudah lulus Level 5? Buat soal Anda sendiri dan undang pemain.</div></div><span class="btn ghost">Buka proyek →</span></a>
     ${saved ? `<div class="card row"><div><b>Permainan tersimpan di perangkat ini</b><div class="muted small">Level ${levelInfo(localSaved).level} · ${esc(SCENARIOS[localSaved].scenario.short)} · ${esc(ROLES[S.game.role].name)}, minggu ${S.game.week}</div></div><span class="spacer"></span><button class="btn" data-action="resume">Lanjutkan</button></div>` : ''}
     ${cloudSaves.map((x) => `<div class="card row cloud-save"><div><b>☁ Lanjutkan dari akun Anda</b><div class="muted small">Level ${levelInfo(x.scn).level} · ${esc(SCENARIOS[x.scn].scenario.short)} · ${esc((ROLES[x.role] || {}).name || x.role)}, minggu ${x.week} · disimpan ${esc(when(x.updated_at))}</div></div><span class="spacer"></span><button class="btn" data-action="resume-cloud" data-scn="${x.scn}">Lanjutkan</button></div>`).join('')}
     ${C.note ? `<div class="card cf-warn small">${esc(C.note)}</div>` : ''}
@@ -978,6 +981,7 @@ function viewFame() {
     <section class="card row fame-head"><div><div class="kicker">OCTONAUT PROJECT SIM</div><h1 style="margin:2px 0">🏆 Wall of Fame</h1><p class="muted" style="margin:0">Pemain terbaik, juara tiap level, dan pencapaian terbaru. Yang tampil hanya nama depan dan inisial, ditambah foto atau avatar dan tautan media sosial bila Anda mengisinya (foto, avatar, dan tautan hanya terlihat oleh pemain yang masuk). Email tidak pernah ditampilkan. Papan ini juga bisa dibuka tanpa login di <a href="/wall-of-fame">projectsim.octonaut.id/wall-of-fame</a>.</p></div><span class="spacer"></span><button class="btn ghost" data-action="home">Kembali ke menu</button></section>
     ${C.state === 'on' ? `<label class="toggle fame-opt"><input type="checkbox" data-action="show-fame" ${show ? 'checked' : ''}><span><b>Tampilkan saya di Wall of Fame</b><br><span class="small muted">${show ? `Tampil sebagai "${esc((C.me && C.me.name) || 'Anda')}".` : 'Anda disembunyikan dari papan peringkat publik. Progres tetap tersimpan.'}</span></span></label>` : ''}
     ${guestCta}
+    ${proyekOffer(lv, isOwnerMode())}
     ${moderationCard()}
     ${profileCard()}
     ${board}
