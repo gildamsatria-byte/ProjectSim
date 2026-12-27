@@ -26,6 +26,14 @@
 //   GET  /api/bim-progress  progres level dan pencapaian BIMSim
 //   POST /api/bim-result    kirim isian { scn, design }; server menilai ulang dengan bim/js/engine.js
 //   GET  /api/bim-fame      Wall of Fame BIMSim (tanpa login: versi publik)
+//
+// Proyek buatan pemain (/proyek/), lihat functions/_lib/proyek.js:
+//   GET  /api/proyek?kode=...   proyek untuk dimainkan, tanpa kunci jawaban (tamu boleh); &penuh=1 untuk pembuatnya
+//   GET  /api/proyek-saya       proyek milik pemain, dan apakah ia sudah boleh membuat
+//   POST /api/proyek-buat       { project, solusi }; solusi dinilai ulang dan harus lulus
+//   POST /api/proyek-nilai      { kode, plan, answers }; dinilai di server, dicatat bila pemain sudah masuk
+//   POST /api/proyek-ubah       { kode, open } buka atau tutup undangan
+//   POST /api/proyek-hapus      { kode }
 
 import { readSession, signSession, sessionCookie, verifyGoogleIdToken, isAllowed, isOwner, playerRef, secretReady } from '../_lib/auth.js';
 import { allow } from '../_lib/ratelimit.js';
@@ -40,6 +48,7 @@ import { cleanMs } from '../../js/speed.js';
 import { isAvatar } from '../../js/avatars.js';
 import * as ARS from '../../arsitek/js/engine.js';
 import * as BIM from '../../bim/js/engine.js';
+import { proyek, PROYEK_GETS, PROYEK_POSTS } from '../_lib/proyek.js';
 
 export const CSRF_VALUE = 'projectsim';
 const DEFAULT_LOG_ENDPOINT = 'https://script.google.com/macros/s/AKfycbyL2XdFI2n0DGYWjF5h5wM2t-OiPKqnIg6pzfW4eg4S3oFUarSuhFxQdYftr2kDbxhF/exec';
@@ -74,8 +83,8 @@ export async function handle(request, env, { fetchImpl = fetch, waitUntil = () =
     return loginRedirect(request, env, { fetchImpl, waitUntil, now });
   }
 
-  const GETS = ['me', 'progress', 'save', 'fame', 'avatar', 'moderation', 'ars-progress', 'ars-fame', 'bim-progress', 'bim-fame'];
-  const POSTS = ['login', 'logout', 'save', 'save-delete', 'result', 'profile', 'moderate', 'player-delete', 'ars-result', 'bim-result'];
+  const GETS = ['me', 'progress', 'save', 'fame', 'avatar', 'moderation', 'ars-progress', 'ars-fame', 'bim-progress', 'bim-fame', ...PROYEK_GETS];
+  const POSTS = ['login', 'logout', 'save', 'save-delete', 'result', 'profile', 'moderate', 'player-delete', 'ars-result', 'bim-result', ...PROYEK_POSTS];
   if (!GETS.includes(route) && !POSTS.includes(route)) return fail(404, 'Rute tidak dikenal.');
   if (!(GETS.includes(route) && method === 'GET') && !(POSTS.includes(route) && method === 'POST')) {
     const allowed = [GETS.includes(route) && 'GET', POSTS.includes(route) && 'POST'].filter(Boolean).join(', ');
@@ -93,7 +102,7 @@ export async function handle(request, env, { fetchImpl = fetch, waitUntil = () =
     }
     if (request.headers.get('x-requested-with') !== CSRF_VALUE) return fail(403, 'Permintaan tidak valid.');
     const text = await request.text();
-    if (text.length > (route === 'save' || route === 'result' || route === 'profile' ? 96000 : route === 'ars-result' || route === 'bim-result' ? 12000 : 6000)) return fail(413, 'Permintaan terlalu besar.');
+    if (text.length > (route === 'save' || route === 'result' || route === 'profile' || route === 'proyek-buat' ? 96000 : route === 'ars-result' || route === 'bim-result' ? 12000 : 6000)) return fail(413, 'Permintaan terlalu besar.');
     if (text) { try { body = JSON.parse(text); } catch (e) { return fail(400, 'Format permintaan tidak valid.'); } }
     if (!body || typeof body !== 'object' || Array.isArray(body)) return fail(400, 'Format permintaan tidak valid.');
   }
@@ -107,6 +116,8 @@ export async function handle(request, env, { fetchImpl = fetch, waitUntil = () =
   if (route === 'logout') {
     return ok({ ok: true }, { 'set-cookie': sessionCookie('', 0) });
   }
+
+  if (PROYEK_GETS.includes(route) || PROYEK_POSTS.includes(route)) return proyek(route, request, env, url, body, { fail, ok, now });
 
   if (route !== 'login') return data(route, request, env, url, body, { fail, ok, now });
 

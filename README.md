@@ -220,6 +220,25 @@ penanda bernomor yang bisa diketuk untuk melompat ke barisnya.
 - Acuan: ISO 19650-1, -2, dan -5, Lampiran Nasional UK (penamaan, status, revisi), IFC4 (ISO 16739-1) dan Pset_*Common,
   ISO 7817-1 (LOIN), Permen PUPR 22/PRT/M/2018, Permen PUPR 21/2021 (BGH). Kode proyek, perusahaan, dan isi EIR adalah contoh.
 
+## Proyek buatan pemain (`/proyek/`)
+
+Pemain yang sudah lulus Level 5 di jalur Project Sim mana pun bisa membuat proyek sendiri dari empat template (Gedung Level 1
+dan 2, Jembatan Level 1 dan 2), lalu mengundang pemain lain dengan kode 6 karakter atau tautan `/proyek/?kode=ABC234`. Pemain
+yang diundang tidak terkena syarat level dan boleh bermain tanpa login.
+
+- **Isi proyek**: data proyek (ukuran, beban, angin, durasi, anggaran) dan 3 sampai 10 soal kejadian lapangan. Rentang isian
+  di `proyek/js/templates.js` menjaga batas keselamatan: pembuat bisa memperketat, tidak bisa melonggarkan.
+- **Penilaian** (`proyek/js/engine.js`): rencana 70, soal 30, lulus minimal 80. Gedung menghitung tower crane (kapasitas di radius
+  terjauh, jangkauan, zona larangan, siklus lantai, waktu, biaya). Jembatan memakai Rencana Angkat dari `js/lift.js`. Kelebihan
+  beban, angin, kru tanpa lisensi, zona larangan, tanah, dan jawaban "berbahaya" adalah pelanggaran fatal: skor maksimal 60.
+- **Acuan**: batas angin 38 km/jam dari Permenaker 8/2020 Pasal 49 ayat (2) huruf g, Lisensi K3 dari Pasal 140 dan 141. Batas
+  kapasitas 85% (tower crane) dan 75% (crane girder), tabel beban, produktivitas, dan biaya adalah asumsi pembelajaran.
+- **Cek kelayakan**: browser pembuat mencoba semua kombinasi rencana dan mengirim satu solusi; server menilai ulang solusi itu dan
+  menolak proyek yang tidak bisa lulus.
+- **API** (`functions/_lib/proyek.js`): `GET /api/proyek`, `GET /api/proyek-saya`, `POST /api/proyek-buat`, `proyek-nilai`, `proyek-ubah`,
+  `proyek-hapus`. Kunci jawaban tidak dikirim ke pemain. Skor pemain yang masuk dicatat di `custom_results`, terpisah dari Wall of Fame.
+- Syarat pembuat diubah lewat `CREATOR_LEVEL`, batas proyek per pembuat lewat `MAX_PROJECTS` (keduanya di `proyek/js/engine.js`).
+
 ## Cara bermain
 
 1. **Pilih peran.** Peran menentukan modul perencanaan yang bisa Anda ubah dan bobot skor. Modul lain diatur NPC.
