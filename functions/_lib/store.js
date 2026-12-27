@@ -66,6 +66,26 @@ export const SCHEMA = [
     updated_at INTEGER NOT NULL
   )`,
   'CREATE INDEX IF NOT EXISTS idx_profiles_pending ON profiles (pending_at) WHERE pending IS NOT NULL',
+  // Proyek buatan pemain (functions/_lib/proyek.js): data = JSON hasil cleanProject, termasuk kunci jawaban.
+  // Skornya di tabel sendiri, jadi tidak pernah masuk progres level atau Wall of Fame.
+  `CREATE TABLE IF NOT EXISTS custom_projects (
+    code TEXT PRIMARY KEY,
+    email TEXT NOT NULL,
+    tpl TEXT NOT NULL,
+    data TEXT NOT NULL,
+    is_open INTEGER NOT NULL DEFAULT 1,
+    created_at INTEGER NOT NULL
+  )`,
+  'CREATE INDEX IF NOT EXISTS idx_custom_email ON custom_projects (email, created_at DESC)',
+  `CREATE TABLE IF NOT EXISTS custom_results (
+    code TEXT NOT NULL,
+    email TEXT NOT NULL,
+    best INTEGER NOT NULL,
+    passed INTEGER NOT NULL DEFAULT 0,
+    attempts INTEGER NOT NULL DEFAULT 1,
+    best_at INTEGER NOT NULL,
+    PRIMARY KEY (code, email)
+  )`,
 ];
 
 // Kolom yang ditambahkan setelah tabelnya sudah dipakai di produksi (CREATE IF NOT EXISTS tidak menambah kolom).
@@ -349,10 +369,13 @@ export async function emailByRef(db, ref, refOf) {
   return null;
 }
 
-/** Hapus data peringkat pemain: skor, pencapaian, simpanan, serta foto dan tautan profil. Akun dan preferensinya tetap. */
+/** Hapus data peringkat pemain: skor, pencapaian, simpanan, foto dan tautan profil, serta proyek buatannya. Akun dan preferensinya tetap. */
 export async function deletePlayerData(db, email) {
   const del = (t) => db.prepare(`DELETE FROM ${t} WHERE email = ?1`).bind(email);
-  await db.batch([del('level_progress'), del('achievements'), del('saves'), del('profiles')]);
+  await db.batch([
+    db.prepare('DELETE FROM custom_results WHERE email = ?1 OR code IN (SELECT code FROM custom_projects WHERE email = ?1)').bind(email), del('custom_projects'),
+    del('level_progress'), del('achievements'), del('saves'), del('profiles'),
+  ]);
 }
 
 /** Baris papan per peran: 25 pemain teratas tiap peran, serta 3 skor terbaik dan 3 waktu tercepat tiap level dan peran. */

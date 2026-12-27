@@ -11,8 +11,9 @@ const JEDA_TUTUP_MS = 400; // klik ganda pada tombol periksa tidak langsung menu
 const COLORS = ['#F5C04A', '#FFE3A3', '#3DD68C', '#7DB4FF', '#FF8A1F', '#FF7FA8'];
 const GRAV = 0.16, DRAG = 2.1; // satuan: sisi layar per detik kuadrat, dan per detik
 
-/** Teks ucapan. info = { level, total, last (level terakhir jalur), path (nama jalur), trial (percobaan tantangan) } */
-export function celebrateText({ level, total, last, path, trial }) {
+/** Teks ucapan. info = { level, total, last (level terakhir jalur), path (nama jalur), trial (percobaan tantangan), proyek (proyek buatan pemain) } */
+export function celebrateText({ level, total, last, path, trial, proyek }) {
+  if (proyek) return { kicker: 'Selamat!', title: 'Proyek lulus', sub: `Skor ${total} dari 100` };
   if (trial) return { kicker: 'Skor cukup untuk lulus', title: `Level ${level}`, sub: `Skor ${total} dari 100` };
   if (last) return { kicker: 'Level terakhir tuntas!', title: `Lulus Level ${level}`, sub: `Skor ${total} dari 100 · ${path}` };
   return { kicker: 'Selamat!', title: `Lulus Level ${level}`, sub: `Skor ${total} dari 100` };
