@@ -355,6 +355,34 @@ export async function deletePlayerData(db, email) {
   await db.batch([del('level_progress'), del('achievements'), del('saves'), del('profiles')]);
 }
 
+/** Baris papan per peran: 25 pemain teratas tiap peran, serta 3 skor terbaik dan 3 waktu tercepat tiap level dan peran. */
+async function roleRows(db, mine, roles) {
+  const marks = roles.map((_, i) => '?' + (i + 1)).join(',');
+  const from = `FROM level_progress lp JOIN players p ON p.email = lp.email WHERE p.show_in_fame = 1 AND ${mine('lp.scn')} AND lp.role IN (${marks})`;
+  const rows = (sql) => all(db.prepare(sql).bind(...roles));
+  return {
+    players: await rows(
+      `SELECT * FROM (
+          SELECT t.*, ROW_NUMBER() OVER (PARTITION BY role ORDER BY passed DESC, points DESC, bonus DESC, last_at ASC) AS rn
+            FROM (SELECT lp.email, p.name, lp.role, COUNT(*) AS levels, SUM(CASE WHEN lp.best >= ${PASS} THEN 1 ELSE 0 END) AS passed,
+                         SUM(lp.best) AS points, SUM(lp.bonus) AS bonus, MAX(lp.best_at) AS last_at ${from} GROUP BY lp.email, lp.role) t)
+        WHERE rn <= 25 ORDER BY role, rn`,
+    ),
+    top: await rows(
+      `SELECT * FROM (
+          SELECT lp.email, lp.scn, lp.role, lp.best, lp.grade, lp.best_at, lp.best_ms, p.name,
+                 ROW_NUMBER() OVER (PARTITION BY lp.scn, lp.role ORDER BY lp.best DESC, lp.best_ms IS NULL, lp.best_ms ASC, lp.best_at ASC) AS rn ${from})
+        WHERE rn <= 3 ORDER BY scn, role, rn`,
+    ),
+    quick: await rows(
+      `SELECT * FROM (
+          SELECT lp.email, lp.scn, lp.role, lp.fast_ms, p.name,
+                 ROW_NUMBER() OVER (PARTITION BY lp.scn, lp.role ORDER BY lp.fast_ms ASC, lp.best_at ASC) AS rn ${from} AND lp.fast_ms IS NOT NULL)
+        WHERE rn <= 3 ORDER BY scn, role, rn`,
+    ),
+  };
+}
+
 /** Data Wall of Fame. Hanya pemain yang tidak menyembunyikan diri; email diganti nama publik dan penanda "me". */
 // app: 'ps' (ProjectSim, bawaan), 'ars' (ArsitekSim), atau 'bim' (BIMSim). Semuanya berbagi tabel, dibedakan dari
 // awalan "ars-" dan "bim-" pada kode level dan id pencapaian, supaya papan peringkat masing-masing tidak tercampur.
@@ -369,7 +397,8 @@ const ownedBy = (app) => {
   const pre = { ars: ARS_PREFIX, bim: BIM_PREFIX }[app];
   return (col) => (pre ? `substr(${col}, 1, 4) = '${pre}'` : `substr(${col}, 1, 4) NOT IN ('${ARS_PREFIX}', '${BIM_PREFIX}')`);
 };
-export async function fame(db, email, scns, { refOf, app = 'ps' } = {}) {
+// roles: peran yang mendapat papan sendiri (byRole) dan gelar juara (titles). Kosong untuk aplikasi tanpa pilihan peran.
+export async function fame(db, email, scns, { refOf, app = 'ps', roles = [] } = {}) {
   const mine = ownedBy(app);
   const players = await all(db.prepare(
     `SELECT p.email, p.name, COUNT(*) AS levels, SUM(CASE WHEN b.best >= ${PASS} THEN 1 ELSE 0 END) AS passed, SUM(b.best) AS points, SUM(b.bonus) AS bonus,
@@ -402,7 +431,8 @@ export async function fame(db, email, scns, { refOf, app = 'ps' } = {}) {
     `SELECT a.email, a.id, a.scn, a.earned_at, p.name FROM achievements a JOIN players p ON p.email = a.email
       WHERE p.show_in_fame = 1 AND ${mine('a.id')} ORDER BY a.earned_at DESC LIMIT 15`,
   ));
-  const emails = [...new Set([...players.map((p) => p.email), ...top.map((r) => r.email)])];
+  const R = roles.length ? await roleRows(db, mine, roles) : { players: [], top: [], quick: [] };
+  const emails = [...new Set([...players, ...top, ...R.players, ...R.top].map((r) => r.email))];
   const prof = {};
   for (let i = 0; i < emails.length; i += 50) {
     const chunk = emails.slice(i, i + 50);
@@ -425,10 +455,27 @@ export async function fame(db, email, scns, { refOf, app = 'ps' } = {}) {
   if (refOf) for (const e of emails) refs[e] = await refOf(e);
   const withRef = (e) => (refOf ? { ref: refs[e] } : {});
   for (const k of Object.keys(levels)) levels[k] = levels[k].map(({ _e, ...x }) => ({ ...x, ...withRef(_e) }));
+  // papan per peran; peringkat 1 yang sudah lulus minimal satu level memegang gelar juara peran itu
+  const byRole = {};
+  const titles = {};
+  for (const role of roles) byRole[role] = { players: [], levels: Object.fromEntries(scns.map((k) => [k, []])), fast: {} };
+  for (const p of R.players) {
+    if (p.rn === 1 && p.passed > 0) (titles[p.email] || (titles[p.email] = [])).push(p.role);
+    byRole[p.role].players.push({ rank: p.rn, name: publicName(p.name), ...pp(p.email), ...withRef(p.email), passed: p.passed, levels: p.levels, points: p.points, bonus: p.bonus || 0, me: p.email === email });
+  }
+  for (const r of R.top) {
+    const list = byRole[r.role].levels[r.scn];
+    if (list) list.push({ name: publicName(r.name), photo: pp(r.email).photo, ...withRef(r.email), role: r.role, best: r.best, grade: r.grade, ms: r.best_ms, at: r.best_at, me: r.email === email });
+  }
+  for (const r of R.quick) {
+    const B = byRole[r.role];
+    if (B.levels[r.scn]) (B.fast[r.scn] || (B.fast[r.scn] = [])).push({ name: publicName(r.name), ms: r.fast_ms, me: r.email === email });
+  }
   return {
-    players: players.map((p, i) => ({ rank: i + 1, name: publicName(p.name), ...pp(p.email), ...withRef(p.email), passed: p.passed, levels: p.levels, points: p.points, bonus: p.bonus || 0, badges: p.badges, me: p.email === email })),
+    players: players.map((p, i) => ({ rank: i + 1, name: publicName(p.name), ...pp(p.email), ...withRef(p.email), passed: p.passed, levels: p.levels, points: p.points, bonus: p.bonus || 0, badges: p.badges, titles: roles.filter((x) => (titles[p.email] || []).includes(x)), me: p.email === email })),
     levels,
     fast,
+    byRole,
     recent: recent.map((r) => ({ name: publicName(r.name), id: r.id, scn: r.scn, at: r.earned_at, me: r.email === email })),
   };
 }
@@ -438,12 +485,16 @@ export async function fame(db, email, scns, { refOf, app = 'ps' } = {}) {
  * dan inisial), skor, jumlah level lulus, bonus kecepatan, lencana, dan waktu. Foto dan tautan media sosial TIDAK ikut: pemain
  * mengisinya untuk papan di dalam gim, bukan untuk internet terbuka. Email dan id akun tidak pernah ada di sini.
  */
-export async function publicFame(db, scns, app = 'ps') {
-  const F = await fame(db, '', scns, { app });
+export async function publicFame(db, scns, app = 'ps', roles = []) {
+  const F = await fame(db, '', scns, { app, roles });
+  const board = (B) => ({
+    players: B.players.map((p) => ({ rank: p.rank, name: p.name, passed: p.passed, levels: p.levels, points: p.points, bonus: p.bonus, badges: p.badges, titles: p.titles, me: false })),
+    levels: Object.fromEntries(Object.entries(B.levels).map(([k, list]) => [k, list.map((x) => ({ name: x.name, role: x.role, best: x.best, grade: x.grade, ms: x.ms, at: x.at, me: false }))])),
+    fast: Object.fromEntries(Object.entries(B.fast).map(([k, list]) => [k, list.map((x) => ({ name: x.name, ms: x.ms, me: false }))])),
+  });
   return {
-    players: F.players.map((p) => ({ rank: p.rank, name: p.name, passed: p.passed, levels: p.levels, points: p.points, bonus: p.bonus, badges: p.badges, me: false })),
-    levels: Object.fromEntries(Object.entries(F.levels).map(([k, list]) => [k, list.map((x) => ({ name: x.name, role: x.role, best: x.best, grade: x.grade, ms: x.ms, at: x.at, me: false }))])),
-    fast: Object.fromEntries(Object.entries(F.fast).map(([k, list]) => [k, list.map((x) => ({ name: x.name, ms: x.ms, me: false }))])),
+    ...board(F),
+    byRole: Object.fromEntries(Object.entries(F.byRole).map(([role, B]) => [role, board(B)])),
     recent: F.recent.map((r) => ({ name: r.name, id: r.id, scn: r.scn, at: r.at, me: false })),
   };
 }

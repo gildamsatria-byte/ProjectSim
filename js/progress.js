@@ -2,6 +2,10 @@
 import { PATHS, SCENARIOS } from './data.js';
 import { ppc } from './engine.js';
 import { addTimes } from './speed.js';
+import { SITE_ROLE } from './site.js';
+
+/** Level Site Facility tidak punya pilihan peran dan selalu tercatat sebagai SITE_ROLE; level lain bisa dimainkan semua peran. */
+export const playableAs = (scn, role) => role === SITE_ROLE || !(SCENARIOS[scn] && SCENARIOS[scn].site);
 
 /** Skor minimal di sebuah level untuk membuka level berikutnya di jalurnya. */
 export const PASS_SCORE = 80;

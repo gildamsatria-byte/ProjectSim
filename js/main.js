@@ -14,7 +14,7 @@ import {
 } from './engine.js';
 import { play, soundOn, setSound } from './sfx.js';
 import { replay, recordOf } from './replay.js';
-import { PASS_SCORE, isUnlocked, isPassed, lockText, levelInfo, summarizeLevels, ACHIEVEMENTS, achievementById, achievementsFor } from './progress.js';
+import { PASS_SCORE, isUnlocked, isPassed, lockText, levelInfo, summarizeLevels, ACHIEVEMENTS, achievementById, achievementsFor, playableAs } from './progress.js';
 import * as cloud from './cloud.js';
 import { loginUrl, cloudState, guestOpen, GUEST_LOCK } from './guest.js';
 import { celebrate } from './celebrate.js';
@@ -924,8 +924,8 @@ async function saveProfile(body, okText) {
 const fameStartScn = () => (S.scn && SCENARIOS[S.scn] && unlocked(S.scn) ? S.scn : PATHS[0].scns[0]);
 
 /** Papan peringkat yang belum berisi pemain: ajakan bermain, tanpa data contoh. */
-function fameEmpty() {
-  return `<div class="fame-empty"><span class="fame-empty-ic" aria-hidden="true">🏆</span><div><b>Belum ada yang tercatat di papan peringkat.</b>
+function fameEmpty(role) {
+  return `<div class="fame-empty"><span class="fame-empty-ic" aria-hidden="true">🏆</span><div><b>Belum ada ${role ? `${esc(ROLES[role].short)} yang` : 'yang'} tercatat di papan peringkat.</b>
     <p class="muted small">Jadilah yang pertama! Selesaikan satu level dengan skor minimal ${PASS_SCORE}, dan nama Anda tampil di sini.</p>
     <button class="btn" data-action="fame-play" data-scn="${fameStartScn()}">Mulai bermain →</button></div></div>`;
 }
@@ -936,22 +936,40 @@ function fameLevelEmpty(k) {
   return `<span class="fame-lv-empty"><span class="muted small">Belum ada yang tercatat. Jadilah yang pertama!</span> <button class="linkbtn" data-action="fame-play" data-scn="${k}">Main level ini →</button></span>`;
 }
 
+/** Filter peran di Wall of Fame: 'all' (gabungan) atau id peran. */
+let fameRole = 'all';
+
+/** Gelar juara tiap peran: peringkat 1 di papan peran itu, asalkan sudah lulus minimal satu level. */
+function fameTitles(F) {
+  return `<section class="card" id="juara-peran"><h3>Juara per peran</h3><div class="fame-titles">${Object.values(ROLES).map((r) => {
+    const w = F.byRole[r.id].players[0];
+    const won = w && w.passed > 0;
+    return `<div class="fame-title ${won && w.me ? 'me' : ''}"><div class="fame-title-n">👑 ${esc(r.short)} Terbaik</div>${won
+      ? `<span class="fame-who">${avatarHtml(w.photo, w.name)}<span><b>${esc(w.name)}</b>${w.me ? ' <span class="pill">Anda</span>' : ''}<br><span class="muted small">${w.passed} level lulus · ${fmt(w.points)} poin</span></span></span>`
+      : '<span class="muted small">Belum ada juara. Gelar ini bisa jadi milik Anda.</span>'}</div>`;
+  }).join('')}</div></section>`;
+}
+
+const fameFilter = () => `<div class="tabs fame-filter" role="group" aria-label="Saring menurut peran">${[{ id: 'all', short: 'Semua peran' }, ...Object.values(ROLES)].map((r) => `<button class="tab ${fameRole === r.id ? 'on' : ''}" data-action="fame-role" data-role="${r.id}" aria-pressed="${fameRole === r.id}">${esc(r.short)}</button>`).join('')}</div>`;
+
 function viewFame() {
   const lv = levels();
   const mine = new Set(myAch());
   const F = C.fame;
-  const roleName = (r) => (ROLES[r] || {}).name || r;
+  const roleName = (r) => (ROLES[r] || {}).short || r;
   let board;
   if (C.state !== 'on' && !isGuest()) board = '<section class="card"><h3>Papan peringkat</h3><p class="muted small">Wall of Fame membutuhkan penyimpanan akun (database aplikasi). Saat ini progres hanya tersimpan di perangkat ini, jadi papan peringkat bersama belum bisa ditampilkan.</p></section>';
   else if (!F) board = `<section class="card"><h3>Papan peringkat</h3><p class="muted small">${C.fameState === 'error' ? 'Wall of Fame tidak bisa dimuat. Coba lagi nanti.' : 'Memuat Wall of Fame…'}</p></section>`;
   else {
-    const players = F.players.length ? `<table class="fame-table"><thead><tr><th>#</th><th>Pemain</th><th class="num">Level lulus</th><th class="num">Total poin</th><th class="num" title="Bonus kecepatan dari semua level. Tidak menambah skor">⚡ Bonus</th><th class="num">Lencana</th>${F.admin ? '<th class="num">Admin</th>' : ''}</tr></thead><tbody>
-      ${F.players.map((p) => `<tr class="${p.me ? 'me' : ''}"><td>${p.rank <= 3 ? ['🥇', '🥈', '🥉'][p.rank - 1] : p.rank}</td><td><span class="fame-who">${avatarHtml(p.photo, p.name)}<span>${esc(p.name)}${p.me ? ' <span class="pill">Anda</span>' : ''}</span>${socialLinks(p.links)}</span></td><td class="num">${p.passed}</td><td class="num">${fmt(p.points)}</td><td class="num">${p.bonus ? `+${p.bonus}` : ''}</td><td class="num">${p.badges}</td>${F.admin ? `<td class="num">${delBtn(p)}</td>` : ''}</tr>`).join('')}
-    </tbody></table>` : fameEmpty();
-    const champs = PATHS.map((p) => `<div class="fame-path"><h4>${esc(p.name)}</h4>${p.scns.map((k, i) => { const list = F.levels[k] || []; return `<div class="fame-lv"><span class="fame-lvn">Level ${i + 1} · ${esc(SCENARIOS[k].scenario.short)}</span>${list.length ? list.map((x, j) => `<span class="fame-champ ${x.me ? 'me' : ''}">${['🥇', '🥈', '🥉'][j]} ${avatarHtml(x.photo, x.name, 'xs')} ${esc(x.name)} <b>${x.best}</b>${champTime(x.ms)} <span class="muted small">${esc(roleName(x.role))}</span>${F.admin ? delBtn(x, true) : ''}</span>`).join('') : fameLevelEmpty(k)}${fastLine(F.fast && F.fast[k])}</div>`; }).join('')}</div>`).join('');
+    const role = F.byRole && ROLES[fameRole] ? fameRole : null;
+    const B = role ? F.byRole[role] : F;
+    const players = B.players.length ? `<div class="fame-scroll"><table class="fame-table"><thead><tr><th>#</th><th>Pemain</th><th class="num">Level lulus</th><th class="num">Total poin</th><th class="num" title="Bonus kecepatan dari semua level. Tidak menambah skor">⚡ Bonus</th>${role ? '' : '<th class="num">Lencana</th>'}${F.admin ? '<th class="num">Admin</th>' : ''}</tr></thead><tbody>
+      ${B.players.map((p) => `<tr class="${p.me ? 'me' : ''}"><td>${p.rank <= 3 ? ['🥇', '🥈', '🥉'][p.rank - 1] : p.rank}</td><td><span class="fame-who">${avatarHtml(p.photo, p.name)}<span>${esc(p.name)}${p.me ? ' <span class="pill">Anda</span>' : ''}</span>${(p.titles || []).map((t) => `<span class="pill amber">👑 ${esc(roleName(t))} Terbaik</span>`).join('')}${socialLinks(p.links)}</span></td><td class="num">${p.passed}</td><td class="num">${fmt(p.points)}</td><td class="num">${p.bonus ? `+${p.bonus}` : ''}</td>${role ? '' : `<td class="num">${p.badges}</td>`}${F.admin ? `<td class="num">${delBtn(p)}</td>` : ''}</tr>`).join('')}
+    </tbody></table></div>` : fameEmpty(role);
+    const champs = PATHS.filter((p) => !role || p.scns.some((k) => playableAs(k, role))).map((p) => `<div class="fame-path"><h4>${esc(p.name)}</h4>${p.scns.map((k, i) => { const list = B.levels[k] || []; return `<div class="fame-lv"><span class="fame-lvn">Level ${i + 1} · ${esc(SCENARIOS[k].scenario.short)}</span>${list.length ? list.map((x, j) => `<span class="fame-champ ${x.me ? 'me' : ''}">${['🥇', '🥈', '🥉'][j]} ${avatarHtml(x.photo, x.name, 'xs')} ${esc(x.name)} <b>${x.best}</b>${champTime(x.ms)}${role ? '' : ` <span class="muted small">${esc(roleName(x.role))}</span>`}${F.admin ? delBtn(x, true) : ''}</span>`).join('') : fameLevelEmpty(k)}${fastLine(B.fast && B.fast[k])}</div>`; }).join('')}</div>`).join('');
     const recent = F.recent.length ? `<ul class="log">${F.recent.map((r) => { const a = achievementById(r.id); return a ? `<li><span class="wk">${a.icon}</span><b>${esc(r.name)}</b> meraih <b>${esc(a.name)}</b> <span class="muted small">${esc(when(r.at))}</span></li>` : ''; }).join('')}</ul>` : '<p class="muted small">Belum ada pencapaian yang tercatat. Lencana pertama bisa jadi milik Anda.</p>';
-    board = `${delConfirm()}<section class="card"><h3>Papan peringkat pemain</h3><p class="muted small" style="margin-top:0">Diurutkan menurut jumlah level lulus (skor minimal ${PASS_SCORE}), lalu total skor terbaik di semua level. Bila sama, bonus kecepatan ⚡ yang menentukan. Di tiap level, skor yang sama diurutkan menurut waktu bermain.</p>${players}</section>
-      <div class="grid2"><section class="card"><h3>Juara per level</h3>${champs}</section><section class="card"><h3>Pencapaian terbaru</h3>${recent}</section></div>`;
+    board = `${delConfirm()}${F.byRole ? fameTitles(F) : ''}<section class="card"><h3>Papan peringkat pemain${role ? `: ${esc(roleName(role))}` : ''}</h3>${F.byRole ? fameFilter() : ''}<p class="muted small" style="margin-top:0">Diurutkan menurut jumlah level lulus (skor minimal ${PASS_SCORE}), lalu total skor terbaik di semua level${role ? ' saat bermain sebagai peran ini' : ''}. Bila sama, bonus kecepatan ⚡ yang menentukan. Di tiap level, skor yang sama diurutkan menurut waktu bermain.</p>${players}</section>
+      <div class="grid2"><section class="card"><h3>Juara per level${role ? `: ${esc(roleName(role))}` : ''}</h3>${champs}</section><section class="card"><h3>Pencapaian terbaru</h3>${recent}</section></div>`;
   }
   const show = !C.me || C.me.showInFame;
   const guestCta = isGuest() ? `<section class="card row guest-cta"><div style="flex:1 1 320px"><b>Mau namamu ada di sini?</b><div class="muted small">Mainkan Level 1 tanpa login, raih skor minimal ${PASS_SCORE}, lalu masuk dengan Google untuk menyimpan skor ke Wall of Fame. Pengunjung tanpa login hanya melihat nama tampilan dan skor, tanpa foto dan tautan media sosial.</div></div>${loginBtn()}</section>` : '';
@@ -1501,6 +1519,13 @@ app.addEventListener('click', (e) => {
     useScenario(S.scn);
     S.plan = clone(DEFAULT_PLAN);
     if (S.game && S.game.finished) S.game = null;
+  } else if (a === 'fame-role') {
+    play('click');
+    fameRole = t.dataset.role;
+    renderKeepLinks();
+    const on = app.querySelector('.fame-filter .tab.on');
+    if (on) on.focus({ preventScroll: true });
+    return;
   } else if (a === 'resume-cloud') {
     play('click');
     resumeCloud(t.dataset.scn);

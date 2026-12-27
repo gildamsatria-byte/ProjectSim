@@ -33,7 +33,7 @@ import { securityHeaders } from '../_lib/headers.js';
 import * as store from '../_lib/store.js';
 import { replay, recordOf, cleanPlan } from '../../js/replay.js';
 import { score } from '../../js/engine.js';
-import { PATHS, SCENARIOS } from '../../js/data.js';
+import { PATHS, SCENARIOS, ROLES } from '../../js/data.js';
 import { cleanSite, siteScore, SITE_ROLE } from '../../js/site.js';
 import { isUnlocked, summarizeLevels, achievementsFor, siteAchievementsFor, levelInfo, PASS_SCORE } from '../../js/progress.js';
 import { cleanMs } from '../../js/speed.js';
@@ -214,7 +214,7 @@ async function data(route, request, env, url, body, { fail, ok, now }) {
     if (route.startsWith('bim-')) return companion(BIM, 'bim', route.slice(4), db, who, body, { ok, fail, t, owner, env });
 
     if (route === 'fame') {
-      return ok({ cloud: true, admin: owner, ...(await store.fame(db, email, ALL_SCNS, owner ? { refOf: (e) => playerRef(e, env) } : {})) });
+      return ok({ cloud: true, admin: owner, ...(await store.fame(db, email, ALL_SCNS, { roles: Object.keys(ROLES), ...(owner ? { refOf: (e) => playerRef(e, env) } : {}) })) });
     }
 
     if (route === 'player-delete') {
@@ -355,7 +355,7 @@ async function publicFameRoute(route, request, env, { fail, ok, now }) {
   if (!allow('fame|' + ip, { limit: 60, windowMs: 60 * 1000, now })) return fail(429, 'Terlalu banyak permintaan. Coba lagi sebentar lagi.', { 'retry-after': '60' });
   try {
     await store.ensureSchema(db);
-    const F = route === 'ars-fame' ? await store.publicFame(db, ARS.ALL_SCNS, 'ars') : route === 'bim-fame' ? await store.publicFame(db, BIM.ALL_SCNS, 'bim') : await store.publicFame(db, ALL_SCNS, 'ps');
+    const F = route === 'ars-fame' ? await store.publicFame(db, ARS.ALL_SCNS, 'ars') : route === 'bim-fame' ? await store.publicFame(db, BIM.ALL_SCNS, 'bim') : await store.publicFame(db, ALL_SCNS, 'ps', Object.keys(ROLES));
     return ok({ cloud: true, public: true, admin: false, ...F });
   } catch (e) {
     return fail(500, 'Wall of Fame tidak bisa dimuat.');

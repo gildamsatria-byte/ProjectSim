@@ -12,8 +12,8 @@
 import * as store from './store.js';
 import { fmtClock } from '../../js/speed.js';
 import { readSession, isOwner } from './auth.js';
-import { PATHS, SCENARIOS } from '../../js/data.js';
-import { achievementById } from '../../js/progress.js';
+import { PATHS, SCENARIOS, ROLES } from '../../js/data.js';
+import { achievementById, playableAs } from '../../js/progress.js';
 import * as ARS from '../../arsitek/js/engine.js';
 import * as BIM from '../../bim/js/engine.js';
 
@@ -31,6 +31,8 @@ export const FAME_APPS = {
     intro: 'Project Sim adalah game simulasi manajemen proyek konstruksi berbahasa Indonesia. Pemain berperan sebagai Project Manager, Kepala Lapangan, atau Manajer Gudang, menyusun jadwal dan risk register, lalu menghadapi masalah lapangan minggu demi minggu. Setiap keputusan dinilai dengan kurva S, EVM (SPI dan CPI), mutu, K3, dan logistik. Di halaman ini tercatat pemain terbaik dan juara setiap level.',
     keywords: 'simulasi manajemen proyek, game manajemen proyek konstruksi, project manager konstruksi, kurva S, EVM, SPI CPI, K3 konstruksi, latihan site manager, Octonaut',
     genre: 'Simulasi manajemen proyek konstruksi',
+    roles: Object.values(ROLES).map((r) => ({ id: r.id, name: r.short })), // filter ?peran= dan gelar juara
+    playableAs,
     scns: () => PATHS.flatMap((p) => p.scns),
     paths: () => PATHS.map((p) => ({ name: p.name, scns: p.scns })),
     levelName: (k) => (SCENARIOS[k] && SCENARIOS[k].scenario ? SCENARIOS[k].scenario.short : k),
@@ -93,24 +95,35 @@ ${rows.join('\n')}
 
 /**
  * HTML lengkap halaman Wall of Fame publik. F = hasil store.publicFame, atau null bila database belum tersedia.
- * tries hanya diisi untuk pemilik.
+ * tries hanya diisi untuk pemilik. peran = isi ?peran=; yang tidak dikenal menampilkan papan gabungan.
  */
-export function famePageHtml(key, F, origin, tries = null) {
+export function famePageHtml(key, F, origin, tries = null, peran = null) {
   const A = FAME_APPS[key];
   const url = origin + A.path;
-  const players = (F && F.players) || [];
-  const lv = (F && F.levels) || {};
-  const fast = (F && F.fast) || {};
+  const roles = (A.roles || []).filter((r) => F && F.byRole && F.byRole[r.id]);
+  const role = roles.find((r) => r.id === peran) || null;
+  const B = role ? F.byRole[role.id] : F;
+  const players = (B && B.players) || [];
+  const lv = (B && B.levels) || {};
+  const fast = (B && B.fast) || {};
+  const everyone = (F && F.players) || []; // data terstruktur selalu memakai papan gabungan, sama dengan canonical
+  const roleShort = (id) => (roles.find((r) => r.id === id) || {}).name || '';
   const recent = ((F && F.recent) || []).slice(0, 10);
 
-  const table = players.length
-    ? `<table><caption>Peringkat pemain ${esc(A.name)}</caption><thead><tr><th scope="col">#</th><th scope="col">Pemain</th><th scope="col" class="n">Level lulus</th><th scope="col" class="n">Total poin</th><th scope="col" class="n">⚡ Bonus</th><th scope="col" class="n">Lencana</th></tr></thead><tbody>
-${players.map((p) => `<tr><td>${p.rank <= 3 ? ['🥇', '🥈', '🥉'][p.rank - 1] : p.rank}</td><td>${esc(p.name)}</td><td class="n">${p.passed}</td><td class="n">${p.points}</td><td class="n">${p.bonus ? `+${p.bonus}` : ''}</td><td class="n">${p.badges}</td></tr>`).join('\n')}
-</tbody></table>`
-    : `<p class="empty">Belum ada pemain yang tercatat. Jadilah yang pertama!</p>`;
+  const champions = roles.length ? `<section class="card" id="juara-peran"><h2>Juara per peran</h2><ul class="titles">${roles.map((r) => {
+    const w = F.byRole[r.id].players[0];
+    return `<li><span class="lvn">👑 ${esc(r.name)} Terbaik</span>${w && w.passed ? `<b>${esc(w.name)}</b> <span class="muted">${w.passed} level lulus · ${w.points} poin</span>` : '<span class="muted">Belum ada juara</span>'}</li>`;
+  }).join('')}</ul></section>` : '';
+  const filter = roles.length ? `<nav class="filter" aria-label="Saring menurut peran">${[{ id: '', name: 'Semua peran' }, ...roles].map((r) => `<a href="${esc(A.path + (r.id ? `?peran=${r.id}` : ''))}#papan"${(role ? role.id : '') === r.id ? ' aria-current="true"' : ''}>${esc(r.name)}</a>`).join('')}</nav>` : '';
 
-  const champs = A.paths().map((p) => `<section class="path"><h3>${esc(p.name)}</h3><ol class="lv">
-${p.scns.map((k, i) => { const list = lv[k] || []; return `<li><span class="lvn">Level ${i + 1}: ${esc(A.levelName(k))}</span> ${list.length ? list.map((x, j) => `<span class="champ">${['🥇', '🥈', '🥉'][j]} ${esc(x.name)} <b>${x.best}</b>${x.ms ? ` <span class="muted">${fmtClock(x.ms)}</span>` : ''}</span>`).join(' ') : '<span class="muted">Belum ada juara</span>'}${fast[k] ? `<div class="fast">⚡ Tercepat: ${fast[k].map((x) => `<span class="champ">${esc(x.name)} <b>${fmtClock(x.ms)}</b></span>`).join(' ')}</div>` : ''}</li>`; }).join('\n')}
+  const table = players.length
+    ? `<table><caption>Peringkat pemain ${esc(A.name)}${role ? ` sebagai ${esc(role.name)}` : ''}</caption><thead><tr><th scope="col">#</th><th scope="col">Pemain</th><th scope="col" class="n">Level lulus</th><th scope="col" class="n">Total poin</th><th scope="col" class="n">⚡ Bonus</th>${role ? '' : '<th scope="col" class="n">Lencana</th>'}</tr></thead><tbody>
+${players.map((p) => `<tr><td>${p.rank <= 3 ? ['🥇', '🥈', '🥉'][p.rank - 1] : p.rank}</td><td>${esc(p.name)}${(p.titles || []).map((t) => ` <span class="title">👑 ${esc(roleShort(t))} Terbaik</span>`).join('')}</td><td class="n">${p.passed}</td><td class="n">${p.points}</td><td class="n">${p.bonus ? `+${p.bonus}` : ''}</td>${role ? '' : `<td class="n">${p.badges}</td>`}</tr>`).join('\n')}
+</tbody></table>`
+    : `<p class="empty">Belum ada ${role ? esc(role.name) : 'pemain'} yang tercatat. Jadilah yang pertama!</p>`;
+
+  const champs = A.paths().filter((p) => !role || p.scns.some((k) => A.playableAs(k, role.id))).map((p) => `<section class="path"><h3>${esc(p.name)}</h3><ol class="lv">
+${p.scns.map((k, i) => { const list = lv[k] || []; return `<li><span class="lvn">Level ${i + 1}: ${esc(A.levelName(k))}</span> ${list.length ? list.map((x, j) => `<span class="champ">${['🥇', '🥈', '🥉'][j]} ${esc(x.name)} <b>${x.best}</b>${x.ms ? ` <span class="muted">${fmtClock(x.ms)}</span>` : ''}${!role && roleShort(x.role) ? ` <span class="muted">${esc(roleShort(x.role))}</span>` : ''}</span>`).join(' ') : '<span class="muted">Belum ada juara</span>'}${fast[k] ? `<div class="fast">⚡ Tercepat: ${fast[k].map((x) => `<span class="champ">${esc(x.name)} <b>${fmtClock(x.ms)}</b></span>`).join(' ')}</div>` : ''}</li>`; }).join('\n')}
 </ol></section>`).join('\n');
 
   const rec = recent.length
@@ -122,7 +135,7 @@ ${p.scns.map((k, i) => { const list = lv[k] || []; return `<li><span class="lvn"
       '@context': 'https://schema.org', '@type': 'WebPage', name: A.title, description: A.description, url, inLanguage: 'id-ID',
       isPartOf: { '@type': 'WebSite', name: 'Octonaut Academy', url: 'https://octonaut.id/' },
       about: { '@type': 'VideoGame', name: A.name, url: origin + A.play, genre: A.genre, inLanguage: 'id-ID', isAccessibleForFree: true, gamePlatform: 'Web browser', applicationCategory: 'Game', publisher: { '@type': 'Organization', name: 'Octonaut', url: 'https://octonaut.id/' } },
-      mainEntity: { '@type': 'ItemList', name: `Peringkat pemain ${A.name}`, numberOfItems: players.length, itemListElement: players.slice(0, 10).map((p) => ({ '@type': 'ListItem', position: p.rank, name: `${p.name}: ${p.passed} level lulus, ${p.points} poin` })) },
+      mainEntity: { '@type': 'ItemList', name: `Peringkat pemain ${A.name}`, numberOfItems: everyone.length, itemListElement: everyone.slice(0, 10).map((p) => ({ '@type': 'ListItem', position: p.rank, name: `${p.name}: ${p.passed} level lulus, ${p.points} poin` })) },
     },
     {
       '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: [
@@ -179,6 +192,11 @@ ol.lv li{padding:6px 0;border-bottom:1px solid rgba(255,255,255,.08)}
 .muted,.empty{color:#A3AECB}
 .fast{font-size:14px;color:#C9D2EA}
 ul.recent{padding-left:18px}
+.titles{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}
+.title{display:inline-block;font-size:12px;font-weight:600;color:#F3D59B;border:1px solid rgba(243,213,155,.4);border-radius:999px;padding:1px 8px}
+.filter{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+.filter a{border:1px solid rgba(255,255,255,.25);border-radius:999px;padding:6px 14px;font-size:14px;text-decoration:none;color:#E6EAF5}
+.filter a[aria-current]{background:#F2C98A;border-color:#F2C98A;color:#1A2040;font-weight:700}
 footer{font-size:13px;color:#A3AECB}
 </style>
 </head>
@@ -192,9 +210,10 @@ footer{font-size:13px;color:#A3AECB}
 <p class="lede">${esc(A.intro)}</p>
 <p><a class="cta" href="${esc(A.play)}">Main gratis sekarang, tanpa login →</a><a class="cta ghost" href="${esc(A.other.href)}">${esc(A.other.text)}</a></p>
 ${F ? '' : '<p class="card muted">Papan peringkat sedang tidak bisa dimuat. Coba lagi nanti.</p>'}
-<section class="card"><h2>Pemain terbaik ${esc(A.name)}</h2>${table}</section>
+${champions}
+<section class="card" id="papan"><h2>Pemain terbaik ${esc(A.name)}</h2>${filter}${table}</section>
 ${tries ? triesSection(A, tries) : ''}
-<section class="card"><h2>Juara tiap level</h2><p class="muted">Angka tebal adalah skor, di sebelahnya waktu bermain (menit:detik). Bila skornya sama, yang lebih cepat di atas. Bonus kecepatan dicatat terpisah dan tidak menambah skor.</p>${champs}</section>
+<section class="card"><h2>Juara tiap level${role ? `: ${esc(role.name)}` : ''}</h2><p class="muted">Angka tebal adalah skor, di sebelahnya waktu bermain (menit:detik). Bila skornya sama, yang lebih cepat di atas. Bonus kecepatan dicatat terpisah dan tidak menambah skor.</p>${champs}</section>
 <section class="card"><h2>Pencapaian terbaru</h2>${rec}</section>
 <section class="card"><h2>Cara masuk Wall of Fame</h2><p>Mainkan Level 1 di jalur mana pun tanpa login. Raih skor minimal 80 untuk lulus, lalu masuk dengan akun Google untuk menyimpan skor, membuka level berikutnya, dan tampil di papan ini. Yang tampil hanya nama depan dan inisial nama belakang. Pemain bisa memilih tidak tampil kapan saja.</p></section>
 </main>
@@ -207,19 +226,19 @@ ${tries ? triesSection(A, tries) : ''}
 export function famePageHandler(key) {
   return async ({ request, env }) => {
     const A = FAME_APPS[key];
-    const origin = new URL(request.url).origin;
+    const { origin, searchParams } = new URL(request.url);
     let F = null;
     let tries = null;
     const who = await readSession(request, env);
     const owner = !!who && isOwner(who.email, env);
     const db = env && env.DB;
     if (db && typeof db.prepare === 'function') {
-      try { await store.ensureSchema(db); F = await store.publicFame(db, A.scns(), A.store); } catch (e) { F = null; }
+      try { await store.ensureSchema(db); F = await store.publicFame(db, A.scns(), A.store, (A.roles || []).map((r) => r.id)); } catch (e) { F = null; }
       if (F && owner) {
         try { tries = await store.passTries(db, A.scns(), A.store); } catch (e) { console.error('projectsim passTries', e && e.message); }
       }
     }
-    return new Response(request.method === 'HEAD' ? null : famePageHtml(key, F, origin, tries), {
+    return new Response(request.method === 'HEAD' ? null : famePageHtml(key, F, origin, tries, searchParams.get('peran')), {
       status: 200,
       headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': owner ? 'private, no-store' : 'public, max-age=300', vary: 'Cookie' },
     });
