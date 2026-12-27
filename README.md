@@ -237,6 +237,8 @@ yang diundang tidak terkena syarat level dan boleh bermain tanpa login.
   menolak proyek yang tidak bisa lulus.
 - **API** (`functions/_lib/proyek.js`): `GET /api/proyek`, `GET /api/proyek-saya`, `POST /api/proyek-buat`, `proyek-nilai`, `proyek-ubah`,
   `proyek-hapus`. Kunci jawaban tidak dikirim ke pemain. Skor pemain yang masuk dicatat di `custom_results`, terpisah dari Wall of Fame.
+- **Ajakan**: kartu dengan isian kode di beranda dan Wall of Fame dalam gim (`js/proyek-offer.js`), tombol di bilah atas, dan di halaman
+  publik `/wall-of-fame` (`functions/_lib/famePage.js`, hanya Project Sim).
 - Syarat pembuat diubah lewat `CREATOR_LEVEL`, batas proyek per pembuat lewat `MAX_PROJECTS` (keduanya di `proyek/js/engine.js`).
 
 ## Cara bermain

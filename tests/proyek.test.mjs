@@ -7,6 +7,9 @@ import { handle } from '../functions/api/[[path]].js';
 import { signSession, COOKIE } from '../functions/_lib/auth.js';
 import { resetRateLimit } from '../functions/_lib/ratelimit.js';
 import * as store from '../functions/_lib/store.js';
+import { famePageHtml } from '../functions/_lib/famePage.js';
+import { proyekOffer } from '../js/proyek-offer.js';
+import { PATHS } from '../js/data.js';
 
 const copy = (o) => JSON.parse(JSON.stringify(o));
 const KEYS = Object.keys(E.TEMPLATES);
@@ -188,4 +191,17 @@ test('API: buat, undang, main sebagai tamu dan pemain, tutup, hapus', async () =
   assert.equal((await env.DB.prepare('SELECT COUNT(*) AS n FROM custom_projects').first()).n, 0);
 
   assert.equal((await api({ ...env, GUEST_PLAY: 'off' }, null, 'proyek?kode=' + kode)).status, 401);
+});
+
+test('ajakan proyek di beranda dan Wall of Fame: formulir kode, tombol sesuai syarat Level 5, hanya di Project Sim', () => {
+  const lv5 = { [PATHS.find((p) => p.scns.length >= 5).scns[4]]: { best: 80 } };
+  for (const html of [proyekOffer({}), proyekOffer(lv5), famePageHtml('ps', null, 'https://x.test')]) {
+    assert.match(html, /<form [^>]*action="\/proyek\/" method="get"><input name="kode"/);
+    assert.match(html, /href="\/proyek\/"/);
+  }
+  assert.match(proyekOffer({}), /Lulus Level 5/);
+  assert.doesNotMatch(proyekOffer({}), />Buat proyek</);
+  assert.match(proyekOffer(lv5), />Buat proyek</);
+  assert.match(proyekOffer({}, true), />Buat proyek</);
+  for (const k of ['ars', 'bim']) assert.doesNotMatch(famePageHtml(k, null, 'https://x.test'), /\/proyek\//);
 });
