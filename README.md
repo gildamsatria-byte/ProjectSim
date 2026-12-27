@@ -262,6 +262,10 @@ cukup untuk membangun ulang permainan (`js/replay.js`). Dengan begitu:
   skor terbaik, membuka level, atau memberi pencapaian. Level terkunci ditolak di server.
 - **Wall of Fame**: papan peringkat pemain (level lulus, total skor), juara tiap level, pencapaian terbaru, dan
   44 pencapaian. Hanya nama depan dan inisial yang tampil; pemain bisa memilih tidak tampil.
+- **Filter dan gelar per peran**: papan utama tetap gabungan, dengan filter Project Manager, Site Manager, dan Logistik untuk
+  papan peringkat, juara per level, dan waktu tercepat. Peringkat 1 tiap peran yang sudah lulus minimal satu level memegang gelar
+  "... Terbaik". Datanya ada di `byRole` dan `titles` dari `store.fame`; di halaman publik filternya memakai `?peran=pm`,
+  `pelaksana`, atau `gudang`. Site Facility tidak punya pilihan peran dan tercatat sebagai Site Manager.
 - **Avatar bawaan** (`js/avatars.js`, gambar di `assets/avatar/`): pemain yang belum punya foto bisa memilih salah satu dari
   12 avatar di kartu "Profil Wall of Fame saya", atau tetap memakai inisial. Avatar tidak perlu moderasi. Urutan yang tampil: foto
   yang sudah disetujui, avatar, lalu inisial. Pilihan disimpan di kolom `profiles.avatar`, yang ditambahkan otomatis.

@@ -356,6 +356,46 @@ test('API Wall of Fame: peringkat tanpa email, bisa memilih tidak tampil', async
   assert.equal(r.status, 400);
 });
 
+test('Wall of Fame per peran: papan terpisah, gelar juara, dan halaman publik ?peran=', async () => {
+  resetRateLimit();
+  const db = d1();
+  const env = { SESSION_SECRET: SECRET, LOGIN_LOG_ENDPOINT: 'off', DB: db };
+  await store.ensureSchema(db);
+  const add = async (email, name, rows) => {
+    await store.upsertPlayer(db, { email, name }, 1);
+    for (const [scn, role, total, ms] of rows) await store.recordResult(db, email, { scn, role, total, grade: 'A', ms, passed: total >= PASS_SCORE }, 1);
+  };
+  await add('sari@example.com', 'Sari Wulandari', [['gedung', 'pm', 95, 600000], ['gedung', 'gudang', 60, 500000]]);
+  await add('budi@example.com', 'Budi Santoso', [['gedung', 'pm', 85, 400000], ['gedung', 'pelaksana', 88, 700000], ['gedung8', 'pelaksana', 82, 700000]]);
+  await add('tono@example.com', 'Tono Hadi', [['gedung', 'pelaksana', 99, 300000]]);
+  await store.setShowInFame(db, 'tono@example.com', false);
+
+  let r = await api(env, await session('budi@example.com', 'Budi Santoso'), 'fame');
+  const names = (role) => r.json.byRole[role].players.map((p) => [p.rank, p.name, p.passed, p.points]);
+  assert.deepEqual(names('pm'), [[1, 'Sari W.', 1, 95], [2, 'Budi S.', 1, 85]]);
+  assert.deepEqual(names('pelaksana'), [[1, 'Budi S.', 2, 170]], 'pemain tersembunyi tidak ikut');
+  assert.deepEqual(names('gudang'), [[1, 'Sari W.', 0, 60]]);
+  // peringkat 1 yang belum lulus level apa pun tidak mendapat gelar
+  assert.deepEqual(r.json.players.map((p) => [p.name, p.titles]), [['Budi S.', ['pelaksana']], ['Sari W.', ['pm']]]);
+  assert.deepEqual(r.json.byRole.pm.levels.gedung.map((x) => x.best), [95, 85]);
+  assert.equal(r.json.byRole.pm.fast.gedung[0].name, 'Budi S.');
+  assert.equal(r.json.byRole.gudang.fast.gedung, undefined);
+  assert.equal(r.json.byRole.pelaksana.players[0].me, true);
+
+  r = await api(env, '', 'fame');
+  for (const bad of ['@', 'photo', 'links', 'ref', 'Tono']) assert.ok(!JSON.stringify(r.json).includes(bad), bad);
+
+  const page = async (q) => (await famePageHandler('ps')({ request: new Request('https://projectsim.test/wall-of-fame' + q), env })).text();
+  const pm = await page('?peran=pm');
+  assert.ok(pm.includes('Peringkat pemain Project Sim sebagai Project Manager'));
+  assert.ok(pm.includes('<link rel="canonical" href="https://projectsim.test/wall-of-fame">'));
+  assert.ok(!pm.includes('<h3>Penataan Site Facility'), 'Site Facility hanya untuk Site Manager');
+  assert.ok((await page('?peran=pelaksana')).includes('Site Facility</h3>'));
+  const odd = await page('?peran=%3Cscript%3E');
+  assert.ok(odd.includes('<caption>Peringkat pemain Project Sim</caption>') && !odd.includes('sebagai Project Manager</caption>'));
+  assert.ok(odd.includes('👑 Site Manager Terbaik'));
+});
+
 test('API progres: tanpa database dijawab 503, tanpa login 401, tanpa header CSRF 403', async () => {
   resetRateLimit();
   const sari = await session('sari@example.com', 'Sari');
