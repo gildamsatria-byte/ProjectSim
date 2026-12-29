@@ -29,7 +29,7 @@ function create() {
   scene.background = sky; scene.environment = sky; scene.environmentIntensity = 0.55; scene.fog = new T.Fog('#DCE8EE', 120, 420);
   scene.add(new T.HemisphereLight('#EAF3FF', '#8C9474', 0.55));
   const sun = new T.DirectionalLight('#fff', 3); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.04; scene.add(sun, sun.target);
-  const ground = new T.Mesh(new T.PlaneGeometry(4000, 4000).rotateX(-Math.PI / 2), new T.MeshStandardMaterial({ color: '#7FA35B', roughness: 1 })); ground.position.y = -0.03; ground.receiveShadow = true; scene.add(ground);
+  const ground = new T.Mesh(new T.PlaneGeometry(4000, 4000).rotateX(-Math.PI / 2), new T.MeshStandardMaterial({ color: '#7FA35B', roughness: 1, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 40 })); ground.position.y = -0.08; ground.receiveShadow = true; scene.add(ground);
   const camera = new T.PerspectiveCamera(38, 16 / 9, 0.15, 2500), controls = new T.OrbitControls(camera, canvas);
   controls.maxPolarAngle = Math.PI * 0.495; controls.minDistance = 1.2; controls.enableZoom = false;
   canvas.style.touchAction = 'pan-y'; // geser vertikal tetap menggulir halaman di HP; geser mendatar memutar model
@@ -97,6 +97,8 @@ function setView(id, smooth) {
   V.ground.visible = v.id !== 'b' || !V.model.groups.base;
   V.controls.maxPolarAngle = V.ground.visible ? Math.PI * 0.495 : Math.PI * 0.7;
   V.controls.maxDistance = V.model.r * 5; V.bar.querySelectorAll('[data-view]').forEach((b) => { const on = b.dataset.view === v.id; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+  // bidang dekat mengikuti skala soal, supaya jalan dan rumput yang hampir sebidang tidak berkedip dari jauh
+  V.camera.near = v.show && !v.show.includes('site') && V.model.groups.wc ? 0.1 : Math.min(1.5, V.model.r * 0.015); V.camera.updateProjectionMatrix();
   const c = camera(v), old = V.model.views.find((x) => x.id === from), jump = !old || String(old.show) !== String(v.show);
   if (smooth && !calm() && !jump) V.tween = { t0: performance.now(), p0: V.camera.position.clone(), c0: V.controls.target.clone(), ...c };
   else { V.tween = null; V.camera.position.copy(c.p); V.controls.target.copy(c.t); V.controls.update(); }
