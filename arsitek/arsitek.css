@@ -223,3 +223,18 @@
 
 /* Wall of Fame: ajakan di bawah papan yang sudah berisi */
 .fame-cta { margin-top: 14px; border-color: rgba(61, 139, 255, .45); background: rgba(61, 139, 255, .07); }
+
+/* model 3D (js/view3d.js) dan gambar kartu level */
+.ks-left { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.a3d-card { min-width: 0; }
+.a3d canvas { height: auto; background: #CFE2F1; }
+.a3d .v3d-bar select { font: inherit; font-size: 12.5px; padding: 4px 8px; }
+.a3d-sep { flex-basis: 100%; height: 0; }
+.a3d-sun { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted); }
+.a3d-sun input { width: 120px; accent-color: #F2B31B; }
+.a3d-sun b { color: var(--ink); font-variant-numeric: tabular-nums; min-width: 38px; }
+.a3d-skip { position: absolute; z-index: 2; top: 10px; right: 10px; font: inherit; font-size: 13px; font-weight: 600; padding: 7px 14px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, .5); background: rgba(11, 20, 51, .82); color: #fff; cursor: pointer; }
+.a3d-skip[hidden] { display: none; }
+.ars-tile-img { display: block; width: calc(100% + 28px); max-width: none; height: auto; aspect-ratio: 16 / 9; object-fit: cover; margin: -38px -14px 8px; border-radius: 15px 15px 0 0; background: #1B2B5E; }
+.ars-tile.is-locked .ars-tile-img { filter: grayscale(.8); }
+.ars-tile .tile-ico { display: none; }

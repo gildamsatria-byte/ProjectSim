@@ -59,7 +59,7 @@ if (typeof document !== 'undefined') {
   /* ---------- kerangka ---------- */
   function kerangka() {
     root.innerHTML =
-      '<div class="ks-main">' +
+      '<div class="ks-main"><div class="ks-left">' +
         '<div class="ks-plan card">' +
           '<div class="ks-tools" role="toolbar" aria-label="Alat gambar">' +
             '<button type="button" data-mode="pintu">Pintu eksit</button>' +
@@ -70,7 +70,7 @@ if (typeof document !== 'undefined') {
           '<p class="ks-hint" id="ks-hint"></p>' +
           '<div class="ks-svg" id="ks-svg"></div>' +
           '<div class="ks-legend" id="ks-legend"></div>' +
-        '</div>' +
+        '</div>' + (opts.extra || '') + '</div>' +
         '<aside class="ks-side" id="ks-side"></aside>' +
       '</div>';
     root.querySelectorAll('[data-mode]').forEach(function (b) {
@@ -224,6 +224,8 @@ if (typeof document !== 'undefined') {
     }
     return [150, 10, 10];
   }
+  /** Peta jarak tempuh hasil uji sebagai kanvas, untuk lantai model 3D. */
+export function petaKanvas(h) { return petaGambar(h.evakuasi.hasil.dist, h.batas); }
   function petaGambar(dist, batas) {
     var c = document.createElement('canvas');
     c.width = grid.nx; c.height = grid.ny;
@@ -234,7 +236,7 @@ if (typeof document !== 'undefined') {
       img.data[k * 4] = col[0]; img.data[k * 4 + 1] = col[1]; img.data[k * 4 + 2] = col[2]; img.data[k * 4 + 3] = 150;
     }
     ctx.putImageData(img, 0, 0);
-    return c.toDataURL();
+    return c;
   }
 
   function garisPintu(s, p, k) {
@@ -283,7 +285,7 @@ if (typeof document !== 'undefined') {
     for (var gy = 4; gy < s.H; gy += 4) h += '<line x1="0" y1="' + gy + '" x2="' + s.W + '" y2="' + gy + '" class="ks-gl" stroke-width="' + 0.03 * k + '"/>';
     // peta jarak tempuh
     if (st.hasil && st.peta && st.hasil.evakuasi.adaSumber) {
-      h += '<image href="' + petaGambar(st.hasil.evakuasi.hasil.dist, st.hasil.batas) + '" x="0" y="0" width="' + s.W + '" height="' + s.H + '" preserveAspectRatio="none" style="image-rendering:pixelated"/>';
+      h += '<image href="' + petaGambar(st.hasil.evakuasi.hasil.dist, st.hasil.batas).toDataURL() + '" x="0" y="0" width="' + s.W + '" height="' + s.H + '" preserveAspectRatio="none" style="image-rendering:pixelated"/>';
     }
     // halangan
     (s.halangan || []).forEach(function (o) {
