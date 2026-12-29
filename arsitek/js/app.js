@@ -14,7 +14,7 @@ import { shareCard, handleShare, cardBadges, APPS } from '/js/share.js';
 import { cleanMs, mergeTime, runTime, stopwatch, clockChip, targetPill, timeLine, timeStats, fastLine, champTime, fmtClock } from '/js/speed.js';
 import { openDuel, duelBanner, duelResult, duelCard, duelOutcome, bestRun, trialText, handleDuelShare } from '/js/challenge.js';
 import { SCN_ICON, HERO_ART } from './icons.js';
-import { mountKebakaran, showResult as showKebakaran } from './kebakaran-ui.js';
+import { mountKebakaran, showResult as showKebakaran, petaKanvas } from './kebakaran-ui.js';
 
 const KEY = 'arsiteksim_v1';
 const app = document.getElementById('app');
@@ -141,7 +141,7 @@ function render() {
   else if (S.screen === 'play' && S.scn) {
     app.innerHTML = viewPlay();
     const sc = SCENARIOS[S.scn];
-    if (sc.kind === 'kebakaran') mountKebakaran(document.getElementById('ks-root'), sc.idx, { plan: draft(), onChange: changed, onTest: runTest, onReset: () => { L.times[S.scn] = 0; tick(); } });
+    if (sc.kind === 'kebakaran') mountKebakaran(document.getElementById('ks-root'), sc.idx, { plan: draft(), extra: CARD_3D, onChange: changed, onTest: runTest, onReset: () => { L.times[S.scn] = 0; tick(); } });
     drawAll(); renderResult();
   }
   else app.innerHTML = viewHome();
@@ -181,7 +181,7 @@ function viewHome() {
     const pass = isPassed(k, lv);
     const stat = !ok ? `<span class="tile-lock" title="${esc(lockMsg(k))}">🔒 ${isGuest() && isUnlocked(k, lv) ? 'Masuk untuk membuka' : `Skor ${PASS_SCORE} di Level ${n - 1}`}</span>` : l && l.best >= 0 ? `<span class="tile-score ${pass ? 'pass' : ''}">${pass ? '✓ Lulus' : 'Belum lulus'} · terbaik ${l.best}</span>` : '<span class="tile-score">Belum dimainkan</span>';
     return `<button class="ars-tile ${ok ? '' : 'is-locked'}" data-action="play" data-scn="${k}" ${ok ? '' : 'aria-disabled="true"'} aria-label="${ok ? 'Mainkan' : 'Terkunci:'} Level ${n} ${esc(sc.title)}">
-      <span class="tile-badge">Level ${n}</span><span class="tile-ico">${SCN_ICON[k] || ''}</span><span class="ars-tile-t">${esc(sc.title)}</span><span class="muted small">${esc(sc.short)}</span>${stat}</button>`;
+      <img class="ars-tile-img" src="/assets/ars3d/${k}.jpg" alt="" width="480" height="270" loading="lazy"><span class="tile-badge">Level ${n}</span><span class="tile-ico">${SCN_ICON[k] || ''}</span><span class="ars-tile-t">${esc(sc.title)}</span><span class="muted small">${esc(sc.short)}</span>${stat}</button>`;
   };
   const pathCard = (p) => {
     const done = p.scns.filter((k) => isPassed(k, lv)).length;
@@ -216,6 +216,8 @@ function viewPlay() {
   return `<div class="stack">${Duel.opens(S.scn) ? duelTop('') : ''}${head}${body}<div id="ars-result" aria-live="polite"></div></div>`;
 }
 
+/** Tempat model 3D (js/view3d.js). Kanvasnya satu dan dipindahkan ke sini setiap kali layar digambar ulang. */
+const CARD_3D = '<section class="card a3d-card"><h3>Model 3D</h3><p class="muted small" style="margin-top:0">Model mengikuti rancangan Anda. Tekan <b>Uji rancangan</b> untuk melihat animasinya.</p><div id="a3d-slot"><p class="small muted">Memuat model 3D…</p></div></section>';
 const field = (f, label, v, attrs = '', unit = '') => `<label class="ars-f"><span>${label}</span><span class="ars-in"><input type="number" data-f="${f}" value="${esc(v)}" ${attrs}>${unit ? `<i>${unit}</i>` : ''}</span></label>`;
 const check = (f, label, v) => `<label class="ars-c"><input type="checkbox" data-f="${f}" ${v ? 'checked' : ''}><span>${label}</span></label>`;
 const select = (f, label, v, opts) => `<label class="ars-f"><span>${label}</span><select data-f="${f}">${opts.map(([k, t]) => `<option value="${esc(k)}" ${String(v) === String(k) ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>`;
@@ -238,9 +240,10 @@ function viewTapak(sc) {
     ['Perkerasan lain', sc.otherPavedNote],
   ];
   return `<div class="grid2 ars-work">
-    <section class="card"><h3>Rencana tapak</h3><p class="muted small" style="margin-top:0">Seret massa bangunan untuk memindahkan, seret titik di pojok kanan bawah untuk mengubah ukuran (kelipatan 0,5 m). Utara di atas, jalan di sisi selatan${sc.corner ? ' dan timur' : ''}.</p>
+    <div class="stack"><section class="card"><h3>Rencana tapak</h3><p class="muted small" style="margin-top:0">Seret massa bangunan untuk memindahkan, seret titik di pojok kanan bawah untuk mengubah ukuran (kelipatan 0,5 m). Utara di atas, jalan di sisi selatan${sc.corner ? ' dan timur' : ''}.</p>
       <div class="ars-svg" id="ars-svg"></div>
       <div class="kpis ars-live" id="ars-live"></div></section>
+      ${CARD_3D}</div>
     <aside class="stack">
       <section class="card"><h3>KRK dan brief</h3><table class="ars-krk">${krk.map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}</table><p class="small muted" style="margin-bottom:0">${esc(sc.notes)}</p></section>
       <section class="card"><h3>Hitung batas KRK</h3><div class="ars-fields">
@@ -264,6 +267,7 @@ function viewAkses(sc) {
   const sec = (t, body, extra = '') => `<section class="card"><h3>${t}</h3>${extra}<div class="ars-fields">${body}</div></section>`;
   return `<div class="grid2 ars-work">
     <div class="stack">
+      ${CARD_3D}
       <section class="card"><h3>Ram masuk</h3><p class="muted small" style="margin-top:0">Beda tinggi <b>${sc.rise} cm</b>, ram ${sc.outdoor ? 'di luar' : 'di dalam'} bangunan, ruang di depan teras <b>${fm(sc.space / 100)} m</b>. Gambar diperbarui saat Anda mengubah isian.</p>
         <div class="ars-svg" id="ars-ramp"></div></section>
       <section class="card"><h3>Denah toilet disabilitas</h3><div class="ars-svg ars-svg-sm" id="ars-wc"></div></section>
@@ -322,6 +326,7 @@ function viewHijau(sc) {
   const money = (p) => (sc.budget ? ` · Rp ${fm(p, 2)} jt/m²` : '');
   return `<div class="grid2 ars-work">
     <div class="stack">
+      ${CARD_3D}
       <section class="card"><h3>Denah massa dan fasad</h3><p class="muted small" style="margin-top:0">Garis biru adalah jendela (panjangnya sebanding WWR), garis kuning putus-putus adalah peneduh. Utara di atas. Gambar diperbarui saat Anda mengubah isian.</p>
         <div class="ars-svg" id="hj-svg"></div>
         <div class="kpis ars-live" id="hj-live"></div></section>
@@ -417,6 +422,21 @@ function drawAll() {
   else if (sc.kind === 'kebakaran') showKebakaran(tested() ? S.result.nilai : null);
   else if (sc.kind === 'hijau') drawHijau();
   else { drawRamp(); drawWc(); }
+  draw3d();
+}
+
+// Model 3D dimuat hanya saat sebuah soal dibuka (three.js sekitar 580 KB), jadi beranda tetap ringan.
+let view3d = null;
+const load3d = () => view3d || (view3d = import('./view3d.js').catch(() => { view3d = null; return null; }));
+/** Perbarui model 3D. Resolusi: modul penampil, atau null bila 3D tidak tersedia. */
+async function draw3d() {
+  const V = await load3d();
+  const slot = document.getElementById('a3d-slot');
+  if (!slot || S.screen !== 'play') return null;
+  if (!V) { slot.innerHTML = '<p class="small muted">Model 3D tidak bisa dimuat. Muat ulang halaman untuk mencoba lagi.</p>'; return null; }
+  const result = tested() ? S.result : null;
+  const heat = result && result.nilai && result.nilai.evakuasi.adaSumber ? petaKanvas(result.nilai) : null;
+  return V.show3d(slot, { scn: S.scn, design: draft(), result, heat }) ? V : null;
 }
 
 function drawTapak() {
@@ -573,17 +593,32 @@ function runTest() {
   submit(S.scn, design, res);
   drawAll();
   renderResult();
-  document.getElementById('ars-result').scrollIntoView({ behavior: 'smooth', block: 'start' });
-  if (res.passed) {
-    const { level, next, path } = levelInfo(S.scn);
-    celebrate({ level, total: res.total, last: !next, path: `Jalur ${path.name}`, trial: isTrial(S.scn) });
-  }
+  const scn = S.scn;
+  const still = () => S.result === res && S.scn === scn && S.screen === 'play'; // belum pindah layar atau menguji ulang
+  const finale = (scroll) => {
+    if (!still()) return;
+    if (scroll) document.getElementById('ars-result').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (res.passed) {
+      const { level, next, path } = levelInfo(scn);
+      celebrate({ level, total: res.total, last: !next, path: `Jalur ${path.name}`, trial: isTrial(scn) });
+    }
+  };
+  // animasi di model 3D dulu, lalu skor. Bila pemain menggulir sendiri selama animasi, layarnya tidak dipindahkan lagi.
+  draw3d().then((V) => {
+    if (!still()) return;
+    let moved = false;
+    const mark = () => { moved = true; };
+    const off = () => ['wheel', 'touchmove'].forEach((t) => window.removeEventListener(t, mark));
+    if (!V || !V.play3d((ok) => { off(); if (ok) finale(!moved); })) { finale(true); return; }
+    ['wheel', 'touchmove'].forEach((t) => window.addEventListener(t, mark, { passive: true }));
+    document.getElementById('a3d-slot').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  });
 }
 
 function changed() {
   save();
   if (S.result) { S.stale = true; renderResult(); }
-  if (SCENARIOS[S.scn].kind !== 'kebakaran') drawAll(); // editor kebakaran menggambar ulang denahnya sendiri
+  if (SCENARIOS[S.scn].kind !== 'kebakaran') drawAll(); else draw3d(); // editor kebakaran menggambar ulang denahnya sendiri
 }
 
 /* ---------------- Wall of Fame ---------------- */

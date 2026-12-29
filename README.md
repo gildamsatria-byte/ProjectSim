@@ -220,6 +220,18 @@ penanda bernomor yang bisa diketuk untuk melompat ke barisnya.
 - Acuan: ISO 19650-1, -2, dan -5, Lampiran Nasional UK (penamaan, status, revisi), IFC4 (ISO 16739-1) dan Pset_*Common,
   ISO 7817-1 (LOIN), Permen PUPR 22/PRT/M/2018, Permen PUPR 21/2021 (BGH). Kode proyek, perusahaan, dan isi EIR adalah contoh.
 
+## Model 3D ArsitekSim
+
+Setiap soal ArsitekSim menampilkan model 3D yang dibangun dari rancangan pemain dengan pembersih dan hitungan yang sama dengan
+mesin penilaian. Warna benar/salah (amplop sempadan, OTTV per fasad, peta jarak tempuh) baru tampil setelah diuji.
+
+- `arsitek/js/scenes3d.js`: model tiap jalur dan animasi "Uji rancangan" (massa naik lalu amplop, kursi roda mencoba ram, contoh
+  sampai 80 penghuni menuju eksit, matahari satu hari lalu hujan). Animasi evakuasi bersifat skematik: antrean di pintu tidak dihitung.
+- `arsitek/js/kit3d.js`: bahan, tekstur kanvas, penggabung geometri, dan benda pengisi. `arsitek/js/view3d.js`: kanvas, sudut pandang,
+  posisi matahari Jakarta, simpan gambar. Modul 3D dimuat saat soal dibuka, tidak di beranda.
+- Pemain dengan setelan "kurangi gerakan" langsung melihat skor tanpa animasi.
+- `assets/ars3d/*.jpg` (gambar kartu level) dibuat ulang dengan `node tools/render-arsitek.mjs` bila modelnya berubah.
+
 ## Proyek buatan pemain (`/proyek/`)
 
 Pemain yang sudah lulus Level 5 di jalur Project Sim mana pun bisa membuat proyek sendiri dari empat template (Gedung Level 1
