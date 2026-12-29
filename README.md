@@ -227,10 +227,23 @@ mesin penilaian. Warna benar/salah (amplop sempadan, OTTV per fasad, peta jarak 
 
 - `arsitek/js/scenes3d.js`: model tiap jalur dan animasi "Uji rancangan" (massa naik lalu amplop, kursi roda mencoba ram, contoh
   sampai 80 penghuni menuju eksit, matahari satu hari lalu hujan). Animasi evakuasi bersifat skematik: antrean di pintu tidak dihitung.
-- `arsitek/js/kit3d.js`: bahan, tekstur kanvas, penggabung geometri, dan benda pengisi. `arsitek/js/view3d.js`: kanvas, sudut pandang,
+- `arsitek/js/kit3d.js`: bahan, tekstur kanvas, penggabung geometri, dan benda pengisi. `arsitek/js/viewer3d.js` (dipakai juga oleh BIMSim): kanvas, sudut pandang,
   posisi matahari Jakarta, simpan gambar. Modul 3D dimuat saat soal dibuka, tidak di beranda.
 - Pemain dengan setelan "kurangi gerakan" langsung melihat skor tanpa animasi.
 - `assets/ars3d/*.jpg` (gambar kartu level) dibuat ulang dengan `node tools/render-arsitek.mjs` bila modelnya berubah.
+
+## Model 3D BIMSim
+
+Sepuluh level yang soalnya tentang bentuk dan letak memakai model 3D: kelas IFC (Modeller 1, 2, 6), review model (Modeller 3, 5 dan
+Coordinator 4), dan koordinasi clash (Coordinator 1, 2, 5, 7). Level penamaan, QC container, LOIN, BEP, TIDP/MIDP, dan alur CDE berisi
+keputusan dokumen, jadi sengaja tanpa 3D. Daftarnya ada di `bim/js/level3d.js`.
+
+- `bim/js/scenes3d.js`: bangunan dan elemen tiap level. Nomor penanda sama dengan nomor baris dan letaknya mengikuti `at` di `levels.js`.
+  `bim/js/kit-bim.js`: elemen bangunan dan MEP, warna disiplin, penanda, dan animasi. `bim/js/view3d.js`: penampil bersama.
+- Mengetuk nomor di model atau memilih baris menyorot elemennya. Benar/salah dan perbaikan baru tampil setelah "Periksa jawaban".
+- Animasi: kamera mendatangi tiap elemen; jawaban benar memperbaiki masalahnya (duct turun, elemen ganda hilang), yang salah tetap merah.
+  Rumah tipe 36 dirakit dari tampilan terurai, ruko diuji asap kebakaran, dan ruang operasi menampilkan aliran udara.
+- `assets/bim3d/*.jpg` (gambar kartu level) dibuat ulang dengan `node tools/render-bim.mjs` bila modelnya berubah.
 
 ## Proyek buatan pemain (`/proyek/`)
 
