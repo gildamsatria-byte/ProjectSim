@@ -1,1 +1,0 @@
-html,body{margin:0;padding:0;background:#fff}#slot{position:absolute;left:-3000px;top:0;width:960px}#grid{display:grid;grid-template-columns:repeat(3,640px);gap:0}#grid canvas{display:block;width:640px;height:360px}
