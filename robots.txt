@@ -14,7 +14,11 @@ Allow: /wall-of-fame
 Allow: /arsitek/wall-of-fame
 Allow: /bim/wall-of-fame
 Allow: /*?tantang=
-Allow: /assets/fonts/
+# Googlebot perlu JS, CSS, dan gambar untuk merender halaman depan (isinya dibangun JavaScript).
+Allow: /*.js$
+Allow: /*.css$
+Allow: /assets/
+Allow: /vendor/
 Allow: /favicon.svg
 Disallow: /
 
