@@ -1,4 +1,9 @@
 /* ArsitekSim: tambahan di atas css/style.css Project Sim (tema, kartu, tombol, Wall of Fame dipakai bersama) */
+/* Link kembali di bawah header; tidak ikut menempel saat digulir supaya layar HP tetap lega */
+.ars-back { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; width: 100%; max-width: 1180px; margin: 0 auto; padding: 14px 20px 0; font-size: 13px; color: var(--muted); }
+.ars-back a { color: var(--ink); text-decoration: none; border: 1px solid var(--glass-border, var(--line)); border-radius: 999px; padding: 6px 12px; white-space: nowrap; }
+.ars-back a:hover, .ars-back a:focus-visible { border-color: #8AB8FF; background: rgba(255, 255, 255, .08); }
+@media (max-width: 600px) { .ars-back { gap: 6px; } .ars-back span { flex: 1 1 100%; } .ars-back a { padding: 8px 11px; } }
 .ars-hero { position: relative; border-radius: 14px; overflow: hidden; padding: 28px 26px; border: 1px solid rgba(140, 185, 255, .45);
   background:
     linear-gradient(rgba(140, 185, 255, .10) 1px, transparent 1px) 0 0 / 24px 24px,
