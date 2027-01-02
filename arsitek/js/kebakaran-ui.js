@@ -141,7 +141,7 @@ if (typeof document !== 'undefined') {
     return '<p>Ringkasan angka yang dipakai penilaian. Coba kerjakan dulu tanpa membuka bagian ini.</p>' +
       '<table class="ks-tbl"><thead><tr><th>Faktor beban hunian</th><th class="n">m²/orang</th></tr></thead><tbody>' + fk + '</tbody></table>' +
       '<table class="ks-tbl"><thead><tr><th>Jarak tempuh maksimum</th><th class="n">Tanpa / dengan sprinkler</th></tr></thead><tbody>' +
-      '<tr><td>Bisnis (kantor)</td><td class="n">61 / 91 m</td></tr><tr><td>Pertemuan umum</td><td class="n">61 / 76 m</td></tr><tr><td>Pendidikan</td><td class="n">45 / 61 m</td></tr></tbody></table>' +
+      Object.keys(K.JARAK).map(function (k) { return '<tr><td>' + esc(K.JARAK_NAMA[k] || k) + '</td><td class="n">' + K.JARAK[k][0] + ' / ' + K.JARAK[k][1] + ' m</td></tr>'; }).join('') + '</tbody></table>' +
       '<ul><li>Jumlah eksit: 2 sampai 500 orang, 3 untuk 501 sampai 1.000 orang, 4 di atas 1.000 orang.</li>' +
       '<li>Lebar bersih tiap eksit minimal 91,5 cm. Kapasitas pintu 0,5 cm per orang.</li>' +
       '<li>Pintu yang melayani 50 orang atau lebih membuka ke arah evakuasi.</li>' +
@@ -290,7 +290,7 @@ export function petaKanvas(h) { return petaGambar(h.evakuasi.hasil.dist, h.batas
     // halangan
     (s.halangan || []).forEach(function (o) {
       h += '<rect x="' + o.x + '" y="' + o.y + '" width="' + o.w + '" height="' + o.h + '" fill="url(#ks-hatch)" class="ks-obs" stroke-width="' + 0.1 * k + '"/>';
-      h += '<text x="' + (o.x + o.w / 2) + '" y="' + (o.y + o.h / 2) + '" class="ks-olab" font-size="' + 0.95 * k + '">' + esc(o.label.split(':')[0]) + '</text>';
+      if (o.label) h += '<text x="' + (o.x + o.w / 2) + '" y="' + (o.y + o.h / 2) + '" class="ks-olab" font-size="' + 0.95 * k + '">' + esc(o.label.split(':')[0]) + '</text>';
     });
     // dinding dalam
     s.dinding.forEach(function (d) {

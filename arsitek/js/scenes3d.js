@@ -357,22 +357,69 @@ function furnish(k, s, r) {
   } else if (s.id === 'aula') {
     k.box('wood', 3.2, 0.05, 0.3, 26.8, 0.6, 3.7); k.box('dark', 14.6, 0.6, 2.6, 15.4, 1.7, 3.1); k.box('#8E2F3C|.9', 4, 0.6, 0.35, 26, 1.35, 0.5);
     for (let z = 7; z < 22; z += 0.95) for (let x = 3; x < 27.5; x += 0.62) if (Math.abs(x - 15) > 0.9 && Math.abs(z - 14.2) > 0.8) chair(x, z, 0, '#8E2F3C|.8');
-  } else {
+  } else if (s.id === 'sekolah') {
     const room = (x, z0, z1, up) => { for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { const z = up ? z0 + 2.1 + j * 1.25 : z1 - 2.1 - j * 1.25; desk(x + 1.5 + i * 1.65, z, 1.1, 0.5); chair(x + 1.5 + i * 1.65, z + (up ? 0.5 : -0.5), up ? 0 : Math.PI, '#E0A83A|.7'); } k.box('#1E5B45|.8', x + 1.6, 0.6, up ? z0 + 0.16 : z1 - 0.2, x + 5.6, 1.4, up ? z0 + 0.2 : z1 - 0.16); };
     for (let i = 0; i < 9; i++) room(i * 8, 0, 7.5, true);
     for (const x of [0, 8, 16, 40, 48, 56, 64]) room(x, 10.5, 18, false);
     for (const x of [27, 37]) for (const z of [13, 15]) k.box('#2F6FB5|.8', x - 1, 0.05, z - 0.3, x + 1, 0.5, z + 0.3);
     for (const x of [25, 39]) { k.cyl('white', x, 0.05, 11.6, 0.3, 0.45); k.ball('leafB', x, 1, 11.6, 0.5, 0.6); }
+  } else if (s.id === 'swalayan') {
+    const pallet = (x, z, c) => { k.box('wood', x - 0.6, 0.05, z - 0.5, x + 0.6, 0.2, z + 0.5); k.box(c, x - 0.55, 0.2, z - 0.45, x + 0.55, 1.3, z + 0.45); };
+    for (let x = 2; x < 44; x += 3.2) for (const z of [2, 5.2]) if (x < 9.5 || x > 12.5) pallet(x, z, ['#C9A46A|.9', '#8FB3C9|.9', '#D9D2C2|.9'][Math.floor(r() * 3)]);
+    desk(51, 3, 2, 0.9, true); chair(51, 2.1, Math.PI); k.box('grey', 54.6, 0.05, 0.4, 55.6, 1.9, 2.4);
+    for (const z of [12, 15, 18, 21]) { k.box('#2F8F5B|.6', 51, 0.05, z - 0.6, 54, 0.85, z + 0.6); for (let i = 0; i < 6; i++) k.ball(['red', 'yellow', 'leafB'][i % 3], 51.3 + i * 0.5, 0.95, z, 0.18); }
+    for (let x = 4; x < 52; x += 6) k.box('#2F6FB5|.6', x, 0.05, 29.6, x + 0.6, 0.9, 30.2);
+  } else if (s.id === 'rs') {
+    const bed = (x, z) => { k.box('white', x - 0.5, 0.5, z - 1, x + 0.5, 0.65, z + 1); k.box('#8FB3C9|.9', x - 0.5, 0.65, z - 1, x + 0.5, 0.72, z + 0.6); k.box('steel', x - 0.5, 0.05, z - 1, x - 0.44, 1, z - 0.94); k.box('steel', x + 0.44, 0.05, z - 1, x + 0.5, 1, z - 0.94); k.box('steel', x - 0.45, 0.05, z - 0.9, x + 0.45, 0.5, z + 0.9); };
+    for (let x = 0; x < 64; x += 8) { bed(x + 2, 4.5); bed(x + 5.8, 4.5); bed(x + 2, 19.5); bed(x + 5.8, 19.5); k.box('wood', x + 0.3, 0.05, 0.3, x + 1.1, 0.8, 1.1); k.box('wood', x + 0.3, 0.05, 22.9, x + 1.1, 0.8, 23.7); }
+    k.box('white', 64.5, 0.05, 3, 71.5, 0.9, 4.2); bed(68, 7); for (let i = 0; i < 4; i++) k.box('grey', 64.6 + i * 1.7, 0.05, 22.6, 65.8 + i * 1.7, 1.9, 23.6);
+    for (const x of [34, 36, 38]) chair(x, 11.2, Math.PI, '#E8E4DA|.8');
+  } else if (s.id === 'pabrik') {
+    for (let x = 1; x < 13; x += 2.4) for (const z of [1.5, 4.5]) { k.cyl('#5E7FA8|.9', x, 0.05, z, 0.5, 1.6); k.cyl('#C9A46A|.9', x + 1.1, 0.05, z + 0.6, 0.45, 1.2); }
+    for (let x = 51; x < 63.5; x += 2) for (const z of [1.5, 4.5]) k.box('#C9A46A|.9', x, 0.05, z - 0.7, x + 1.6, 1.2 + (x % 4 ? 0.5 : 0), z + 0.7);
+    k.box('#3E6E4A|.6', 26, 0.05, 26, 31, 1.8, 28.6); k.box('grey', 32, 0.05, 25.5, 35.4, 2.1, 26.2); k.box('#2E343C|.6', 26.5, 1.8, 26.5, 27.5, 2.6, 27.5);
+    for (let x = 38; x < 62; x += 3) k.box('#C9A46A|.9', x, 0.05, 27, x + 2, 1, 29);
+  } else if (s.id === 'mal') {
+    const shop = (x0, x1, z0, z1) => { const d2 = z1 > 20 ? 1 : -1, zc = d2 > 0 ? z0 + 1.2 : z1 - 1.2; k.box('wood', x0 + 1, 0.05, zc - 0.3, x1 - 1, 1, zc + 0.3); for (let x = x0 + 0.8; x < x1 - 0.8; x += 1.6) k.box(['#E0A83A|.8', '#2F6FB5|.8', '#8E2F3C|.8'][Math.floor(r() * 3)], x, 0.05, d2 > 0 ? z1 - 1 : z0 + 0.4, x + 1.2, 1.9, d2 > 0 ? z1 - 0.4 : z0 + 1); };
+    for (let x = 0; x < 40; x += 8) shop(x, x + 8, 0, 10);
+    for (let x = 0; x < 36; x += 9) shop(x, x + 9, 22, 32);
+    for (let x = 39; x < 59; x += 3) for (const z of [24.5, 27.5, 30.5]) { k.cyl('white', x, 0.05, z, 0.6, 0.75); for (let a = 0; a < 4; a++) chair(x + Math.cos(a * 1.57) * 0.9, z + Math.sin(a * 1.57) * 0.9, a * 1.57, '#E0A83A|.7'); }
+    k.box('wood', 42, 0.05, 0.5, 58, 0.6, 3); for (let z = 5; z < 15; z += 0.95) for (let x = 41.5; x < 59; x += 0.62) if (Math.abs(x - 50) > 0.8) chair(x, z, 0, '#8E2F3C|.8');
   }
+}
+/** Benda yang menghalangi jalan di denah kebakaran: inti bangunan, rak, kasir, lini jahit, meja, atau void. */
+function obstacle(room, k, o, H, W, r) {
+  const x0 = o.x, z0 = o.y, x1 = o.x + o.w, z1 = o.y + o.h, along = o.w >= o.h;
+  if (o.jenis === 'rak') {
+    k.box('grey', x0 + 0.5, 0.05, z0, x1 - 0.5, 2, z1);
+    for (const y of [0.2, 0.75, 1.3, 1.85]) { k.box('steel', x0, y, z0, x1, y + 0.04, z1); for (let z = z0 + 0.1; z < z1 - 0.3; z += 0.5) for (const sx of [x0 + 0.05, x1 - 0.35]) k.box(['#E0A83A|.8', '#2F6FB5|.8', '#C62828|.8', '#3E8E6E|.8', '#E8E4DA|.8'][Math.floor(r() * 5)], sx, y + 0.04, z, sx + 0.3, y + 0.38, z + 0.38); }
+  } else if (o.jenis === 'kasir') {
+    k.box('#2B3340|.5', x0, 0.05, z0, x1, 0.9, z1); k.box('steel', x0 + 0.2, 0.9, z0 + 0.2, x0 + 0.8, 0.95, z1 - 0.2); k.box('dark', x1 - 0.7, 0.9, z0 + 0.4, x1 - 0.3, 1.3, z0 + 0.5);
+  } else if (o.jenis === 'jahit') {
+    k.box('white', x0, 0.72, z0, x1, 0.78, z1); for (const x of [x0 + 0.1, x1 - 0.2]) k.box('grey', x, 0.05, z0 + 0.1, x + 0.1, 0.72, z1 - 0.1);
+    for (let x = x0 + 0.6; x < x1 - 0.4; x += 1.2) { k.box('#2E343C|.5', x - 0.25, 0.78, z0 + 0.3, x + 0.25, 1.1, z0 + 0.6); k.box('#5E7FA8|.9', x - 0.3, 0.78, z0 + 0.7, x + 0.3, 0.82, z1 - 0.1); }
+  } else if (o.jenis === 'potong' || o.jenis === 'meja') {
+    k.box(o.jenis === 'meja' ? 'white' : 'wood', x0, o.jenis === 'meja' ? 0.05 : 0.85, z0, x1, o.jenis === 'meja' ? 1.05 : 0.92, z1);
+    if (o.jenis === 'potong') for (const [x, z] of [[x0 + 0.1, z0 + 0.1], [x1 - 0.2, z0 + 0.1], [x0 + 0.1, z1 - 0.2], [x1 - 0.2, z1 - 0.2]]) k.box('grey', x, 0.05, z, x + 0.1, 0.85, z + 0.1);
+    else k.label(o.label, (x0 + x1) / 2, 2.2, (z0 + z1) / 2, W / 60);
+  } else if (o.jenis === 'void') {
+    room.box('dark', x0, 0.04, z0, x1, 0.06, z1); k.box('glass', x0, 0.06, z0, x1, 1.1, z0 + 0.04); k.box('glass', x0, 0.06, z1 - 0.04, x1, 1.1, z1); k.box('glass', x0, 0.06, z0, x0 + 0.04, 1.1, z1); k.box('glass', x1 - 0.04, 0.06, z0, x1, 1.1, z1);
+    k.hex('steel', [[x0 + 1, 0.06, z0 + 0.8], [x0 + 2.2, 0.06, z0 + 0.8], [x0 + 2.2, 0.06, z1 - 0.8], [x0 + 1, 0.06, z1 - 0.8], [x0 + 1, 0.06, z0 + 0.8], [x0 + 2.2, 0.06, z0 + 0.8], [x0 + 2.2, 1.6, z1 - 0.8], [x0 + 1, 1.6, z1 - 0.8]]);
+    k.label(o.label, (x0 + x1) / 2, 2.6, (z0 + z1) / 2, W / 60);
+  } else {
+    room.box('grey', x0, 0.05, z0, x1, H + 0.5, z1); room.box(TRIM, x0 - 0.01, H + 0.5, z0 - 0.01, x1 + 0.01, H + 0.55, z1 + 0.01);
+    if (o.label) room.label(o.label, (x0 + x1) / 2, H + 1.8, (z0 + z1) / 2, W / 50);
+  }
+  return along;
 }
 export function kebakaran(sc, d, R, heat) {
   const s = K.SKENARIO[sc.idx], W = s.W, D = s.H, r = rng(23), H = 1.5, gr = grids[sc.idx] || (grids[sc.idx] = K.buatGrid(s));
   const room = new Kit(), furn = new Kit(), mark = new Kit();
   const pintu = Array.isArray(d.pintu) ? d.pintu : [], apar = Array.isArray(d.apar) ? d.apar : [];
   room.box('paver', -3, 0, -3, W + 3, 0.03, D + 3);
-  room.box(s.id === 'kantor' ? 'carpet' : s.id === 'aula' ? 'wood' : 'tile', 0, 0, 0, W, 0.05, D);
+  room.box({ kantor: 'carpet', aula: 'wood', pabrik: 'concrete' }[s.id] || 'tile', 0, 0, 0, W, 0.05, D);
   s.dinding.forEach((w) => { const hz = w[1] === w[3]; wallRun(room, 'plaster', hz, hz ? w[1] : w[0], hz ? w[0] : w[1], hz ? w[2] : w[3], w[4] || [], 0.16, H); });
-  for (const o of s.halangan || []) { room.box('grey', o.x, 0.05, o.y, o.x + o.w, H + 0.5, o.y + o.h); room.box(TRIM, o.x - 0.01, H + 0.5, o.y - 0.01, o.x + o.w + 0.01, H + 0.55, o.y + o.h + 0.01); room.label('Inti: lift, tangga, toilet', o.x + o.w / 2, H + 1.8, o.y + o.h / 2, W / 50); }
+  for (const o of s.halangan || []) obstacle(room, furn, o, H, W, r);
   for (const e of ['N', 'S', 'W', 'E']) {
     const hz = e === 'N' || e === 'S', at = e === 'N' ? -0.12 : e === 'S' ? D + 0.12 : e === 'W' ? -0.12 : W + 0.12, L = hz ? W : D;
     wallRun(room, 'white', hz, at, -0.24, L + 0.24, pintu.filter((p) => p.sisi === e).map((p) => [p.pos - p.lebar / 200, p.pos + p.lebar / 200]), 0.24, H);

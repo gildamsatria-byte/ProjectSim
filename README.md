@@ -144,15 +144,31 @@ seperti simulasi kebakaran di Jalur Arsitek octonaut.id.
 | Tapak & Regulasi | 1 | Rumah tinggal 12 × 20 m | Hitung batas KRK, KDB, KLB, KDH, GSB, tinggi, kebutuhan luas, carport |
 | | 2 | Kantor kecil di kavling sudut 24 × 30 m | Dua GSB, parkir permukaan memakan daerah hijau, jumlah lantai optimal |
 | | 3 | Gedung kantor 40 × 50 m | Jarak bebas bertambah dengan tinggi, parkir permukaan vs basement (tanpa lapis berlebih) |
+| | 4 | Hotel bisnis di kavling sudut 30 × 40 m | Dua GSB dan jarak bebas yang melebar: 7 lantai tidak cukup, minimal 8 lantai, basement 1 lapis |
+| | 5 | Apartemen 45 × 60 m, KDH 30% | Jumlah lantai yang pas antara KDB, KLB 5, KDH tinggi, dan 2 lapis basement |
+| | 6 | Kantor di bawah KKOP 60 × 60 m | Tinggi dibatasi 6 lantai, basement 1 lapis, parkir permukaan wajib tetapi KDH tetap 20% |
+| | 7 | Menara campuran di kavling sudut CBD 50 × 70 m | Semua aturan sekaligus: dua GSB, jarak bebas melebar, KLB 9, 4 lapis basement + parkir permukaan |
 | Aksesibilitas | 1 | Klinik pratama, beda tinggi 45 cm | Ram (kemiringan, lebar, tepi pengaman, pegangan), pintu, toilet, parkir disabilitas |
 | | 2 | Kantor kecamatan, 90 cm, ruang 9 m | Bordes, ram berbalik, 2 toilet, koridor 2 kursi roda, tangga |
 | | 3 | Gedung pelayanan publik, 150 cm | Semua di atas, 180 parkir (tabel 3.3), jalur pemandu tunanetra |
+| | 4 | Stasiun komuter, ram dalam 120 cm | Ram di dalam bangunan (1:10), dua bordes di concourse 7 m, park and ride 300 mobil |
+| | 5 | Rumah sakit rujukan, 100 cm | Koridor brankar 240 cm, 6 toilet, 450 parkir |
+| | 6 | Gelanggang olahraga, 180 cm | 1.200 parkir (di atas 1.000 mobil: 22 lot), 8 toilet, ram panjang |
+| | 7 | Terminal bandara, 240 cm | Ram dilipat 4 lintasan di ruang 10 m, 2.500 parkir (35 lot), 12 toilet |
 | Keselamatan Kebakaran | 1 | Kantor sewa 64 × 24 m, inti di tengah | Beban hunian, jumlah dan lebar eksit, arah bukaan, jarak tempuh, pemisahan eksit, titik terjauh, APAR |
 | | 2 | Aula serbaguna 30 × 24 m, kursi lepas | Beban hunian tinggi: 3 eksit, lebar total, bukaan ke luar |
 | | 3 | Sekolah 72 × 18 m, bersprinkler | Bangunan panjang: letak eksit di ujung koridor menentukan jarak tempuh |
+| | 4 | Pasar swalayan 56 × 32 m | Beban hunian gabungan penjualan + gudang (497 orang, tepat di bawah 3 eksit), rak gondola, batas 46 m |
+| | 5 | Bangsal rawat inap RS 72 × 24 m | Perawatan kesehatan bersprinkler (61 m), eksit lebar di ujung koridor |
+| | 6 | Pabrik garmen 64 × 30 m | Industri umum, lini jahit memanjang, gudang tertutup, APAR menjangkau semua ruang |
+| | 7 | Mal 60 × 32 m dengan food court dan ruang serbaguna | Beban hunian tiga fungsi (1.150 orang): 4 eksit, lebar total, pemisahan |
 | Sustainability | 1 | Rumah tropis 12 × 8 m, 2 lantai | Orientasi, teritis (P/H), jendela timur/barat, cahaya alami, ventilasi silang 5%, warna, sumur resapan |
 | | 2 | Selubung kantor ber-AC 40 × 16 m | OTTV ≤ 35 W/m² per SNI 6389:2020, WWR < 30%, kaca, peneduh, dinding, anggaran fasad |
 | | 3 | Gedung kantor hijau (BGH) 8 lantai | OTTV, ruang terbuka hijau, air hujan (tangki + sumur), fixture hemat air, albedo atap, anggaran |
+| | 4 | Hotel dengan fasad timur-barat | Arah massa terkunci, kamar butuh jendela di timur dan barat: OTTV lewat kaca, peneduh, anggaran |
+| | 5 | Retrofit kantor lama 8 lantai | Dinding bata lama dipertahankan; kaca pengganti, WWR baru, fixture hemat air, anggaran terbatas |
+| | 6 | Rumah sakit hijau (BGH) | Perkerasan minimal 1.800 m², hujan 60 mm, taman, air hujan, fixture, anggaran |
+| | 7 | Kantor pusat 16 lantai (BGH) | Semua kriteria, fasad sangat luas, hujan 70 mm |
 
 - Mesin penilaian murni ada di `arsitek/js/engine.js`; tampilan di `arsitek/js/app.js` dan `arsitek/arsitek.css`.
 - Jalur Keselamatan Kebakaran dipindahkan dari simulasi kebakaran di octonaut.id: mesin jarak tempuh (grid 25 cm,
@@ -230,7 +246,7 @@ mesin penilaian. Warna benar/salah (amplop sempadan, OTTV per fasad, peta jarak 
 - `arsitek/js/kit3d.js`: bahan, tekstur kanvas, penggabung geometri, dan benda pengisi. `arsitek/js/view3d.js`: kanvas, sudut pandang,
   posisi matahari Jakarta, simpan gambar. Modul 3D dimuat saat soal dibuka, tidak di beranda.
 - Pemain dengan setelan "kurangi gerakan" langsung melihat skor tanpa animasi.
-- `assets/ars3d/*.jpg` (gambar kartu level) dibuat ulang dengan `node tools/render-arsitek.mjs` bila modelnya berubah.
+- `assets/ars3d/*.jpg` (gambar kartu level) dibuat ulang dengan `node tools/render-arsitek.mjs` bila modelnya berubah. Rancangan kartunya ada di `tools/ars-cards.js`.
 
 ## Proyek buatan pemain (`/proyek/`)
 

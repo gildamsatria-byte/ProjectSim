@@ -91,6 +91,56 @@ export const HIJAU = {
     envelope: true, fixtures: true, budget: 2300, fixtureCost: { standar: 0, hemat: 150, super: 420 }, tankPrice: 2.5,
     weights: { ottv: 15, wwr: 5, daylight: 10, color: 10, water: 10, green: 10, hitung: 5, rain: 10, budget: 25 },
     example: { orient: 'us', wwrU: 30, wwrS: 30, wwrT: 10, wwrB: 10, shU: 0.5, shS: 0.5, shT: 0.5, shB: 0.5, glass: 'warna', wall: 'ringan', color: 'putih-semi', roof: 'metal-putih', fixture: 'hemat', green: 900, rainV: 135, tank: 60, wells: 48 },
+  },  'ars-hijau4': {
+    kind: 'hijau',
+    title: 'Hotel dengan fasad menghadap barat',
+    short: 'Hotel 36 × 14 m, 6 lantai',
+    brief: 'Hotel 6 lantai berdenah 36 × 14 m di kavling Jakarta yang memanjang utara-selatan, jadi fasad panjangnya terpaksa menghadap timur dan barat. Setiap kamar ada di fasad panjang dan butuh jendela. Arah massa tidak bisa diubah: pakai WWR, kaca, peneduh, dinding, dan warna supaya OTTV tetap memenuhi SNI 6389:2020 dalam anggaran fasad.',
+    fungsi: 'Hotel',
+    L: 36, Wd: 14, floors: 6, floorH: 3.5, paved: 0, rainDepth: 0,
+    fixedOrient: 'tb', orientNote: 'Kavling memanjang utara-selatan, jadi fasad panjang menghadap timur dan barat.',
+    daylightSides: ['T', 'B'], daylightStrict: true,
+    daylightNote: 'Kamar hotel berjajar di kedua fasad panjang, jadi setiap kamar mendapat cahaya dan pemandangan dari timur atau barat. WWR fasad timur dan barat masing-masing minimal 20% supaya kamar tidak suram. Karena jendelanya harus ada di sisi yang paling panas, kaca dan peneduh yang bekerja keras.',
+    envelope: true, fixtures: false, site: null, budget: 800,
+    weights: { ottv: 25, wwr: 10, daylight: 25, shade: 10, color: 5, budget: 25 },
+    example: { orient: 'tb', wwrU: 10, wwrS: 10, wwrT: 25, wwrB: 25, shU: 0.5, shS: 0.5, shT: 0.5, shB: 0.5, glass: 'warna', wall: 'ringan', color: 'putih-semi' },
+  },
+  'ars-hijau5': {
+    kind: 'hijau',
+    title: 'Retrofit kantor lama',
+    short: 'Retrofit kantor 50 × 20 m, 8 lantai',
+    brief: 'Gedung kantor 8 lantai tahun 1990-an berdenah 50 × 20 m di Jakarta akan diremajakan. Fasadnya kaca bening tanpa peneduh dan dinding bata lama tetap dipertahankan. Dengan anggaran terbatas, pilih kaca pengganti, WWR baru (jendela boleh ditutup sebagian), peneduh, warna cat, dan fixture toilet supaya lulus OTTV dan kriteria hemat air.',
+    fungsi: 'Perkantoran (retrofit)',
+    L: 50, Wd: 20, floors: 8, floorH: 4, paved: 0, rainDepth: 0,
+    fixedOrient: 'us', orientNote: 'Gedung sudah berdiri dengan fasad panjang menghadap utara dan selatan.',
+    existingWall: 'bata',
+    envelope: true, fixtures: true, site: null, budget: 700, fixtureCost: { standar: 0, hemat: 120, super: 360 },
+    weights: { ottv: 25, wwr: 10, daylight: 15, color: 5, water: 15, budget: 30 },
+    example: { orient: 'us', wwrU: 25, wwrS: 25, wwrT: 10, wwrB: 10, shU: 0, shS: 0, shT: 0.5, shB: 0.5, glass: 'warna', wall: 'bata', color: 'putih-semi', fixture: 'hemat' },
+  },
+  'ars-hijau6': {
+    kind: 'hijau',
+    title: 'Rumah sakit hijau (BGH)',
+    short: 'RS 6 lantai, tapak 90 × 60 m',
+    brief: 'Rumah sakit 6 lantai berdenah 60 × 18 m di tapak 90 × 60 m, diajukan sebagai Bangunan Gedung Hijau. Rumah sakit butuh jalur ambulans dan parkir luas, jadi perkerasan paling sedikit 1.800 m², dan hujan rencana di kawasan ini 60 mm. Atur arah massa, selubung, taman, air hujan, fixture hemat air, dan warna atap dalam satu anggaran.',
+    fungsi: 'Rumah sakit (BGH)',
+    L: 60, Wd: 18, floors: 6, floorH: 4.2, rainDepth: 0.06,
+    site: { W: 90, D: 60, pavedMin: 1800 },
+    envelope: true, fixtures: true, budget: 2250, fixtureCost: { standar: 0, hemat: 180, super: 480 }, tankPrice: 2.5,
+    weights: { ottv: 15, wwr: 5, daylight: 10, orient: 5, shade: 5, color: 5, water: 5, green: 10, hitung: 5, rain: 10, budget: 25 },
+    example: { orient: 'us', wwrU: 20, wwrS: 20, wwrT: 10, wwrB: 10, shU: 0.5, shS: 0.5, shT: 0.5, shB: 0.5, glass: 'warna', wall: 'ringan', color: 'putih-semi', roof: 'metal-putih', fixture: 'hemat', green: 1100, rainV: 258, tank: 100, wells: 101 },
+  },
+  'ars-hijau7': {
+    kind: 'hijau',
+    title: 'Kantor pusat 16 lantai (BGH)',
+    short: 'Kantor 16 lantai, tapak 80 × 70 m',
+    brief: 'Kantor pusat 16 lantai berdenah 54 × 24 m di tapak 80 × 70 m, target Bangunan Gedung Hijau. Kawasan ini sering banjir, jadi hujan rencananya 70 mm. Fasadnya sangat luas, jadi setiap pilihan kaca dan peneduh langsung terasa di anggaran. Semua kriteria berlaku: orientasi, OTTV, WWR, cahaya alami, peneduh, warna, taman, air hujan, fixture hemat air, dan anggaran.',
+    fungsi: 'Perkantoran (BGH)',
+    L: 54, Wd: 24, floors: 16, floorH: 4, rainDepth: 0.07,
+    site: { W: 80, D: 70, pavedMin: 1400 },
+    envelope: true, fixtures: true, budget: 4400, fixtureCost: { standar: 0, hemat: 300, super: 800 }, tankPrice: 2.5,
+    weights: { ottv: 10, wwr: 5, daylight: 10, orient: 5, shade: 5, color: 5, water: 5, green: 10, hitung: 5, rain: 15, budget: 25 },
+    example: { orient: 'us', wwrU: 20, wwrS: 20, wwrT: 10, wwrB: 10, shU: 0.5, shS: 0.5, shT: 0.5, shB: 0.5, glass: 'warna', wall: 'ringan', color: 'putih-semi', roof: 'metal-putih', fixture: 'hemat', green: 1200, rainV: 308, tank: 100, wells: 133 },
   },
 };
 
@@ -98,14 +148,14 @@ const pick = (list, id, dflt) => list.find((o) => o.id === id) || list.find((o) 
 
 export function cleanHijau(sc, d) {
   d = d && typeof d === 'object' ? d : {};
-  const out = { orient: d.orient === 'tb' ? 'tb' : 'us' };
+  const out = { orient: sc.fixedOrient || (d.orient === 'tb' ? 'tb' : 'us') };
   for (const s of SIDES) {
     out['wwr' + s] = clamp(Math.round(num(d['wwr' + s], 20)), 0, 90);
     const v = num(d['sh' + s], 0);
     out['sh' + s] = SHADE.some((o) => o.v === v) ? v : 0;
   }
   out.glass = pick(GLASS, d.glass, 'bening').id;
-  out.wall = pick(WALL, d.wall, 'bata').id;
+  out.wall = sc.existingWall || pick(WALL, d.wall, 'bata').id;
   out.color = pick(COLOR, d.color, 'hitam').id;
   out.roof = pick(ROOF, d.roof, 'genteng-gelap').id;
   out.fixture = pick(FIXTURE, d.fixture, 'standar').id;
@@ -148,10 +198,9 @@ export function hijauNumbers(sc, d) {
   const capacity = d.wells * WELL.vol + tank;
   const fix = pick(FIXTURE, d.fixture);
   let costRain = 0, costFix = 0;
-  if (sc.site) {
-    costRain = d.wells * WELL.price + tank * sc.tankPrice;
-    costFix = (sc.fixtureCost && sc.fixtureCost[fix.id]) || 0;
-  }
+  if (sc.site) costRain = d.wells * WELL.price + tank * sc.tankPrice;
+  if (sc.fixtureCost) costFix = sc.fixtureCost[fix.id] || 0;
+  if (sc.existingWall) costWall = 0; // dinding lama dipertahankan, tidak dibeli lagi
   if (!sc.envelope) { costGlass = 0; costWall = 0; }
   const total = costGlass + costWall + costRain + costFix;
   return {
@@ -198,10 +247,10 @@ export function scoreHijau(sc, raw) {
 
   if (W.daylight) {
     if (sc.envelope) {
-      const lo = Math.min(n.F.U.wwr, n.F.S.wwr);
-      add('daylight', 'Pencahayaan alami', lo >= 0.2 - 1e-9 ? 1 : lo >= 0.1 - 1e-9 ? 0.4 : 0,
-        `WWR utara ${pct(n.F.U.wwr)}, selatan ${pct(n.F.S.wwr)}`, 'WWR utara dan selatan masing-masing ≥ 20%',
-        'Kantor butuh cahaya alami supaya lampu bisa dimatikan siang hari. Cahaya terbaik datang dari utara dan selatan karena cahayanya merata dan tidak menyilaukan. Menutup fasad memang menurunkan OTTV, tetapi menaikkan listrik lampu dan membuat ruang kerja suram.',
+      const ds = sc.daylightSides || ['U', 'S'], lo = Math.min(...ds.map((k) => n.F[k].wwr)), dn = ds.map((k) => SIDE_NAME[k]).join(' dan ');
+      add('daylight', 'Pencahayaan alami', lo >= 0.2 - 1e-9 ? 1 : lo >= 0.1 - 1e-9 && !sc.daylightStrict ? 0.4 : 0,
+        ds.map((k) => `WWR ${SIDE_NAME[k]} ${pct(n.F[k].wwr)}`).join(', '), `WWR ${dn} masing-masing ≥ 20%`,
+        sc.daylightNote || 'Kantor butuh cahaya alami supaya lampu bisa dimatikan siang hari. Cahaya terbaik datang dari utara dan selatan karena cahayanya merata dan tidak menyilaukan. Menutup fasad memang menurunkan OTTV, tetapi menaikkan listrik lampu dan membuat ruang kerja suram.',
         'SNI 03-2396-2001 (pencahayaan alami pada bangunan gedung)');
     } else {
       const need = n.floorArea * 0.1;
@@ -288,7 +337,7 @@ export function scoreHijau(sc, raw) {
     const B = sc.budget;
     add('budget', 'Anggaran', n.cost <= B + 1e-9 ? 1 : n.cost <= B * 1.1 ? 0.4 : 0,
       `Rp ${fm(n.cost, 0)} juta`, `≤ Rp ${fm(B, 0)} juta`,
-      `Fasad: kaca dan peneduh Rp ${fm(n.costGlass, 0)} juta, dinding Rp ${fm(n.costWall, 0)} juta${sc.site ? `; air hujan Rp ${fm(n.costRain, 0)} juta; fixture Rp ${fm(n.costFix, 0)} juta` : ''}. Kaca low-e dan peneduh dalam memang menurunkan OTTV, tetapi bila dipakai di semua fasad anggaran habis. Arsitek memilih kombinasi yang cukup, bukan yang paling mahal.`,
+      `Fasad: kaca dan peneduh Rp ${fm(n.costGlass, 0)} juta, dinding ${sc.existingWall ? 'lama dipertahankan (Rp 0)' : `Rp ${fm(n.costWall, 0)} juta`}${sc.site ? `; air hujan Rp ${fm(n.costRain, 0)} juta` : ''}${sc.fixtureCost ? `; fixture Rp ${fm(n.costFix, 0)} juta` : ''}. Kaca low-e dan peneduh dalam memang menurunkan OTTV, tetapi bila dipakai di semua fasad anggaran habis. Arsitek memilih kombinasi yang cukup, bukan yang paling mahal.`,
       'Brief proyek (anggaran); harga material contoh');
   }
 
