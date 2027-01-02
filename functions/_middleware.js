@@ -57,6 +57,11 @@ async function addDuelMeta(res, url) {
   return out;
 }
 
+// Halaman depan tiap jalur boleh diindeks mesin pencari, tetapi hanya di alamat bersihnya. Alamat level (?level=),
+// tantangan (?tantang=), dan halaman aplikasi lain tetap noindex lewat header.
+export const INDEXABLE = new Set(['/', '/index.html', '/arsitek/', '/arsitek/index.html', '/bim/', '/bim/index.html']);
+export const indexable = (url) => INDEXABLE.has(url.pathname) && !url.search;
+
 const isHtml = (res) => (res.headers.get('content-type') || '').toLowerCase().startsWith('text/html');
 
 export async function gate(request, env, nextFn) {
@@ -119,7 +124,8 @@ export async function gate(request, env, nextFn) {
 
   if (session || guest) {
     const res = method === 'GET' ? await addDuelMeta(await nextFn(), url) : await nextFn();
-    return withHeaders(isHtml(res) ? addNonceToInlineScripts(res, nonce) : res, { ...sec, 'cache-control': 'private, no-cache' });
+    const extra = isHtml(res) && !indexable(url) ? { 'x-robots-tag': 'noindex' } : {};
+    return withHeaders(isHtml(res) ? addNonceToInlineScripts(res, nonce) : res, { ...sec, 'cache-control': 'private, no-cache', ...extra });
   }
 
   // Main sebagai tamu dimatikan dan belum masuk. Navigasi halaman mendapat halaman login; permintaan lain langsung 401.
