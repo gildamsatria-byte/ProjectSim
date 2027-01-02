@@ -431,7 +431,7 @@ test('SEO: hanya halaman depan tiap jalur di alamat bersih yang boleh diindeks',
 test('SEO: robots.txt, sitemap, dan meta halaman depan selaras', async () => {
   const fs = await import('node:fs');
   const robots = fs.readFileSync(new URL('../robots.txt', import.meta.url), 'utf8');
-  for (const a of ['Allow: /$', 'Allow: /arsitek/$', 'Allow: /bim/$', 'Disallow: /']) assert.ok(robots.includes(a), a);
+  for (const a of ['Allow: /$', 'Allow: /arsitek/$', 'Allow: /bim/$', 'Allow: /*.js$', 'Allow: /*.css$', 'Allow: /assets/', 'Allow: /vendor/', 'Disallow: /']) assert.ok(robots.includes(a), a);
   const sm = fs.readFileSync(new URL('../sitemap.xml', import.meta.url), 'utf8');
   for (const [file, url] of [['../index.html', 'https://projectsim.octonaut.id/'], ['../arsitek/index.html', 'https://projectsim.octonaut.id/arsitek/'], ['../bim/index.html', 'https://projectsim.octonaut.id/bim/']]) {
     const html = fs.readFileSync(new URL(file, import.meta.url), 'utf8');
