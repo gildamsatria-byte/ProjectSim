@@ -1,7 +1,6 @@
 /* BIMSim: memakai gaya ArsitekSim (arsitek.css), ditambah tabel keputusan, denah penanda, dan pratinjau nama. */
 .bim-paths { grid-template-columns: 1fr; }
 .bim-ico { font-size: 26px; line-height: 1; }
-.ars-tile .bim-ico { display: block; margin: 2px 0 4px; }
 .brief-ico.bim-ico { margin-right: 8px; }
 .bim-work { align-items: start; }
 .bim-rows { display: flex; flex-direction: column; gap: 10px; }
@@ -36,3 +35,20 @@
 .bim-salah { margin: 6px 0; padding-left: 18px; font-size: 13.5px; }
 .bim-salah li { margin: 3px 0; }
 @media (max-width: 600px) { .bim-fields { padding-left: 0; } .bim-info dl { grid-template-columns: 1fr; } }
+
+/* model 3D: menempel di kiri saat baris jawaban digulir; di HP tampil di atas baris jawaban */
+.bim-work3d { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.bim-3d { position: sticky; top: 76px; }
+.bim-pick { display: flex; gap: 10px; align-items: center; margin-top: 10px; padding: 8px 10px; border-radius: 10px; background: rgba(243, 213, 155, .1); border: 1px solid rgba(243, 213, 155, .35); }
+.bim-pick > div { flex: 1 1 auto; min-width: 0; }
+.bim-pick .linkbtn, .bim-see { flex: 0 0 auto; white-space: nowrap; }
+.bim-see { display: none; font-size: 12.5px; }
+.bim-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 10px; }
+.bim-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.bim-legend i { width: 11px; height: 11px; border-radius: 3px; }
+.bim-2d { margin-top: 10px; font-size: 13.5px; }
+.bim-2d summary { cursor: pointer; color: var(--muted); }
+.bim-2d .bim-plan { margin-top: 8px; }
+.bim-tile-doc { display: grid; place-items: center; font-size: 34px; background: linear-gradient(160deg, #23376F, #16234D); }
+@media (max-width: 900px) { .bim-work3d { grid-template-columns: minmax(0, 1fr); } .bim-3d { position: static; } .bim-see { display: inline-flex; } }
+@media (max-height: 760px) and (min-width: 901px) { .bim-3d { top: 8px; } }

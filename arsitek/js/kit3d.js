@@ -60,15 +60,16 @@ const MATS = {
   zone: { c: '#3DD68C', r: 1, o: 0.24 }, zoneBad: { c: '#FF4D4D', r: 1, o: 0.32 }, zoneNeutral: { c: '#3D8BFF', r: 1, o: 0.35 },
 };
 const matCache = new Map();
-/** Bahan menurut nama, atau warna bebas '#rrggbb' (boleh diikuti |kekasaran|logam). 'roof:#hex' = genteng berwarna. */
+/** Bahan menurut nama, atau warna bebas '#rrggbb' (boleh diikuti |kekasaran|logam|transparansi|pendar). 'roof:#hex' = genteng berwarna. */
 export function mat(name) {
   let m = matCache.get(name);
   if (m) return m;
   let d = MATS[name];
   if (!d && name.startsWith('roof:')) d = { c: name.slice(5), t: 'roof', r: 0.8 };
-  if (!d) { const [c, r, me] = name.split('|'); d = { c, r: r ? Number(r) : 0.8, m: me ? Number(me) : 0 }; }
+  if (!d) { const [c, r, me, o, e] = name.split('|'); d = { c, r: r ? Number(r) : 0.8, m: me ? Number(me) : 0, o: Number(o) || 0, e: Number(e) || 0 }; }
   m = new T.MeshStandardMaterial({ color: d.c || '#ffffff', roughness: d.r == null ? 0.85 : d.r, metalness: d.m || 0, map: d.t ? tex(d.t) : null });
   if (d.o) { m.transparent = true; m.opacity = d.o; m.depthWrite = false; }
+  if (d.e) { m.emissive.set(d.c); m.emissiveIntensity = d.e; }
   matCache.set(name, m);
   return m;
 }

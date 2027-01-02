@@ -5,6 +5,7 @@ import {
   SCENARIOS, PATHS, ALL_SCNS, PASS_SCORE, score, levelInfo, isUnlocked, isPassed, summarizeLevels,
   ACHIEVEMENTS, achievementById, achievementsFor, colsOf, colActive, clean,
 } from './engine.js';
+import { LEVEL_3D, DISIPLIN } from './level3d.js';
 import * as cloud from '/js/cloud.js';
 import { loginUrl, cloudState, guestOpen, queue } from '/js/guest.js';
 import { celebrate } from '/js/celebrate.js';
@@ -125,7 +126,7 @@ function render() {
   tick();
   renderTop();
   if (S.screen === 'fame') app.innerHTML = viewFame();
-  else if (S.screen === 'play' && S.scn) { app.innerHTML = viewPlay(); renderResult(); }
+  else if (S.screen === 'play' && S.scn) { app.innerHTML = viewPlay(); renderResult(); draw3d(); }
   else app.innerHTML = viewHome();
   window.scrollTo({ top: 0 });
 }
@@ -176,7 +177,7 @@ function viewHome() {
     const pass = isPassed(k, lv);
     const stat = !ok ? `<span class="tile-lock">🔒 ${guest() ? 'Masuk untuk membuka' : `Skor ${PASS_SCORE} di Level ${n - 1}`}</span>` : l && l.best >= 0 ? `<span class="tile-score ${pass ? 'pass' : ''}">${pass ? '✓ Lulus' : 'Belum lulus'} · terbaik ${l.best}</span>` : '<span class="tile-score">Belum dimainkan</span>';
     return `<button class="ars-tile ${ok ? '' : 'is-locked'}" data-action="play" data-scn="${k}" ${ok ? '' : 'aria-disabled="true"'} aria-label="${ok ? 'Mainkan' : 'Terkunci:'} Level ${n} ${esc(sc.title)}">
-      <span class="tile-badge">Level ${n}</span><span class="tile-ico bim-ico">${sc.icon}</span><span class="ars-tile-t">${esc(sc.title)}</span><span class="muted small">${esc(KIND_NAME[sc.kind])} · ${esc(sc.short)}</span>${stat}</button>`;
+      ${has3d(k) ? `<img class="ars-tile-img" src="/assets/bim3d/${k}.jpg" alt="" width="480" height="270" loading="lazy">` : `<span class="ars-tile-img bim-tile-doc" aria-hidden="true">${sc.icon}</span>`}<span class="tile-badge">Level ${n}</span><span class="ars-tile-t">${esc(sc.title)}</span><span class="muted small">${esc(KIND_NAME[sc.kind])} · ${esc(sc.short)}</span>${stat}</button>`;
   };
   const pathCard = (p) => {
     const done = p.scns.filter((k) => isPassed(k, lv)).length;
@@ -207,6 +208,8 @@ function namePreview(sc, v) {
   return `<code class="bim-name">${esc(sc.naming.proyek)}-${esc(sc.naming.pembuat)}-${part('vol')}-${part('lvl')}-${part('tipe')}-${part('peran')}-000${esc(String(sc.rows.findIndex((r) => r.id === v._id) + 1))}</code>`;
 }
 
+const has3d = (scn) => LEVEL_3D.includes(scn);
+
 function rowMark(row) {
   if (!S.result || S.stale) return '';
   const R = S.result;
@@ -223,7 +226,7 @@ function rowHtml(sc, row, i) {
   }).join('');
   const filled = colsOf(sc, row).filter((c) => colActive(sc, c, v)).every((c) => v[c.f]);
   return `<div class="bim-row ${filled ? 'done' : ''} ${S.focus === row.id ? 'focus' : ''}" id="row-${row.id}" data-action="focus" data-row="${row.id}">
-    <div class="bim-rh"><span class="bim-no">${i + 1}</span><div><b>${esc(row.name)}</b>${row.meta ? `<div class="muted small">${esc(row.meta)}</div>` : ''}${sc.kind === 'naming' ? namePreview(sc, { ...v, _id: row.id }) : ''}</div>${rowMark(row)}</div>
+    <div class="bim-rh"><span class="bim-no">${i + 1}</span><div><b>${esc(row.name)}</b>${row.meta ? `<div class="muted small">${esc(row.meta)}</div>` : ''}${sc.kind === 'naming' ? namePreview(sc, { ...v, _id: row.id }) : ''}</div>${has3d(S.scn) ? `<button type="button" class="linkbtn bim-see" data-action="see" data-row="${row.id}" aria-label="Lihat nomor ${i + 1} di model 3D">Lihat 3D</button>` : ''}${rowMark(row)}</div>
     <div class="bim-fields">${fields}</div></div>`;
 }
 
@@ -245,14 +248,39 @@ function planSvg(sc) {
 
 const TASK = {
   ifc: 'Tetapkan kelas IFC dan properti yang diminta EIR untuk setiap elemen.',
-  review: 'Tandai setiap elemen: tidak ada masalah, atau jenis masalahnya. Ketuk nomor di denah untuk melompat ke elemennya.',
+  review: 'Tandai setiap elemen: tidak ada masalah, atau jenis masalahnya. Lokasinya ada di model 3D.',
   naming: 'Lengkapi kode nama setiap file. Pratinjau nama tampil di bawah judul file.',
   qc: 'Putuskan setiap container. Bila ditolak atau ditahan, pilih alasannya.',
   cde: 'Setujui atau tolak setiap permintaan. Bila ditolak, pilih alasannya.',
-  clash: 'Pilah setiap clash. Untuk clash asli, tunjuk tim yang memperbaiki' + ' dan prioritasnya bila diminta. Ketuk nomor di denah untuk melompat ke clash-nya.',
+  clash: 'Pilah setiap clash. Untuk clash asli, tunjuk tim yang memperbaiki' + ' dan prioritasnya bila diminta. Lokasinya ada di model 3D.',
   bep: 'Pilih isi BEP yang paling sesuai EIR untuk setiap butir.',
   midp: 'Tentukan deliverable mana yang masuk jadwal, siapa penyusunnya, dan di milestone mana. Ingat urutan: informasi yang dipakai harus siap lebih dulu.',
 };
+
+/** Keterangan elemen yang sedang disorot di model, dengan tombol ke barisnya. */
+function pickHtml() {
+  const sc = SCENARIOS[S.scn], i = sc.rows.findIndex((r) => r.id === S.focus);
+  if (i < 0) return '';
+  const r = sc.rows[i];
+  return `<div class="bim-pick"><span class="bim-no">${i + 1}</span><div><b>${esc(r.name)}</b>${r.meta ? `<div class="muted small">${esc(r.meta)}</div>` : ''}</div><button type="button" class="linkbtn" data-action="to-row" data-row="${r.id}">Ke jawaban</button></div>`;
+}
+
+// Model 3D dimuat hanya saat level yang memakainya dibuka (three.js sekitar 580 KB), jadi beranda tetap ringan.
+let view3d = null;
+const load3d = () => view3d || (view3d = import('./view3d.js').catch(() => { view3d = null; return null; }));
+/** Perbarui model 3D; focus = arahkan kamera ke elemen yang dipilih. Hasil: modul penampil, atau null bila tidak ada. */
+async function draw3d(focus = false) {
+  if (!has3d(S.scn)) return null;
+  const V = await load3d();
+  const slot = document.getElementById('a3d-slot');
+  if (!slot || S.screen !== 'play' || !has3d(S.scn)) return null;
+  const plan2d = () => { const p = document.getElementById('bim-2d'); if (p) p.open = true; };
+  if (!V) { slot.innerHTML = '<p class="small muted">Model 3D tidak bisa dimuat. Muat ulang halaman untuk mencoba lagi. Soal tetap bisa dikerjakan dari keterangan tiap baris.</p>'; plan2d(); return null; }
+  const ok = V.show3d(slot, { scn: S.scn, design: draft(), result: S.stale ? null : S.result, focus: S.focus, onPick: (id) => { S.focus = id; refreshPlay(); draw3d(true); } });
+  if (!ok) { plan2d(); return null; }
+  if (focus && S.focus) V.focus3d(S.focus);
+  return V;
+}
 
 function viewPlay() {
   const sc = SCENARIOS[S.scn];
@@ -263,13 +291,18 @@ function viewPlay() {
   const head = `<section class="card ars-brief"><div class="row"><span class="pill">${path.icon} ${esc(path.name)} · Level ${level}</span><span class="pill gray">${esc(KIND_NAME[sc.kind])}</span>${targetPill(S.scn)}<span class="spacer"></span><button class="btn ghost" data-action="home">Kembali ke menu</button></div>
     <h2 class="ars-brief-h" style="margin:10px 0 4px"><span class="brief-ico bim-ico">${sc.icon}</span>${esc(sc.title)}</h2><p style="margin:0">${esc(sc.brief)}</p></section>`;
   const info = sc.info && sc.info.length ? `<section class="card bim-info"><h3>Ketentuan proyek</h3><dl>${sc.info.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl></section>` : '';
-  const plan = sc.plan ? `<section class="card"><h3>Denah ${sc.kind === 'clash' ? 'lokasi clash' : 'lokasi temuan'}</h3><div class="ars-svg bim-plan" id="bim-plan">${planSvg(sc)}</div><p class="muted small" style="margin:6px 0 0">Penanda abu-abu belum diputuskan. ${sc.kind === 'clash' ? 'Merah: clash asli.' : 'Merah: ditandai bermasalah.'}</p></section>` : '';
-  const side = `<div class="stack">${info}${plan}</div>`;
+  const d3 = has3d(S.scn);
+  const planBody = sc.plan ? `<div class="ars-svg bim-plan" id="bim-plan">${planSvg(sc)}</div><p class="muted small" style="margin:6px 0 0">Penanda abu-abu belum diputuskan. ${sc.kind === 'clash' ? 'Merah: clash asli.' : 'Merah: ditandai bermasalah.'}</p>` : '';
+  const planName = `Denah ${sc.kind === 'clash' ? 'lokasi clash' : 'lokasi temuan'}`;
+  const plan = planBody && !d3 ? `<section class="card"><h3>${planName}</h3>${planBody}</section>` : '';
+  const legend = sc.kind === 'clash' ? `<div class="bim-legend small muted">${DISIPLIN.map(([c, t]) => `<span><i style="background:${c}"></i>${t}</span>`).join('')}</div>` : '';
+  const card3d = d3 ? `<section class="card a3d-card bim-3d"><h3>Model 3D</h3><p class="muted small" style="margin-top:0">Ketuk nomor di model, atau pilih barisnya, untuk menyorot elemennya. Tekan <b>Periksa jawaban</b> untuk melihat animasi pemeriksaannya.</p><div id="a3d-slot"><p class="small muted">Memuat model 3D…</p></div><div id="bim-pick">${pickHtml()}</div>${legend}${planBody ? `<details class="bim-2d" id="bim-2d"><summary>${planName} (2D)</summary>${planBody}</details>` : ''}</section>` : '';
+  const side = `<div class="stack">${d3 ? '' : info}${plan}</div>`;
   const table = `<section class="card"><div class="row"><h3 style="margin:0">Keputusan Anda</h3><span class="spacer"></span><span class="pill" id="bim-count">${filled} dari ${total} terisi</span></div>
     <p class="muted small">${esc(TASK[sc.kind])}</p>
     <div class="bim-rows" id="bim-rows">${sc.rows.map((r, i) => rowHtml(sc, r, i)).join('')}</div>
     <div class="row" style="margin-top:12px"><button class="btn" data-action="test">Periksa jawaban</button><button class="btn ghost" data-action="reset">Ulang dari awal</button><span class="spacer"></span><span class="muted small">Ambang lulus ${PASS_SCORE}</span></div></section>`;
-  return `<div class="stack">${Duel.opens(S.scn) ? duelTop('') : ''}${head}<div class="ars-work bim-work">${table}${side}</div><div id="ars-result" aria-live="polite"></div></div>`;
+  return `<div class="stack">${Duel.opens(S.scn) ? duelTop('') : ''}${head}${d3 ? `<div class="bim-work3d">${card3d}<div class="stack">${info}${table}</div></div>` : `<div class="ars-work bim-work">${table}${side}</div>`}<div id="ars-result" aria-live="polite"></div></div>`;
 }
 
 function refreshPlay(rowId) {
@@ -284,6 +317,8 @@ function refreshPlay(rowId) {
   }
   const plan = document.getElementById('bim-plan');
   if (plan && sc.plan) plan.innerHTML = planSvg(sc);
+  const pick = document.getElementById('bim-pick');
+  if (pick) pick.innerHTML = pickHtml();
   const cnt = document.getElementById('bim-count');
   if (cnt) cnt.textContent = `${sc.rows.filter((r) => colsOf(sc, r).filter((c) => colActive(sc, c, d[r.id])).every((c) => d[r.id][c.f])).length} dari ${sc.rows.length} terisi`;
 }
@@ -329,11 +364,28 @@ function runTest() {
   renderResult();
   const empty = sc.rows.length - sc.rows.filter((r) => colsOf(sc, r).filter((c) => colActive(sc, c, design[r.id])).every((c) => design[r.id][c.f])).length;
   if (empty) alertNote(`${empty} baris belum lengkap dan dihitung salah.`);
-  document.getElementById('ars-result').scrollIntoView({ behavior: 'smooth', block: 'start' });
-  if (res.passed) {
-    const { level, next, path } = levelInfo(S.scn);
-    celebrate({ level, total: res.total, last: !next, path: `Peran ${path.name}`, trial: isTrial(S.scn) });
-  }
+  const scn = S.scn;
+  const still = () => S.result === res && !S.stale && S.scn === scn && S.screen === 'play'; // belum pindah layar atau memeriksa ulang
+  const finale = (scroll) => {
+    if (!still()) return;
+    if (scroll) document.getElementById('ars-result').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (res.passed) {
+      const { level, next, path } = levelInfo(scn);
+      celebrate({ level, total: res.total, last: !next, path: `Peran ${path.name}`, trial: isTrial(scn) });
+    }
+  };
+  if (!has3d(scn)) { finale(true); return; }
+  // animasi pemeriksaan di model 3D dulu, lalu skor. Bila pemain menggulir sendiri selama animasi, layarnya tidak dipindahkan lagi.
+  S.focus = null; refreshPlay();
+  draw3d().then((V) => {
+    if (!still()) return;
+    let moved = false;
+    const mark = () => { moved = true; };
+    const off = () => ['wheel', 'touchmove'].forEach((t) => window.removeEventListener(t, mark));
+    if (!V || !V.play3d((ok) => { off(); if (ok) finale(!moved); })) { finale(true); return; }
+    ['wheel', 'touchmove'].forEach((t) => window.addEventListener(t, mark, { passive: true }));
+    document.getElementById('a3d-slot').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  });
 }
 
 /* ---------------- Wall of Fame ---------------- */
@@ -425,11 +477,18 @@ document.addEventListener('click', (e) => {
     S.screen = 'play'; S.scn = scn; S.result = null; S.stale = false; S.sent = null; S.focus = null; render();
   } else if (a === 'test') runTest();
   else if (a === 'reset') { L.drafts[S.scn] = clean(SCENARIOS[S.scn], {}); L.times[S.scn] = 0; save(); S.result = null; S.focus = null; render(); }
-  else if (a === 'focus') {
+  else if (a === 'to-row') { const el = document.getElementById('row-' + b.dataset.row); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+  else if (a === 'see') {
+    S.focus = b.dataset.row;
+    refreshPlay();
+    draw3d(true);
+    document.getElementById('a3d-slot').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  } else if (a === 'focus') {
     const id = b.dataset.row;
     const fromPlan = !!b.closest('svg');
     S.focus = id;
     refreshPlay();
+    draw3d(true);
     if (fromPlan) { const el = document.getElementById('row-' + id); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
   }
 });
@@ -459,6 +518,7 @@ document.addEventListener('change', (e) => {
   if (S.result) { S.stale = true; renderResult(); }
   refreshPlay(id);
   refreshPlay(); // penanda denah dan hitungan baris
+  draw3d(true);
 });
 
 /* ---------------- mulai ---------------- */
