@@ -220,7 +220,7 @@ function viewPlay() {
 const CARD_3D = '<section class="card a3d-card"><h3>Model 3D</h3><p class="muted small" style="margin-top:0">Model mengikuti rancangan Anda. Tekan <b>Uji rancangan</b> untuk melihat animasinya.</p><div id="a3d-slot"><p class="small muted">Memuat model 3D…</p></div></section>';
 const field = (f, label, v, attrs = '', unit = '') => `<label class="ars-f"><span>${label}</span><span class="ars-in"><input type="number" data-f="${f}" value="${esc(v)}" ${attrs}>${unit ? `<i>${unit}</i>` : ''}</span></label>`;
 const check = (f, label, v) => `<label class="ars-c"><input type="checkbox" data-f="${f}" ${v ? 'checked' : ''}><span>${label}</span></label>`;
-const select = (f, label, v, opts) => `<label class="ars-f"><span>${label}</span><select data-f="${f}">${opts.map(([k, t]) => `<option value="${esc(k)}" ${String(v) === String(k) ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>`;
+const select = (f, label, v, opts, attrs = '') => `<label class="ars-f"><span>${label}</span><select data-f="${f}" ${attrs}>${opts.map(([k, t]) => `<option value="${esc(k)}" ${String(v) === String(k) ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>`;
 
 function viewTapak(sc) {
   const d = draft();
@@ -268,14 +268,14 @@ function viewAkses(sc) {
   return `<div class="grid2 ars-work">
     <div class="stack">
       ${CARD_3D}
-      <section class="card"><h3>Ram masuk</h3><p class="muted small" style="margin-top:0">Beda tinggi <b>${sc.rise} cm</b>, ram ${sc.outdoor ? 'di luar' : 'di dalam'} bangunan, ruang di depan teras <b>${fm(sc.space / 100)} m</b>. Gambar diperbarui saat Anda mengubah isian.</p>
+      <section class="card"><h3>Ram masuk</h3><p class="muted small" style="margin-top:0">Beda tinggi <b>${sc.rise} cm</b>, ram ${sc.outdoor ? 'di luar' : 'di dalam'} bangunan, ruang ${esc(sc.spaceName || 'di depan teras')} <b>${fm(sc.space / 100)} m</b>. Gambar diperbarui saat Anda mengubah isian.</p>
         <div class="ars-svg" id="ars-ramp"></div></section>
       <section class="card"><h3>Denah toilet disabilitas</h3><div class="ars-svg ars-svg-sm" id="ars-wc"></div></section>
     </div>
     <aside class="stack">
       <section class="card"><h3>Brief</h3><table class="ars-krk">
         <tr><th>Beda tinggi lantai</th><td>${sc.rise} cm</td></tr>
-        <tr><th>Ruang untuk ram</th><td>${fm(sc.space / 100)} m di depan teras</td></tr>
+        <tr><th>Ruang untuk ram</th><td>${fm(sc.space / 100)} m ${esc(sc.spaceName || 'di depan teras')}</td></tr>
         <tr><th>Kelompok toilet</th><td>${sc.toiletGroups}</td></tr>
         <tr><th>Total parkir mobil</th><td>${sc.totalParking}</td></tr>
         ${sc.corridor ? `<tr><th>Koridor</th><td>${esc(sc.corridor.label)}</td></tr>` : ''}
@@ -320,7 +320,8 @@ function viewHijau(sc) {
     ...(sc.site ? [['Tapak', `${sc.site.W} × ${sc.site.D} m = ${fm(sc.site.W * sc.site.D, 0)} m², jalan dan parkir min. ${fm(sc.site.pavedMin, 0)} m²`]] : sc.paved ? [['Perkerasan halaman', `${fm(sc.paved, 0)} m²`]] : []),
     ...(sc.rainDepth ? [['Hujan rencana', `${fm(sc.rainDepth * 1000, 0)} mm dari atap dan perkerasan`]] : []),
     ...(sc.envelope ? [['Batas OTTV', `${OTTV_MAX} W/m²`]] : []),
-    ...(sc.budget ? [['Anggaran', `Rp ${fm(sc.budget, 0)} juta${sc.site ? ' (fasad, air hujan, fixture)' : ' (fasad)'}`]] : []),
+    ...(sc.existingWall ? [['Kondisi lama', 'Dinding bata diplester 15 cm dipertahankan; kaca dan peneduh boleh diganti']] : []),
+    ...(sc.budget ? [['Anggaran', `Rp ${fm(sc.budget, 0)} juta${sc.site ? ' (fasad, air hujan, fixture)' : sc.fixtureCost ? ' (kaca, peneduh, fixture)' : ' (fasad)'}`]] : []),
   ];
   const side = (s) => `<div class="hj-side"><b>Fasad ${SIDE_NAME[s]}</b>${field('wwr' + s, 'WWR', d['wwr' + s], 'min="0" max="90" step="1"', '%')}${select('sh' + s, 'Peneduh', d['sh' + s], SHADE.map((o) => [o.v, sc.budget ? `${o.label}${o.price ? ` · Rp ${fm(o.price, 2)} jt/m² kaca` : ''}` : o.label]))}</div>`;
   const money = (p) => (sc.budget ? ` · Rp ${fm(p, 2)} jt/m²` : '');
@@ -334,13 +335,13 @@ function viewHijau(sc) {
     </div>
     <aside class="stack hj-form">
       <section class="card"><h3>Brief</h3><table class="ars-krk">${rows.map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}</table></section>
-      ${sec('Massa', select('orient', 'Fasad panjang menghadap', d.orient, [['us', 'Utara dan selatan'], ['tb', 'Timur dan barat']]))}
+      ${sec('Massa', select('orient', 'Fasad panjang menghadap', sc.fixedOrient || d.orient, [['us', 'Utara dan selatan'], ['tb', 'Timur dan barat']], sc.fixedOrient ? 'disabled' : ''), sc.fixedOrient ? `<p class="small muted" style="margin-top:0">${esc(sc.orientNote || 'Arah massa sudah ditentukan.')}</p>` : '')}
       ${sec('Jendela dan peneduh', SIDES.map(side).join(''))}
-      ${sec(sc.envelope ? 'Material selubung' : 'Warna', `${sc.envelope ? select('glass', 'Kaca', d.glass, opt(GLASS, (o) => `${o.label} (SC ${fm(o.sc, 2)}, Uf ${fm(o.u)})${money(o.price)}`)) + select('wall', 'Dinding', d.wall, opt(WALL, (o) => `${o.label} (Uw ${fm(o.u)}, ${o.mass} kg/m²)${money(o.price)}`)) : ''}
+      ${sec(sc.envelope ? 'Material selubung' : 'Warna', `${sc.envelope ? select('glass', 'Kaca', d.glass, opt(GLASS, (o) => `${o.label} (SC ${fm(o.sc, 2)}, Uf ${fm(o.u)})${money(o.price)}`)) + select('wall', sc.existingWall ? 'Dinding (lama, dipertahankan)' : 'Dinding', sc.existingWall || d.wall, opt(WALL, (o) => `${o.label} (Uw ${fm(o.u)}, ${o.mass} kg/m²)${sc.existingWall ? '' : money(o.price)}`), sc.existingWall ? 'disabled' : '') : ''}
         ${select('color', 'Cat dinding luar', d.color, opt(COLOR, (o) => `${o.label} (α ${fm(o.a, 2)})`))}
         ${sc.envelope && !sc.site ? '' : select('roof', 'Penutup atap', d.roof, opt(ROOF, (o) => `${o.label} (albedo ${fm(o.albedo, 2)})`))}`)}
       ${sc.weights.vent ? sec('Ventilasi alami', `${field('vent', 'Luas bukaan ventilasi', d.vent, 'min="0" step="0.5"', 'm²')}${check('cross', 'Bukaan di dua sisi berseberangan (ventilasi silang)', d.cross)}`) : ''}
-      ${sc.site ? sec('Tapak dan air bersih', `${field('green', 'Taman (ruang terbuka hijau)', d.green, 'min="0" step="10"', 'm²')}${select('fixture', 'Fixture sanitasi', d.fixture, opt(FIXTURE, (o) => `${o.label}${sc.fixtureCost[o.id] ? ` · Rp ${fm(sc.fixtureCost[o.id], 0)} jt` : ''}`))}`) : ''}
+      ${sc.site || sc.fixtures ? sec(sc.site ? 'Tapak dan air bersih' : 'Air bersih', `${sc.site ? field('green', 'Taman (ruang terbuka hijau)', d.green, 'min="0" step="10"', 'm²') : ''}${sc.fixtures ? select('fixture', 'Fixture sanitasi', d.fixture, opt(FIXTURE, (o) => `${o.label}${sc.fixtureCost && sc.fixtureCost[o.id] ? ` · Rp ${fm(sc.fixtureCost[o.id], 0)} jt` : ''}`)) : ''}`) : ''}
       ${sc.rainDepth ? sec('Air hujan', `${field('rainV', 'Volume hujan rencana yang harus dikelola', d.rainV, 'min="0" step="0.1"', 'm³')}
         ${field('wells', `Sumur resapan Ø ${WELL.dia} m, dalam ${WELL.depth} m${sc.site ? ` · Rp ${WELL.price} jt` : ''}`, d.wells, 'min="0" step="1"', 'buah')}
         ${sc.site ? field('tank', `Tangki air hujan · Rp ${fm(sc.tankPrice, 1)} jt/m³`, d.tank, 'min="0" step="1"', 'm³') : ''}`) : ''}

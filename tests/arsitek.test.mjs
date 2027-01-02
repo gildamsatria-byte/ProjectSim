@@ -23,9 +23,9 @@ function expert(scn) {
   return d;
 }
 
-test('empat jalur, masing-masing 3 level, semua kode level berawalan ars-', () => {
+test('empat jalur, masing-masing 7 level, semua kode level berawalan ars-', () => {
   assert.deepEqual(A.PATHS.map((p) => p.id), ['tapak', 'akses', 'api', 'hijau']);
-  assert.deepEqual(A.PATHS.map((p) => p.scns.length), [3, 3, 3, 3]);
+  assert.deepEqual(A.PATHS.map((p) => p.scns.length), [7, 7, 7, 7]);
   for (const k of A.ALL_SCNS) assert.ok(k.startsWith('ars-'), k);
   for (const a of A.ACHIEVEMENTS) assert.ok(a.id.startsWith('ars-'), a.id);
 });
@@ -84,7 +84,7 @@ test('aksesibilitas: tabel parkir disabilitas, kemiringan, bordes, dan ram berba
 
 test('kebakaran: penilaian sama dengan simulasi lama, input dari browser dibersihkan', () => {
   const K = A.KEBAKARAN;
-  for (const k of ['ars-api1', 'ars-api2', 'ars-api3']) {
+  for (const k of A.PATHS.find((p) => p.id === 'api').scns) {
     const r = A.score(k, expert(k));
     assert.equal(r.total, 100, k);
     assert.equal(r.kriteria.length, 8);
@@ -150,6 +150,59 @@ test('sustainability rumah: ventilasi, sumur resapan, dan orientasi', () => {
   assert.equal(c.orient, 'us'); assert.equal(c.wwrU, 90); assert.equal(c.shU, 0); assert.equal(c.glass, 'bening'); assert.equal(c.wells, 0);
   const r = A.score('ars-hijau2', expert('ars-hijau2'));
   assert.ok(A.achievementsFor('ars-hijau2', r, {}).includes('ars-ottv'));
+});
+
+test('level 4 sampai 7: rancangan level sebelumnya tidak cukup, dan tiap level punya tantangan baru', () => {
+  // menyalin jawaban level sebelumnya di jalur yang sama tidak lulus
+  for (const p of A.PATHS) for (let i = 3; i < 7; i++) {
+    const k = p.scns[i], prev = p.scns[i - 1];
+    if (A.SCENARIOS[k].kind === 'kebakaran') continue; // denah berbeda, pintu lama tidak bisa dipakai ulang
+    const copy = expert(prev);
+    if (A.SCENARIOS[k].kind === 'tapak') { copy.kdbArea = expert(k).kdbArea; copy.klbArea = expert(k).klbArea; }
+    assert.ok(!A.score(k, copy).passed, `${k} lulus dengan rancangan ${prev}: ${A.score(k, copy).total}`);
+  }
+  // tapak 4: 7 lantai tidak cukup luas di dalam amplop yang menyempit
+  const t4 = A.SCENARIOS['ars-tapak4'], e7 = A.envelope(t4, 7);
+  assert.ok((e7.x1 - e7.x0) * (e7.y1 - e7.y0) * 7 < t4.gfaMin);
+  // tapak 6: KKOP membatasi 6 lantai, basement hanya satu lapis sehingga parkir permukaan wajib
+  assert.equal(A.score('ars-tapak6', { ...expert('ars-tapak6'), floors: 7 }).kriteria.find((c) => c.id === 'tinggi').poin, 0);
+  assert.equal(A.cleanTapak(A.SCENARIOS['ars-tapak6'], { basement: 3 }).basement, 1);
+  assert.ok(A.score('ars-tapak6', { ...expert('ars-tapak6'), surface: 0 }).kriteria.find((c) => c.id === 'parkir').poin < 10);
+  // tapak 7: parkir 4 basement saja tidak cukup untuk menara penuh
+  assert.ok(A.score('ars-tapak7', { ...expert('ars-tapak7'), surface: 0 }).kriteria.find((c) => c.id === 'parkir').poin < 10);
+  // akses 4: ram di dalam bangunan boleh 1:10, lurus tidak muat di concourse 7 m
+  assert.equal(A.score('ars-akses4', expert('ars-akses4')).kriteria.find((c) => c.id === 'slope').poin, 10);
+  assert.equal(A.score('ars-akses4', { ...expert('ars-akses4'), layout: 'lurus' }).kriteria.find((c) => c.id === 'fit').poin, 0);
+  // akses 5: koridor rumah sakit harus muat brankar (240 cm), 190 cm tidak cukup
+  assert.ok(A.score('ars-akses5', { ...expert('ars-akses5'), corridor: 190 }).kriteria.find((c) => c.id === 'corridor').poin < 15);
+  // akses 6 dan 7: tabel parkir disabilitas di atas 1.000 mobil
+  assert.equal(A.disabledStalls(A.SCENARIOS['ars-akses6'].totalParking), 22);
+  assert.equal(A.disabledStalls(A.SCENARIOS['ars-akses7'].totalParking), 35);
+  // kebakaran: beban hunian gabungan dan batas jarak per fungsi
+  const K = A.KEBAKARAN, S = (id) => K.SKENARIO.find((x) => x.id === id);
+  assert.equal(K.bebanHunian(S('swalayan')), 497);              // 1.344/2,8 + 448/27,9, tepat di bawah batas 3 eksit
+  assert.equal(K.eksitPerlu(K.bebanHunian(S('mal'))), 4);       // toko + food court + serbaguna > 1.000 orang
+  assert.equal(K.batasJarak(S('swalayan')), 46);
+  assert.equal(K.batasJarak(S('rs')), 61);
+  const mal3 = A.score('ars-api7', { ...expert('ars-api7'), pintu: S('mal').contoh.pintu.slice(0, 3) });
+  assert.ok(mal3.kriteria.find((c) => c.id === 'jumlah').poin < 10);
+  // sustainability 4: arah massa terkunci timur-barat, kamar butuh jendela di fasad panjang
+  assert.equal(A.cleanHijau(A.SCENARIOS['ars-hijau4'], { orient: 'us' }).orient, 'tb');
+  assert.equal(A.score('ars-hijau4', { ...expert('ars-hijau4'), wwrT: 10, wwrB: 10 }).kriteria.find((c) => c.id === 'daylight').poin, 0);
+  // sustainability 5: dinding lama dipertahankan dan tidak masuk biaya
+  const h5 = A.SCENARIOS['ars-hijau5'], n5 = A.hijauNumbers(h5, A.cleanHijau(h5, { ...h5.example, wall: 'panel' }));
+  assert.equal(n5.wall.id, 'bata'); assert.equal(n5.costWall, 0); assert.ok(n5.costFix > 0);
+  // sustainability 6 dan 7: hitungan air hujan mengikuti hujan rencana dan taman
+  for (const k of ['ars-hijau6', 'ars-hijau7']) {
+    const sc = A.SCENARIOS[k], n = A.hijauNumbers(sc, A.cleanHijau(sc, sc.example));
+    assert.ok(Math.abs(n.rainNeed - (sc.site.W * sc.site.D - sc.example.green) * sc.rainDepth) < 1e-9, k);
+  }
+  // material termahal di semua fasad tetap tidak lulus karena anggaran
+  for (const k of ['ars-hijau4', 'ars-hijau6', 'ars-hijau7']) assert.ok(!A.score(k, { ...expert(k), glass: 'lowe', shU: 1, shS: 1, shT: 1, shB: 1, wall: 'panel' }).passed, k);
+});
+
+test('level baru tetap cepat dinilai di server', () => {
+  for (const k of A.ALL_SCNS) { const t = performance.now(); A.score(k, expert(k)); assert.ok(performance.now() - t < 400, k); }
 });
 
 /* ---------------- API ---------------- */

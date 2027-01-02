@@ -1,7 +1,7 @@
 // Mesin penilaian ArsitekSim. Modul murni (tanpa DOM): dipakai browser untuk menilai dan menggambar,
 // dan dipakai server (functions/api) untuk menghitung ulang skor sebelum dicatat ke Wall of Fame.
 //
-// Empat jalur, masing-masing 3 level:
+// Empat jalur, masing-masing 7 level:
 //   Tapak & Regulasi  : menata massa bangunan di kavling supaya KDB, KLB, KDH, GSB, jarak bebas, tinggi, dan parkir
 //                       memenuhi KRK, sambil memenuhi kebutuhan luas klien.
 //   Keselamatan Kebakaran : beban hunian, pintu eksit, jarak tempuh, dan APAR pada denah kantor, aula, dan sekolah
@@ -83,6 +83,70 @@ const TAPAK = {
     basementMax: 3, ktb: 0.65, basementStallArea: 30,
     notes: 'Jarak bebas samping dan belakang 4 m untuk bangunan sampai 4 lantai, ditambah 0,5 m untuk setiap lantai di atas lantai 4. Basement boleh sampai KTB 65% luas lahan; setiap mobil di basement butuh 30 m² termasuk ram dan sirkulasi. Luas basement parkir tidak dihitung dalam KLB.',
     example: { x: 7, y: 7, w: 26, d: 30, floors: 8, surface: 20, basement: 1 },
+  },
+  'ars-tapak4': {
+    kind: 'tapak',
+    title: 'Hotel bisnis di kavling sudut',
+    short: 'Hotel sudut 30 × 40 m',
+    brief: 'Jaringan hotel ingin hotel bisnis paling sedikit 4.000 m² di kavling sudut 30 × 40 m di Bandung. Kavling sudut berarti dua GSB, dan jarak bebas samping serta belakang bertambah dengan tinggi bangunan. Tamu hotel jarang membawa mobil, tetapi parkir tetap harus cukup.',
+    fungsi: 'Hotel',
+    W: 30, D: 40, corner: true,
+    kdb: 0.6, klb: 4, kdh: 0.15,
+    gsb: 8, gsbSide: 5, side: 3, rear: 3, sideRule: { base: 3, from: 4, step: 0.5 },
+    maxFloors: 10, floorH: 3.5,
+    gfaMin: 4000,
+    parkRatio: 200, parkFixed: 0, stallArea: 25, otherPaved: 120, otherPavedNote: 'drop-off lobi dan jalan masuk 120 m²',
+    basementMax: 2, ktb: 0.7, basementStallArea: 30,
+    notes: 'Jalan utama di selatan (GSB 8 m) dan jalan samping di timur (GSB 5 m). Jarak bebas barat dan utara 3 m untuk bangunan sampai 4 lantai, ditambah 0,5 m setiap lantai di atas lantai 4. Parkir 1 mobil per 200 m² luas lantai. Basement boleh sampai KTB 70%, 30 m² per mobil, dan tidak dihitung dalam KLB.',
+    example: { x: 5, y: 5, w: 20, d: 27, floors: 8, surface: 0, basement: 1 },
+  },
+  'ars-tapak5': {
+    kind: 'tapak',
+    title: 'Apartemen menengah dengan KDH tinggi',
+    short: 'Apartemen 45 × 60 m',
+    brief: 'Pengembang di Surabaya ingin apartemen paling sedikit 11.000 m² di lahan 45 × 60 m. Kawasan ini resapan air, jadi KDH 30%, dan KLB dibatasi 5. Makin tinggi bangunan makin lebar jarak bebasnya, jadi cari jumlah lantai yang pas antara luas tapak, KDH, dan KLB.',
+    fungsi: 'Hunian apartemen',
+    W: 45, D: 60, corner: false,
+    kdb: 0.4, klb: 5, kdh: 0.3,
+    gsb: 10, gsbSide: 0, side: 5, rear: 5, sideRule: { base: 5, from: 4, step: 0.5 },
+    maxFloors: 16, floorH: 3.2,
+    gfaMin: 11000,
+    parkRatio: 150, parkFixed: 0, stallArea: 25, otherPaved: 250, otherPavedNote: 'drop-off, jalan masuk, dan ram basement 250 m²',
+    basementMax: 3, ktb: 0.7, basementStallArea: 30,
+    notes: 'Jarak bebas samping dan belakang 5 m untuk bangunan sampai 4 lantai, ditambah 0,5 m setiap lantai di atas lantai 4. Parkir 1 mobil per 150 m² luas lantai. Satu lapis basement (KTB 70%, 30 m² per mobil) memuat 63 mobil dan tidak dihitung dalam KLB. Parkir permukaan mengurangi daerah hijau.',
+    example: { x: 9, y: 9, w: 27, d: 40, floors: 12, surface: 0, basement: 2 },
+  },
+  'ars-tapak6': {
+    kind: 'tapak',
+    title: 'Kantor di bawah jalur pesawat (KKOP)',
+    short: 'Kantor KKOP 60 × 60 m',
+    brief: 'Perusahaan logistik ingin kantor paling sedikit 9.000 m² di lahan 60 × 60 m dekat bandara di Tangerang. Kawasan Keselamatan Operasi Penerbangan (KKOP) membatasi tinggi bangunan 27 m, dan muka air tanah yang tinggi membuat basement hanya boleh satu lapis. Parkir yang tidak muat di basement harus di permukaan, padahal KDH tetap 20%.',
+    fungsi: 'Perkantoran',
+    W: 60, D: 60, corner: false,
+    kdb: 0.55, klb: 2.6, kdh: 0.2,
+    gsb: 10, gsbSide: 0, side: 5, rear: 5, sideRule: null,
+    maxFloors: 6, floorH: 4.5,
+    gfaMin: 9000,
+    parkRatio: 100, parkFixed: 0, stallArea: 25, otherPaved: 200, otherPavedNote: 'jalan masuk, drop-off, dan ram basement 200 m²',
+    basementMax: 1, ktb: 0.5, basementStallArea: 30,
+    notes: 'Batas KKOP 27 m dengan tinggi lantai 4,5 m berarti paling banyak 6 lantai. Basement paling banyak 1 lapis dengan KTB 50% (60 mobil, 30 m² per mobil). Parkir 1 mobil per 100 m² luas lantai, 25 m² per mobil di permukaan.',
+    example: { x: 10, y: 8, w: 40, d: 38, floors: 6, surface: 32, basement: 1 },
+  },
+  'ars-tapak7': {
+    kind: 'tapak',
+    title: 'Menara campuran di kavling sudut CBD',
+    short: 'Menara sudut 50 × 70 m',
+    brief: 'Pengembang di Jakarta ingin menara campuran (kantor dan ritel) paling sedikit 30.000 m² di kavling sudut 50 × 70 m. Semua aturan berlaku sekaligus: dua GSB, jarak bebas yang melebar dengan tinggi, KLB 9, KDH 20%, dan kebutuhan parkir besar yang hampir menghabiskan empat lapis basement.',
+    fungsi: 'Campuran (kantor dan ritel)',
+    W: 50, D: 70, corner: true,
+    kdb: 0.5, klb: 9, kdh: 0.2,
+    gsb: 12, gsbSide: 8, side: 6, rear: 6, sideRule: { base: 6, from: 8, step: 0.25 },
+    maxFloors: 32, floorH: 4,
+    gfaMin: 30000,
+    parkRatio: 80, parkFixed: 0, stallArea: 25, otherPaved: 300, otherPavedNote: 'drop-off, jalan masuk, bongkar muat, dan ram basement 300 m²',
+    basementMax: 4, ktb: 0.8, basementStallArea: 30,
+    notes: 'Jalan utama di selatan (GSB 12 m) dan jalan samping di timur (GSB 8 m). Jarak bebas barat dan utara 6 m sampai 8 lantai, ditambah 0,25 m setiap lantai di atas lantai 8. Parkir 1 mobil per 80 m² luas lantai. Satu lapis basement (KTB 80%, 30 m² per mobil) memuat 93 mobil, paling banyak 4 lapis.',
+    example: { x: 9, y: 9, w: 33, d: 47, floors: 20, surface: 16, basement: 4 },
   },
 };
 
@@ -288,6 +352,49 @@ const AKSES = {
     parkOptions: [{ id: 'lobi', label: 'Kantong parkir di samping drop-off', dist: 20 }, { id: 'plaza', label: 'Tepi plaza', dist: 55 }, { id: 'gedung', label: 'Gedung parkir di belakang', dist: 120 }],
     weights: { slope: 10, width: 5, bordes: 10, fit: 10, rail: 5, door: 5, toilet: 15, park: 15, corridor: 5, stairs: 5, guide: 15 },
     example: { slope: 12, width: 150, curb: true, bordes: 2, layout: 'balik', rail: true, door: 120, wcW: 170, wcD: 230, wcDoor: 90, wcOpen: 'luar', grab: true, sink: 75, wcCount: 4, parkCount: 6, parkW: 370, parkAt: 'lobi', corridor: 200, riser: 16, tread: 30, stairRail: true, guideLine: true, guideWarn: true, guideColor: true },
+  },  'ars-akses4': {
+    kind: 'akses',
+    title: 'Stasiun kereta komuter',
+    short: 'Stasiun, ram dalam 120 cm',
+    brief: 'Stasiun kereta komuter dengan peron +120 cm dari lantai concourse. Ram dibuat di dalam bangunan, di ruang concourse selebar 7 m antara gerbang tiket dan peron. Dua kelompok toilet, halaman parkir park and ride 300 mobil, dan penumpang tunanetra perlu dipandu dari pintu masuk ke peron.',
+    rise: 120, outdoor: false, space: 700, spaceName: 'di concourse', toiletGroups: 2, totalParking: 300,
+    corridor: { need: 'dua', label: 'dua pengguna kursi roda berpapasan di lorong gerbang tiket' }, stairs: true, guide: true,
+    parkOptions: [{ id: 'gerbang', label: 'Di depan pintu masuk stasiun', dist: 25 }, { id: 'tengah', label: 'Tengah halaman park and ride', dist: 80 }, { id: 'ujung', label: 'Ujung halaman dekat jalan raya', dist: 150 }],
+    weights: { slope: 10, width: 5, bordes: 10, fit: 10, rail: 5, door: 5, toilet: 15, park: 15, corridor: 5, stairs: 5, guide: 15 },
+    example: { slope: 10, width: 150, curb: true, bordes: 2, bordesLen: 150, layout: 'balik', rail: true, door: 120, wcW: 160, wcD: 230, wcDoor: 90, wcOpen: 'geser', grab: true, sink: 75, wcCount: 2, parkCount: 7, parkW: 370, parkAt: 'gerbang', corridor: 190, riser: 17, tread: 30, stairRail: true, guideLine: true, guideWarn: true, guideColor: true },
+  },
+  'ars-akses5': {
+    kind: 'akses',
+    title: 'Rumah sakit rujukan',
+    short: 'Rumah sakit, 100 cm',
+    brief: 'Rumah sakit rujukan tiga lantai dengan lobi +100 cm dari halaman. Ruang di depan lobi hanya 8 m karena ada jalur ambulans. Pasien dipindahkan dengan brankar, jadi koridor harus muat brankar dan kursi roda berpapasan. Ada 6 kelompok toilet dan halaman parkir 450 mobil.',
+    rise: 100, outdoor: true, space: 800, toiletGroups: 6, totalParking: 450,
+    corridor: { need: 'dua', min: 240, label: 'brankar dan kursi roda berpapasan', acuan: 'Pedoman Teknis Bangunan Rumah Sakit (Kementerian Kesehatan), lebar koridor minimal 2,4 m' }, stairs: true, guide: true,
+    parkOptions: [{ id: 'samping', label: 'Kantong parkir di samping lobi', dist: 30 }, { id: 'igd', label: 'Dekat IGD di sisi timur', dist: 75 }, { id: 'gedung', label: 'Gedung parkir di belakang', dist: 140 }],
+    weights: { slope: 10, width: 5, bordes: 10, fit: 10, rail: 5, door: 5, toilet: 15, park: 15, corridor: 15, stairs: 5, guide: 5 },
+    example: { slope: 12, width: 150, curb: true, bordes: 2, bordesLen: 120, layout: 'balik', rail: true, door: 120, wcW: 170, wcD: 230, wcDoor: 90, wcOpen: 'luar', grab: true, sink: 75, wcCount: 6, parkCount: 9, parkW: 370, parkAt: 'samping', corridor: 240, riser: 16, tread: 30, stairRail: true, guideLine: true, guideWarn: true, guideColor: true },
+  },
+  'ars-akses6': {
+    kind: 'akses',
+    title: 'Gelanggang olahraga kota',
+    short: 'GOR, 180 cm',
+    brief: 'Gelanggang olahraga kota dengan lantai tribun bawah +180 cm dari plaza. Ruang plaza di depan pintu masuk 12 m. Pada pertandingan besar ada 8 kelompok toilet yang dibuka dan halaman parkir 1.200 mobil. Pengunjung tunanetra perlu dipandu dari drop-off ke pintu masuk.',
+    rise: 180, outdoor: true, space: 1200, toiletGroups: 8, totalParking: 1200,
+    corridor: { need: 'dua', label: 'dua pengguna kursi roda berpapasan di selasar tribun' }, stairs: true, guide: true,
+    parkOptions: [{ id: 'plaza', label: 'Kantong parkir di tepi plaza', dist: 45 }, { id: 'utara', label: 'Halaman utara dekat loket', dist: 110 }, { id: 'luar', label: 'Lapangan parkir di luar pagar', dist: 260 }],
+    weights: { slope: 10, width: 5, bordes: 10, fit: 10, rail: 5, door: 5, toilet: 15, park: 25, corridor: 5, stairs: 5, guide: 5 },
+    example: { slope: 12, width: 150, curb: true, bordes: 2, bordesLen: 150, layout: 'balik', rail: true, door: 180, wcW: 170, wcD: 230, wcDoor: 90, wcOpen: 'luar', grab: true, sink: 75, wcCount: 8, parkCount: 22, parkW: 370, parkAt: 'plaza', corridor: 200, riser: 16, tread: 30, stairRail: true, guideLine: true, guideWarn: true, guideColor: true },
+  },
+  'ars-akses7': {
+    kind: 'akses',
+    title: 'Terminal bandara',
+    short: 'Terminal bandara, 240 cm',
+    brief: 'Terminal penumpang bandara dengan lantai keberangkatan +240 cm dari plaza kedatangan. Ruang di depan pintu 10 m, jadi ram panjang harus dilipat beberapa kali. Ada 12 kelompok toilet, parkir 2.500 mobil, dan penumpang tunanetra dipandu dari drop-off sampai pintu terminal.',
+    rise: 240, outdoor: true, space: 1000, toiletGroups: 12, totalParking: 2500,
+    corridor: { need: 'dua', label: 'dua pengguna kursi roda berpapasan di koridor keberangkatan' }, stairs: true, guide: true,
+    parkOptions: [{ id: 'dropoff', label: 'Lajur parkir khusus di depan drop-off', dist: 35 }, { id: 'gedung', label: 'Gedung parkir di seberang jalan', dist: 180 }, { id: 'inap', label: 'Parkir inap jarak jauh', dist: 600 }],
+    weights: { slope: 10, width: 5, bordes: 10, fit: 10, rail: 5, door: 5, toilet: 15, park: 15, corridor: 5, stairs: 5, guide: 15 },
+    example: { slope: 12, width: 150, curb: true, bordes: 3, bordesLen: 150, layout: 'balik', rail: true, door: 200, wcW: 170, wcD: 230, wcDoor: 90, wcOpen: 'luar', grab: true, sink: 75, wcCount: 12, parkCount: 35, parkW: 370, parkAt: 'dropoff', corridor: 200, riser: 16, tread: 30, stairRail: true, guideLine: true, guideWarn: true, guideColor: true },
   },
 };
 
@@ -366,7 +473,7 @@ function scoreAkses(sc, raw) {
 
   add('fit', 'Ram muat di lahan', g.used <= sc.space ? 1 : 0,
     Number.isFinite(g.used) ? `${fm(g.used, 0)} cm, ${d.layout === 'balik' ? 'berbalik (U)' : 'lurus'}` : 'ram berbalik butuh minimal 1 bordes di belokan',
-    `≤ ${fm(sc.space, 0)} cm ruang di depan teras`,
+    `≤ ${fm(sc.space, 0)} cm ruang ${sc.spaceName || 'di depan teras'}`,
     `Ram lurus memakai panjang lintasan total + bordes + permukaan datar awal dan akhir 2 × 120 cm. Ram berbalik (U) memakai satu lintasan + bordes balik + 120 cm, tetapi butuh minimal satu bordes di belokan dan lebar dua kali lipat.`,
     acuan2 + ' butir B.2; brief tapak');
 
@@ -399,11 +506,11 @@ function scoreAkses(sc, raw) {
     acuan3 + ' butir 15 (tempat parkir) dan tabel 3.3');
 
   if (sc.corridor) {
-    const need = sc.corridor.need === 'dua' ? S.corr2 : S.corr1p;
+    const need = sc.corridor.min || (sc.corridor.need === 'dua' ? S.corr2 : S.corr1p);
     add('corridor', 'Lebar koridor', d.corridor >= need ? 1 : d.corridor >= S.corr1p ? 0.4 : 0,
       `${fm(d.corridor, 0)} cm`, `≥ ${need} cm untuk ${sc.corridor.label}`,
-      'Lebar efektif koridor minimal 92 cm untuk satu kursi roda, 152 cm untuk satu kursi roda dan satu pejalan kaki, dan 184 cm untuk dua kursi roda berpapasan (204 cm bila ada railing).',
-      acuan2 + ' butir A.3 (koridor)');
+      'Lebar efektif koridor minimal 92 cm untuk satu kursi roda, 152 cm untuk satu kursi roda dan satu pejalan kaki, dan 184 cm untuk dua kursi roda berpapasan (204 cm bila ada railing).' + (sc.corridor.min ? ` Di bangunan ini koridor juga dilalui brankar, jadi lebarnya minimal ${fm(sc.corridor.min / 100, 1)} m.` : ''),
+      acuan2 + ' butir A.3 (koridor)' + (sc.corridor.acuan ? '; ' + sc.corridor.acuan : ''));
   }
 
   if (sc.stairs) {
@@ -435,7 +542,10 @@ export { KEBAKARAN };
 const API_DESC = {
   kantor: { short: 'Kantor 64 × 24 m', brief: 'Lantai dasar kantor sewa dengan inti bangunan di tengah dan beberapa ruang tertutup. Hitung beban hunian, pasang pintu eksit, tunjuk titik terjauh beserta jarak tempuhnya, lalu letakkan APAR.' },
   aula: { short: 'Aula 30 × 24 m', brief: 'Aula serbaguna dengan kursi lepas yang disusun rapat. Beban huniannya tinggi, jadi jumlah, lebar, dan arah bukaan pintu eksit menentukan.' },
-  sekolah: { short: 'Sekolah 72 × 18 m', brief: 'Gedung sekolah bersprinkler: 16 kelas di kiri dan kanan koridor, lobi di sisi selatan. Bangunannya panjang, jadi letak eksit di ujung koridor sangat menentukan jarak tempuh.' },
+  sekolah: { short: 'Sekolah 72 × 18 m', brief: 'Gedung sekolah bersprinkler: 16 kelas di kiri dan kanan koridor, lobi di sisi selatan. Bangunannya panjang, jadi letak eksit di ujung koridor sangat menentukan jarak tempuh.' },  swalayan: { short: 'Swalayan 56 × 32 m', brief: 'Pasar swalayan tanpa sprinkler dengan rak gondola, deretan kasir, dan gudang barang di belakang. Gudang dan area penjualan punya faktor beban hunian berbeda, dan hasilnya tepat di dekat batas jumlah eksit. Rak yang panjang membuat jalan keluar memutar.' },
+  rs: { short: 'Bangsal RS 72 × 24 m', brief: 'Bangsal rawat inap bersprinkler dengan 18 kamar di kiri dan kanan koridor. Batas jarak tempuh perawatan kesehatan lebih ketat daripada kantor, dan pasien didorong di tempat tidur, jadi pintu eksit harus cukup lebar dan berada di ujung koridor.' },
+  pabrik: { short: 'Pabrik 64 × 30 m', brief: 'Lantai produksi pabrik garmen tanpa sprinkler: lini jahit yang panjang, meja potong, dua gudang tertutup, dan ruang genset. Pasang eksit supaya tidak ada pekerja yang terjebak di ujung lini, dan sebar APAR sampai ke setiap gudang.' },
+  mal: { short: 'Mal 60 × 32 m', brief: 'Lantai dasar mal bersprinkler dengan toko, food court, dan ruang serbaguna. Hitung beban hunian per fungsi ruang lalu jumlahkan. Hasilnya lebih dari 1.000 orang, jadi jumlah eksit, lebar total, dan pemisahannya semuanya diuji.' },
 };
 const API = {};
 KEBAKARAN.SKENARIO.forEach((s, i) => {
@@ -473,10 +583,10 @@ function scoreKebakaran(sc, raw) {
 export const SCENARIOS = { ...TAPAK, ...AKSES, ...API, ...HIJAU };
 
 export const PATHS = [
-  { id: 'tapak', name: 'Tapak & Regulasi', icon: '📐', desc: 'Menata massa bangunan supaya KDB, KLB, KDH, GSB, jarak bebas, tinggi, dan parkir sesuai KRK, sambil memenuhi kebutuhan klien.', scns: ['ars-tapak1', 'ars-tapak2', 'ars-tapak3'] },
-  { id: 'akses', name: 'Aksesibilitas', icon: '♿', desc: 'Merancang ram, pintu, toilet, parkir, koridor, tangga, dan jalur pemandu menurut Permen PUPR 14/2017.', scns: ['ars-akses1', 'ars-akses2', 'ars-akses3'] },
-  { id: 'api', name: 'Keselamatan Kebakaran', icon: '🔥', desc: 'Menghitung beban hunian, memasang pintu eksit, mengukur jarak tempuh, dan menempatkan APAR menurut Permen PU 26/2008 dan NFPA.', scns: ['ars-api1', 'ars-api2', 'ars-api3'] },
-  { id: 'hijau', name: 'Sustainability', icon: '🌿', desc: 'Merancang bangunan hemat energi dan air: orientasi, peneduh, ventilasi alami, OTTV selubung menurut SNI 6389:2020, air hujan, dan kriteria Bangunan Gedung Hijau Permen PUPR 21/2021.', scns: ['ars-hijau1', 'ars-hijau2', 'ars-hijau3'] },
+  { id: 'tapak', name: 'Tapak & Regulasi', icon: '📐', desc: 'Menata massa bangunan supaya KDB, KLB, KDH, GSB, jarak bebas, tinggi, dan parkir sesuai KRK, sambil memenuhi kebutuhan klien.', scns: ['ars-tapak1', 'ars-tapak2', 'ars-tapak3', 'ars-tapak4', 'ars-tapak5', 'ars-tapak6', 'ars-tapak7'] },
+  { id: 'akses', name: 'Aksesibilitas', icon: '♿', desc: 'Merancang ram, pintu, toilet, parkir, koridor, tangga, dan jalur pemandu menurut Permen PUPR 14/2017.', scns: ['ars-akses1', 'ars-akses2', 'ars-akses3', 'ars-akses4', 'ars-akses5', 'ars-akses6', 'ars-akses7'] },
+  { id: 'api', name: 'Keselamatan Kebakaran', icon: '🔥', desc: 'Menghitung beban hunian, memasang pintu eksit, mengukur jarak tempuh, dan menempatkan APAR menurut Permen PU 26/2008 dan NFPA.', scns: ['ars-api1', 'ars-api2', 'ars-api3', 'ars-api4', 'ars-api5', 'ars-api6', 'ars-api7'] },
+  { id: 'hijau', name: 'Sustainability', icon: '🌿', desc: 'Merancang bangunan hemat energi dan air: orientasi, peneduh, ventilasi alami, OTTV selubung menurut SNI 6389:2020, air hujan, dan kriteria Bangunan Gedung Hijau Permen PUPR 21/2021.', scns: ['ars-hijau1', 'ars-hijau2', 'ars-hijau3', 'ars-hijau4', 'ars-hijau5', 'ars-hijau6', 'ars-hijau7'] },
 ];
 export const ALL_SCNS = PATHS.flatMap((p) => p.scns);
 
@@ -529,10 +639,10 @@ export const ACHIEVEMENTS = [
   { id: 'ars-sempurna', icon: '💯', name: 'Rancangan Sempurna', desc: 'Skor 100 di level mana pun.' },
   { id: 'ars-hemat-basement', icon: '🅿️', name: 'Basement Secukupnya', desc: 'Lulus gedung kantor menengah dengan parkir cukup tanpa basement berlebih.' },
   { id: 'ars-pantang', icon: '🔁', name: 'Pantang Menyerah', desc: 'Lulus sebuah level setelah 3 percobaan atau lebih.' },
-  { id: 'ars-tuntas-tapak', icon: '🏙️', name: 'Tuntas Tapak & Regulasi', desc: 'Lulus ketiga level Tapak & Regulasi.' },
-  { id: 'ars-tuntas-api', icon: '🧯', name: 'Tuntas Keselamatan Kebakaran', desc: 'Lulus ketiga level Keselamatan Kebakaran.' },
-  { id: 'ars-tuntas-hijau', icon: '🌿', name: 'Tuntas Sustainability', desc: 'Lulus ketiga level Sustainability.' },
-  { id: 'ars-tuntas-akses', icon: '♿', name: 'Tuntas Aksesibilitas', desc: 'Lulus ketiga level Aksesibilitas.' },
+  { id: 'ars-tuntas-tapak', icon: '🏙️', name: 'Tuntas Tapak & Regulasi', desc: 'Lulus ketujuh level Tapak & Regulasi.' },
+  { id: 'ars-tuntas-api', icon: '🧯', name: 'Tuntas Keselamatan Kebakaran', desc: 'Lulus ketujuh level Keselamatan Kebakaran.' },
+  { id: 'ars-tuntas-hijau', icon: '🌿', name: 'Tuntas Sustainability', desc: 'Lulus ketujuh level Sustainability.' },
+  { id: 'ars-tuntas-akses', icon: '♿', name: 'Tuntas Aksesibilitas', desc: 'Lulus ketujuh level Aksesibilitas.' },
   { id: 'ars-arsitek-lengkap', icon: '🏛️', name: 'Arsitek Lengkap', desc: 'Lulus semua level ArsitekSim.' },
 ];
 export const achievementById = (id) => ACHIEVEMENTS.find((a) => a.id === id);

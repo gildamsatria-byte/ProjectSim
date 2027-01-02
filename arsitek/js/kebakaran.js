@@ -17,14 +17,21 @@ const KEBAKARAN = (function () {
     rakit_longgar: { f: 1.4, ket: 'Pertemuan umum kurang terkonsentrasi tanpa kursi tetap, luas bersih' },
     kelas: { f: 1.9, ket: 'Pendidikan, ruang kelas, luas bersih' },
     hotel: { f: 18.6, ket: 'Hotel dan asrama, luas kotor' },
-    dagang: { f: 2.8, ket: 'Usaha dagang, lantai penjualan di permukaan jalan, luas kotor' }
+    dagang: { f: 2.8, ket: 'Usaha dagang, lantai penjualan di permukaan jalan, luas kotor' },
+    gudang: { f: 27.9, ket: 'Gudang dan ruang penyimpanan, luas kotor' },
+    rawat_inap: { f: 11.1, ket: 'Perawatan kesehatan, area rawat inap, luas kotor' },
+    industri: { f: 9.3, ket: 'Industri umum, luas kotor' }
   };
   // Jarak tempuh maksimum ke eksit (m): [tanpa sprinkler, dengan sprinkler]
   var JARAK = {
     bisnis: [61, 91],
     pertemuan: [61, 76],
-    pendidikan: [45, 61]
+    pendidikan: [45, 61],
+    dagang: [46, 76],
+    kesehatan: [46, 61],
+    industri: [61, 76]
   };
+  var JARAK_NAMA = { bisnis: 'Bisnis (kantor)', pertemuan: 'Pertemuan umum', pendidikan: 'Pendidikan', dagang: 'Usaha dagang', kesehatan: 'Perawatan kesehatan', industri: 'Industri umum' };
   var LEBAR_MIN = 91.5;       // cm, lebar bersih minimum sarana jalan ke luar (Permen PU 26/2008 3.10.3.3.1)
   var FAKTOR_KAPASITAS = 0.5; // cm per orang untuk komponen datar dan pintu (Permen PU 26/2008 tabel 3.10.3.1)
   var BUKA_LUAR_MIN = 50;     // orang; pintu yang melayani 50 orang atau lebih membuka ke arah jalan ke luar (3.7.1.2)
@@ -133,6 +140,132 @@ const KEBAKARAN = (function () {
           { sisi: 'S', pos: 32, lebar: 200, buka: 'luar' }
         ],
         apar: [[4, 9], [18, 9], [32, 9], [46, 9], [60, 9], [70, 9]]
+      }
+    },
+    {
+      id: 'swalayan',
+      nama: 'Pasar swalayan dengan gudang belakang',
+      ringkas: 'Pasar swalayan 56 × 32 m: area penjualan dengan rak gondola dan deretan kasir, gudang barang 8 m di sisi utara, dan kantor manajer di pojok gudang.',
+      W: 56, H: 32,
+      jenis: 'dagang', jenisNama: 'Usaha dagang (pasar swalayan)', sprinkler: false,
+      ruang: [
+        { nama: 'Area penjualan, rak, dan kasir', luas: 56 * 24, faktor: 'dagang', ket: 'Luas kotor 56 × 24 m' },
+        { nama: 'Gudang barang dan kantor', luas: 56 * 8, faktor: 'gudang', ket: 'Luas kotor 56 × 8 m' }
+      ],
+      catatan: 'Bangunan satu lantai di permukaan tanah tanpa sprinkler. Tiap ruang memakai faktor beban hunian sesuai fungsinya, jadi gudang tidak dihitung seperti area penjualan. Rak gondola setinggi 2 m tidak bisa dilewati.',
+      dinding: [
+        [0, 8, 56, 8, [[10, 12], [40, 42]]],
+        [46, 0, 46, 8, [[5, 6]]]
+      ],
+      halangan: (function () {
+        var h = [];
+        for (var x = 6; x <= 46; x += 4) h.push({ x: x, y: 11, w: 1.2, h: 12, label: '', jenis: 'rak' });
+        [12, 18, 24, 30, 36, 42].forEach(function (x) { h.push({ x: x, y: 26, w: 2.4, h: 1.2, label: '', jenis: 'kasir' }); });
+        return h;
+      })(),
+      label: [
+        { x: 22, y: 4, t: 'Gudang barang' }, { x: 51, y: 3, t: 'Kantor' }, { x: 27, y: 10, t: 'Rak gondola' },
+        { x: 27, y: 25, t: 'Kasir' }, { x: 27, y: 30, t: 'Area depan kasir' }, { x: 52, y: 17, t: 'Produk segar' }
+      ],
+      contoh: {
+        pintu: [{ sisi: 'S', pos: 28, lebar: 200, buka: 'luar' }, { sisi: 'N', pos: 30, lebar: 120, buka: 'luar' }, { sisi: 'W', pos: 20, lebar: 120, buka: 'luar' }],
+        apar: [[4, 4], [18, 4], [32, 4], [50, 6], [4, 17], [18, 24], [32, 24], [46, 24], [53, 14], [8, 30], [24, 30], [40, 30], [54, 29]]
+      }
+    },
+    {
+      id: 'rs',
+      nama: 'Bangsal rawat inap rumah sakit',
+      ringkas: 'Bangsal rawat inap 72 × 24 m di lantai dasar: 18 kamar pasien di kiri dan kanan koridor 3 m, nurse station di tengah, dan ruang tindakan di ujung timur.',
+      W: 72, H: 24,
+      jenis: 'kesehatan', jenisNama: 'Perawatan kesehatan (rumah sakit)', sprinkler: true,
+      ruang: [{ nama: 'Seluruh bangsal rawat inap', luas: 72 * 24, faktor: 'rawat_inap', ket: 'Luas kotor 72 × 24 m, termasuk koridor dan nurse station' }],
+      catatan: 'Bangsal di lantai dasar, bersprinkler otomatis. Pasien banyak yang tidak bisa berjalan sendiri dan harus didorong di tempat tidur, jadi eksit di ujung koridor sangat menentukan. Pintu kamar ke koridor lebarnya 1,2 m dan tidak termasuk tugas ini.',
+      dinding: (function () {
+        var w = [], u = [], sl = [];
+        for (var x = 0; x < 64; x += 8) { u.push([x + 3, x + 4.2]); sl.push([x + 3, x + 4.2]); }
+        w.push([0, 10.5, 72, 10.5, u.concat([[67, 68.2]])]);
+        w.push([0, 13.5, 72, 13.5, sl.concat([[67, 68.2]])]);
+        [8, 16, 24, 32, 40, 48, 56, 64].forEach(function (x) { w.push([x, 0, x, 10.5, []]); w.push([x, 13.5, x, 24, []]); });
+        return w;
+      })(),
+      halangan: [{ x: 33, y: 11.4, w: 6, h: 1.2, label: 'Nurse station', jenis: 'meja' }],
+      label: (function () {
+        var l = [];
+        for (var i = 0; i < 8; i++) { l.push({ x: i * 8 + 4, y: 5, t: 'Kamar' }); l.push({ x: i * 8 + 4, y: 19, t: 'Kamar' }); }
+        l.push({ x: 68, y: 5, t: 'Tindakan' }, { x: 68, y: 19, t: 'Linen' }, { x: 20, y: 12, t: 'Koridor 3 m' });
+        return l;
+      })(),
+      contoh: {
+        pintu: [{ sisi: 'W', pos: 12, lebar: 180, buka: 'luar' }, { sisi: 'E', pos: 12, lebar: 180, buka: 'luar' }],
+        apar: [[4, 12], [16, 12], [28, 12], [44, 12], [56, 12], [68, 12]]
+      }
+    },
+    {
+      id: 'pabrik',
+      nama: 'Pabrik garmen, lantai produksi',
+      ringkas: 'Lantai produksi pabrik garmen 64 × 30 m: deretan meja jahit, gudang bahan di barat laut, gudang barang jadi di timur laut, ruang genset dan panel di selatan.',
+      W: 64, H: 30,
+      jenis: 'industri', jenisNama: 'Industri umum (pabrik garmen)', sprinkler: false,
+      ruang: [{ nama: 'Seluruh lantai pabrik', luas: 64 * 30, faktor: 'industri', ket: 'Luas kotor 64 × 30 m, termasuk gudang dan ruang genset' }],
+      catatan: 'Pabrik satu lantai di permukaan tanah, belum bersprinkler. Bahan kain mudah terbakar, jadi APAR harus menjangkau setiap meja jahit dan setiap gudang. Deretan meja jahit tidak bisa dilewati; jalan hanya lewat lorong di antara dan di ujung deretan.',
+      dinding: [
+        [0, 8, 14, 8, [[11, 13]]],
+        [14, 0, 14, 8, []],
+        [50, 0, 50, 8, []],
+        [50, 8, 64, 8, [[51, 53]]],
+        [24, 24, 24, 30, []],
+        [24, 24, 36, 24, [[33, 34.5]]],
+        [36, 24, 36, 30, []]
+      ],
+      halangan: (function () {
+        var h = [];
+        for (var y = 11; y <= 20; y += 3) { h.push({ x: 4, y: y, w: 24, h: 1.2, label: '', jenis: 'jahit' }); h.push({ x: 32, y: y, w: 26, h: 1.2, label: '', jenis: 'jahit' }); }
+        h.push({ x: 18, y: 2, w: 10, h: 3, label: '', jenis: 'potong' }, { x: 34, y: 2, w: 10, h: 3, label: '', jenis: 'potong' });
+        return h;
+      })(),
+      label: [
+        { x: 7, y: 4, t: 'Gudang bahan' }, { x: 57, y: 4, t: 'Gudang jadi' }, { x: 32, y: 6.5, t: 'Meja potong' },
+        { x: 30, y: 17, t: 'Lini jahit' }, { x: 30, y: 27, t: 'Genset dan panel' }, { x: 12, y: 27, t: 'Lorong bongkar muat' }
+      ],
+      contoh: {
+        pintu: [{ sisi: 'W', pos: 16, lebar: 120, buka: 'luar' }, { sisi: 'E', pos: 16, lebar: 120, buka: 'luar' }, { sisi: 'S', pos: 12, lebar: 120, buka: 'luar' }],
+        apar: [[4, 4], [11, 7], [20, 7.5], [34, 7.5], [46, 4], [57, 6], [2, 16], [16, 10], [30, 10], [44, 10], [60, 16], [16, 22.5], [30, 22.5], [44, 22.5], [6, 27], [30, 27], [48, 27], [62, 27]]
+      }
+    },
+    {
+      id: 'mal',
+      nama: 'Mal lingkungan, lantai dasar',
+      ringkas: 'Lantai dasar mal 60 × 32 m: deretan toko di utara dan selatan, koridor atrium di tengah, food court di tenggara, dan ruang serbaguna untuk acara di timur laut.',
+      W: 60, H: 32,
+      jenis: 'dagang', jenisNama: 'Usaha dagang (mal) dengan ruang pertemuan', sprinkler: true,
+      ruang: [
+        { nama: 'Toko dan koridor atrium', luas: 60 * 32 - 240 - 320, faktor: 'dagang', ket: 'Luas kotor 1.360 m² (seluruh lantai dikurangi food court dan ruang serbaguna)' },
+        { nama: 'Food court', luas: 240, faktor: 'rakit_longgar', ket: '24 × 10 m, meja dan kursi lepas' },
+        { nama: 'Ruang serbaguna', luas: 320, faktor: 'rakit_padat', ket: '20 × 16 m, acara dengan kursi lepas disusun rapat' }
+      ],
+      catatan: 'Mal bersprinkler otomatis di seluruh lantai. Bila satu lantai punya beberapa fungsi, beban huniannya dihitung per ruang lalu dijumlahkan. Batas jarak tempuh mengikuti fungsi utama (usaha dagang). Semua eksit di dinding luar langsung menuju halaman.',
+      dinding: [
+        [0, 10, 40, 10, [[3, 5], [11, 13], [19, 21], [27, 29], [35, 37]]],
+        [8, 0, 8, 10, []], [16, 0, 16, 10, []], [24, 0, 24, 10, []], [32, 0, 32, 10, []],
+        [40, 0, 40, 16, []],
+        [40, 16, 60, 16, [[43, 46], [54, 57]]],
+        [0, 22, 36, 22, [[3.5, 5.5], [12.5, 14.5], [21.5, 23.5], [30.5, 32.5]]],
+        [9, 22, 9, 32, []], [18, 22, 18, 32, []], [27, 22, 27, 32, []], [36, 22, 36, 32, []]
+      ],
+      halangan: [{ x: 16, y: 14, w: 8, h: 4, label: 'Void atrium dan eskalator', jenis: 'void' }],
+      label: [
+        { x: 4, y: 5, t: 'Toko' }, { x: 12, y: 5, t: 'Toko' }, { x: 20, y: 5, t: 'Toko' }, { x: 28, y: 5, t: 'Toko' }, { x: 36, y: 5, t: 'Toko' },
+        { x: 4.5, y: 27, t: 'Toko' }, { x: 13.5, y: 27, t: 'Toko' }, { x: 22.5, y: 27, t: 'Toko' }, { x: 31.5, y: 27, t: 'Toko' },
+        { x: 50, y: 8, t: 'Ruang serbaguna' }, { x: 48, y: 27, t: 'Food court' }, { x: 32, y: 19, t: 'Koridor atrium' }
+      ],
+      contoh: {
+        pintu: [
+          { sisi: 'W', pos: 16, lebar: 200, buka: 'luar' },
+          { sisi: 'N', pos: 50, lebar: 180, buka: 'luar' },
+          { sisi: 'E', pos: 8, lebar: 180, buka: 'luar' },
+          { sisi: 'S', pos: 48, lebar: 200, buka: 'luar' }
+        ],
+        apar: [[4, 8], [12, 8], [20, 8], [28, 8], [36, 8], [44, 4], [56, 4], [44, 13], [56, 13], [4, 14], [28, 14], [40, 19], [54, 19], [12, 20], [4.5, 24], [13.5, 24], [22.5, 24], [31.5, 24], [42, 30], [54, 30]]
       }
     }
   ];
@@ -521,7 +654,7 @@ const KEBAKARAN = (function () {
   }
 
   return {
-    RES: RES, SKENARIO: SKENARIO, FAKTOR: FAKTOR, JARAK: JARAK, LEBAR_MIN: LEBAR_MIN,
+    RES: RES, SKENARIO: SKENARIO, FAKTOR: FAKTOR, JARAK: JARAK, JARAK_NAMA: JARAK_NAMA, LEBAR_MIN: LEBAR_MIN,
     FAKTOR_KAPASITAS: FAKTOR_KAPASITAS, APAR_ANTAR: APAR_ANTAR, APAR_TEMPUH: APAR_TEMPUH,
     eksitPerlu: eksitPerlu, buatGrid: buatGrid, selDari: selDari, selTerdekatBebas: selTerdekatBebas,
     dijkstra: dijkstra, jalurDari: jalurDari, analisisEvakuasi: analisisEvakuasi,
