@@ -1,4 +1,5 @@
-# Perayap pratinjau tautan (kartu di LinkedIn, WhatsApp/Facebook, X). Halaman game tetap noindex.
+# Perayap pratinjau tautan (kartu di LinkedIn, WhatsApp/Facebook, X).
+# Mesin pencari: hanya halaman depan tiap jalur dan Wall of Fame. Alamat dengan ?level= atau ?tantang= tetap noindex (lihat functions/_middleware.js).
 User-agent: LinkedInBot
 User-agent: facebookexternalhit
 User-agent: Twitterbot
@@ -6,6 +7,9 @@ Allow: /
 Disallow: /api/
 
 User-agent: *
+Allow: /$
+Allow: /arsitek/$
+Allow: /bim/$
 Allow: /wall-of-fame
 Allow: /arsitek/wall-of-fame
 Allow: /bim/wall-of-fame

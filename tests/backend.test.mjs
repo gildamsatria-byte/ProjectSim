@@ -415,3 +415,31 @@ test('login redirect: GET ditolak', async () => {
   const r = await handle(new Request('https://projectsim.test/api/login-google'), ENV, { fetchImpl: googleFetch, now: NOW });
   assert.equal(r.status, 405);
 });
+
+test('SEO: hanya halaman depan tiap jalur di alamat bersih yang boleh diindeks', async () => {
+  for (const p of ['/', '/arsitek/', '/bim/']) {
+    const { res } = await page(p, { headers: NAV });
+    assert.equal(res.status, 200, p);
+    assert.equal(res.headers.get('x-robots-tag'), null, p);
+  }
+  for (const p of ['/arsitek/?level=ars-api1', '/?tantang=abc', '/bim/?level=bim-mod1', '/proyek/']) {
+    const { res } = await page(p, { headers: NAV });
+    assert.equal(res.headers.get('x-robots-tag'), 'noindex', p);
+  }
+});
+
+test('SEO: robots.txt, sitemap, dan meta halaman depan selaras', async () => {
+  const fs = await import('node:fs');
+  const robots = fs.readFileSync(new URL('../robots.txt', import.meta.url), 'utf8');
+  for (const a of ['Allow: /$', 'Allow: /arsitek/$', 'Allow: /bim/$', 'Disallow: /']) assert.ok(robots.includes(a), a);
+  const sm = fs.readFileSync(new URL('../sitemap.xml', import.meta.url), 'utf8');
+  for (const [file, url] of [['../index.html', 'https://projectsim.octonaut.id/'], ['../arsitek/index.html', 'https://projectsim.octonaut.id/arsitek/'], ['../bim/index.html', 'https://projectsim.octonaut.id/bim/']]) {
+    const html = fs.readFileSync(new URL(file, import.meta.url), 'utf8');
+    assert.doesNotMatch(html, /name="robots" content="noindex"/, file);
+    assert.ok(html.includes(`<link rel="canonical" href="${url}">`), file);
+    assert.ok(sm.includes(`<loc>${url}</loc>`), url);
+    const title = html.match(/<title>([^<]*)<\/title>/)[1];
+    assert.ok(title.length <= 60, file);
+  }
+  assert.match(fs.readFileSync(new URL('../proyek/index.html', import.meta.url), 'utf8'), /name="robots" content="noindex"/);
+});
